@@ -136,7 +136,9 @@ scripts/apply-migrations.sh postgresql://scribe:scribe@localhost:54329/scribe
 npm run dev                    # http://localhost:3000
 ```
 
-The app needs real Clerk keys, a Neon (or local Postgres) URL, a Gemini key and a Blob token to do anything useful. The Python service is not started by `npm run dev`: in deployment it is reached through the `/api/py/*` rewrite, and the Python tests call it in-process. To run it standalone, `cd intelligence && uv run uvicorn scribe_intel.app:app` (uvicorn is a dev dependency); set `INTERNAL_SERVICE_SECRET` and `DATABASE_URL`, and point `INTELLIGENCE_BASE_URL` at it.
+The app needs real Clerk keys, a Neon (or local Postgres) URL, a Gemini key and a Blob token to do anything useful. The Python service is not started by `npm run dev`: in deployment it is reached through the `/api/py/*` rewrite, and the Python tests call it in-process. To run it standalone, `cd intelligence && uv run uvicorn scribe_intel.app:app` (uvicorn is a dev dependency); set `INTERNAL_SERVICE_SECRET` and `DATABASE_URL`. Do not expect the browser app to use it that way: `INTELLIGENCE_BASE_URL` is the base for both the `/api/py/*` calls and the ingestion tick (a Next route), and the `/api/py` rewrite exists only in `vercel.json`, so locally the Python engine needs a same-origin reverse proxy.
+
+What can be run without Clerk, Blob or Gemini keys, and what cannot, is in [`docs/scribe2/local-journey.md`](docs/scribe2/local-journey.md): a disposable-database configuration plus `scripts/local-journey-check.py`, which ingests a document, retrieves, opens a citation, verifies and denies a second workspace in-process. The browser journey itself has not been run.
 
 On the author's Mac the local runs used a container named `scribe-db-bridge` on port 54329 instead of the compose-created one, because of a compose network problem that was not investigated. If the database is unreachable, check that Docker (OrbStack) is running.
 
@@ -225,6 +227,7 @@ scripts/apply-migrations.sh <url>
 scripts/test-migrations-nosuperuser.sh [admin-url]
 uv run --project intelligence python scripts/test-chat-rls.py <local-test-admin-url>
 uv run --project intelligence python scripts/test-python-rls.py <local-test-admin-url>
+uv run --project intelligence python scripts/local-journey-check.py <local-test-url>   # seeded Source -> retrieve -> citation -> verify -> second workspace denied, no keys
 scripts/arm-gate.sh --check        # preflight for arming the retrieval gate; spends nothing
 npx tsx scripts/smoke.ts --base-url <url> --lifecycle   # deployment smoke: ingest, ask, cite, update, delete
 npx tsx scripts/backfill-legacy-generations.ts --dry-run   # tsx is not a dependency; npx downloads it

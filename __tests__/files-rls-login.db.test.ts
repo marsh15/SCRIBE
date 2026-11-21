@@ -6,6 +6,9 @@ const appUrl = process.env.FILES_RLS_DATABASE_URL;
 const adminUrl = process.env.FILES_RLS_ADMIN_URL;
 const localTestUrl = (url: string) => ["localhost", "127.0.0.1", "[::1]"].includes(new URL(url).hostname) && new URL(url).pathname.endsWith("_test");
 const enabled = !!appUrl && !!adminUrl && localTestUrl(appUrl) && localTestUrl(adminUrl) && new URL(appUrl).pathname === new URL(adminUrl).pathname;
+// beforeAll seeds through the Python bridge (one subprocess per statement), which can exceed vitest's 10 s default hook limit
+// on a slow machine; the tests below already set 60 s.
+vi.setConfig({ hookTimeout: 60_000 });
 const workspaceA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const workspaceB = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const h = vi.hoisted(() => ({ user: "user_a", workspace: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", contextAfter: "", deleteBlob: vi.fn(), run: (_queries: { sql: string; params: unknown[] }[], _admin = false): BridgeResult[] => [], queued: null as null | Array<{ sql: string; params: unknown[]; resolve: (result: { rows: unknown[] }) => void; reject: (err: Error) => void }> }));

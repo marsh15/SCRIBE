@@ -8,6 +8,9 @@ import { bridgeEnabled, runBatch, type Harness } from "./support/rls-harness";
  * physical connection is asked for its context, which must be empty (transaction-local context, no leak into the pool).
  */
 const enabled = bridgeEnabled("INGEST_RLS");
+// Every statement goes through a Python subprocess (see rls-harness), so the ingestion run alone needs more than vitest's 5 s
+// default on a slow machine. The sibling *-rls-login suites set 60 s per test for the same reason.
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 const WA = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const WB = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 const h = vi.hoisted(() => ({
