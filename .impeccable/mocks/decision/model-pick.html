@@ -1,0 +1,31 @@
+<!doctype html><html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+body{width:1440px;height:900px;overflow:hidden;font:14px/1.5 "Public Sans",system-ui;color:#1A1A1A;background:#fff;display:grid;grid-template-columns:260px 1fr 340px}
+nav{border-right:1px solid #E6E6E6;padding:20px 0}
+.b{font-weight:700;font-size:17px;padding:0 20px 20px}
+.div{display:flex;align-items:center;height:40px;font-size:13px;padding-left:20px;border-bottom:1px solid #F0F0F0;position:relative}
+.div::after{content:"";position:absolute;right:-1px;top:8px;width:10px;height:24px;border-radius:3px 0 0 3px}
+.d1::after{background:#FFE14D}.d2::after{background:#FF8FB1}.d3::after{background:#7BDCB5}
+main{padding:48px 80px;position:relative}
+h1{font-size:20px;margin-bottom:24px}
+p{font-size:16px;line-height:1.75;margin-bottom:16px;max-width:640px}
+.y{background:#FFE14D}.p{background:#FF8FB1}.g{background:#7BDCB5}
+.tabs{position:absolute;right:0;top:120px;display:grid;gap:10px}
+.tab{width:44px;height:34px;border-radius:6px 0 0 6px;font:700 12px "Public Sans";display:grid;place-items:center}
+aside{background:#FAFAFA;border-left:1px solid #E6E6E6;padding:24px}
+.c{background:#fff;border:1px solid #E6E6E6;border-radius:8px;padding:14px;margin-bottom:12px;font-size:13px}
+.c b{display:block;margin-bottom:6px}
+.box{position:absolute;bottom:32px;left:80px;right:80px;border:1px solid #DDD;border-radius:10px;padding:16px;color:#999}
+</style></head><body>
+<nav><div class="b">Scribe</div><div class="div d1">Security policy.pdf</div><div class="div d2">Vendor MSA 2026.docx</div><div class="div d3">Incident runbook.md</div></nav>
+<main>
+<h1>When must a security incident be reported?</h1>
+<p><span class="y">A confirmed incident must be reported to the Security Lead within 24 hours</span> of discovery. If customer data may be affected, <span class="p">the vendor must notify Customer within 72 hours</span>.</p>
+<p><span class="g">The on-call engineer opens a SEV ticket first.</span> No source states a deadline for suspected incidents.</p>
+<div class="tabs"><div class="tab y">1</div><div class="tab p">2</div><div class="tab g">3</div></div>
+<div class="box">Ask a follow-up…</div>
+</main>
+<aside><div class="c"><b>1 · Security policy, p.8</b>“Confirmed security incidents shall be reported … no later than 24 hours after discovery.”</div><div class="c"><b>2 · Vendor MSA, cl. 9.3</b>“…within seventy-two (72) hours of becoming aware…”</div><div class="c"><b>3 · Runbook › Triage</b>“Open a SEV ticket before paging.”</div></aside>
+</body></html>

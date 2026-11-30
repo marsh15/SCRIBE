@@ -1,0 +1,362 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-30T15:01:22+00:00",
+  "title": "Design System: Scribe — Exhibit Record",
+  "extensions": {
+    "colorMeta": {
+      "background": {
+        "role": "neutral",
+        "displayName": "Copier White",
+        "canonical": "#f3f4f1",
+        "tonalRamp": [
+          "#494948",
+          "#7a7a78",
+          "#aaaba9",
+          "#d6d7d4",
+          "#f3f4f1",
+          "#f7f8f6",
+          "#fafbf9",
+          "#fdfdfd"
+        ]
+      },
+      "foreground": {
+        "role": "neutral",
+        "displayName": "Docket Ink",
+        "canonical": "#16191f",
+        "tonalRamp": [
+          "#070809",
+          "#0b0c10",
+          "#0f1216",
+          "#13161b",
+          "#16191f",
+          "#686a6d",
+          "#a2a3a5",
+          "#dcdcdd"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "#fbfbf9",
+        "tonalRamp": [
+          "#4b4b4b",
+          "#7e7e7c",
+          "#b0b0ae",
+          "#dddddb",
+          "#fbfbf9",
+          "#fcfcfb",
+          "#fdfdfd",
+          "#fefefe"
+        ]
+      },
+      "muted-foreground": {
+        "role": "neutral",
+        "displayName": "Pencil Grey",
+        "canonical": "#565d67",
+        "tonalRamp": [
+          "#1a1c1f",
+          "#2b2e34",
+          "#3c4148",
+          "#4c525b",
+          "#565d67",
+          "#91969c",
+          "#bbbec2",
+          "#e6e7e8"
+        ]
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "Ruling",
+        "canonical": "#c6c9c0",
+        "tonalRamp": [
+          "#3b3c3a",
+          "#636460",
+          "#8b8d86",
+          "#aeb1a9",
+          "#c6c9c0",
+          "#dadcd6",
+          "#e8e9e6",
+          "#f6f7f6"
+        ]
+      },
+      "exhibit": {
+        "role": "accent",
+        "displayName": "Exhibit Yellow",
+        "canonical": "#f2cf3a",
+        "tonalRamp": [
+          "#493e11",
+          "#79681d",
+          "#a99129",
+          "#d5b633",
+          "#f2cf3a",
+          "#f7e07f",
+          "#faecb0",
+          "#fdf8e1"
+        ]
+      },
+      "ok": {
+        "role": "success",
+        "displayName": "Verified Green",
+        "canonical": "#2b6a4c",
+        "tonalRamp": [
+          "#0d2017",
+          "#163526",
+          "#1e4a35",
+          "#265d43",
+          "#2b6a4c",
+          "#759e8b",
+          "#aac3b7",
+          "#dfe9e4"
+        ]
+      },
+      "warn": {
+        "role": "warning",
+        "displayName": "Partial Amber",
+        "canonical": "#8a5d0b",
+        "tonalRamp": [
+          "#291c03",
+          "#452e06",
+          "#614108",
+          "#79520a",
+          "#8a5d0b",
+          "#b39660",
+          "#d0be9d",
+          "#ede7da"
+        ]
+      },
+      "bad": {
+        "role": "error",
+        "displayName": "Struck Red",
+        "canonical": "#b4432f",
+        "tonalRamp": [
+          "#36140e",
+          "#5a2218",
+          "#7e2f21",
+          "#9e3b29",
+          "#b4432f",
+          "#ce8578",
+          "#e1b4ac",
+          "#f4e3e0"
+        ]
+      },
+      "sheet": {
+        "role": "neutral",
+        "displayName": "Source Sheet",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#4c4c4c",
+          "#808080",
+          "#b2b2b2",
+          "#e0e0e0",
+          "#ffffff",
+          "#ffffff",
+          "#ffffff",
+          "#ffffff"
+        ]
+      },
+      "rail": {
+        "role": "primary",
+        "displayName": "Docket Navy",
+        "canonical": "#1d2b3a",
+        "tonalRamp": [
+          "#090d11",
+          "#0e161d",
+          "#141e29",
+          "#1a2633",
+          "#1d2b3a",
+          "#6c757f",
+          "#a5aab0",
+          "#dddfe1"
+        ]
+      },
+      "rail-raised": {
+        "role": "primary",
+        "displayName": "Docket Navy Raised",
+        "canonical": "#263a4e",
+        "tonalRamp": [
+          "#0b1117",
+          "#131d27",
+          "#1b2937",
+          "#213345",
+          "#263a4e",
+          "#727f8c",
+          "#a8b0b8",
+          "#dee1e4"
+        ]
+      },
+      "rail-muted": {
+        "role": "primary",
+        "displayName": "Docket Muted",
+        "canonical": "#9eabb9",
+        "tonalRamp": [
+          "#2f3338",
+          "#4f565c",
+          "#6f7882",
+          "#8b96a3",
+          "#9eabb9",
+          "#c0c8d2",
+          "#d8dde3",
+          "#f0f2f4"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "sans": {
+        "displayName": "Public Sans",
+        "purpose": "Everything readable: headings, body, labels."
+      },
+      "mono": {
+        "displayName": "JetBrains Mono",
+        "purpose": "Filed facts: exhibit labels, stamps, locators, counts. Tabular figures."
+      },
+      "display": {
+        "displayName": "Display",
+        "purpose": "Landing hero headline only."
+      },
+      "stamp": {
+        "displayName": "Stamp",
+        "purpose": "Mono uppercase inside a 1px frame; the only uppercase in the system."
+      }
+    },
+    "shadows": [
+      {
+        "name": "dialog",
+        "value": "0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)",
+        "purpose": "Tailwind shadow-lg on dialogs and popovers only. Everything else is flat."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out-quint",
+        "value": "cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "Default easing."
+      },
+      {
+        "name": "file-in",
+        "value": "420ms rise + unblur, ease-out-quint",
+        "purpose": "The one motion moment: content filed into place."
+      },
+      {
+        "name": "state",
+        "value": "≤200ms colour/transform",
+        "purpose": "Hover, press, toggles."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Ink-on-paper primary action. Never yellow.",
+      "html": "<button class=\"ds-btn-primary\">Add a source</button>",
+      "css": ".ds-btn-primary{font-family: var(--font-public-sans), 'Public Sans', ui-sans-serif, system-ui, sans-serif; background:var(--foreground,#16191f);color:var(--primary-foreground,#f8f8f6);border:0;border-radius:4px;height:44px;padding:0 18px;font-size:14px;font-weight:600;transition:opacity .2s,transform .2s;cursor:pointer} .ds-btn-primary:hover{opacity:.88} .ds-btn-primary:active{transform:translateY(1px)} .ds-btn-primary:focus-visible{outline:2px solid var(--ring,#16191f);outline-offset:2px}"
+    },
+    {
+      "name": "Rail Button",
+      "kind": "button",
+      "refersTo": "button-rail",
+      "description": "Light-on-navy action used on the docket rail and the landing hero.",
+      "html": "<div style=\"background:#1d2b3a;padding:16px\"><button class=\"ds-btn-rail\">Try the live workspace</button></div>",
+      "css": ".ds-btn-rail{font-family: var(--font-public-sans), 'Public Sans', ui-sans-serif, system-ui, sans-serif; background:var(--rail-foreground,#eef1f4);color:var(--rail,#1d2b3a);border:0;border-radius:4px;height:48px;padding:0 20px;font-size:15px;font-weight:600;transition:background-color .2s,transform .2s;cursor:pointer} .ds-btn-rail:hover{background:#fff} .ds-btn-rail:active{transform:translateY(1px)} .ds-btn-rail:focus-visible{outline:2px solid #f2cf3a;outline-offset:2px}"
+    },
+    {
+      "name": "Exhibit Tag",
+      "kind": "chip",
+      "refersTo": "exhibit-tag",
+      "description": "Yellow mono sticker on a cited statement; opens the passage. The only yellow in the system.",
+      "html": "<p class=\"ds-prose\">Report within 24 hours of discovery<button class=\"ds-exhibit-tag\" aria-label=\"Exhibit E1\">E1</button></p>",
+      "css": ".ds-prose{font-family: var(--font-public-sans), 'Public Sans', ui-sans-serif, system-ui, sans-serif; font-size:15px;line-height:1.75;color:var(--foreground,#16191f)} .ds-exhibit-tag{font-family: var(--font-jetbrains-mono), 'JetBrains Mono', ui-monospace, monospace; position:relative;margin-left:3px;display:inline-flex;align-items:center;height:18px;padding:0 4px;vertical-align:.12em;font-size:11px;font-weight:600;font-variant-numeric:tabular-nums;background:var(--exhibit,#f2cf3a);color:var(--exhibit-ink,#16191f);border:0;border-radius:2px;cursor:pointer;transition:box-shadow .15s} .ds-exhibit-tag:hover,.ds-exhibit-tag:focus-visible{box-shadow:0 0 0 2px var(--exhibit-ink,#16191f);outline:none}"
+    },
+    {
+      "name": "Stamp",
+      "kind": "chip",
+      "refersTo": "stamp",
+      "description": "A fact the system recorded: source status or claim verdict.",
+      "html": "<span class=\"ds-stamp ds-ok\">Ready</span> <span class=\"ds-stamp ds-bad\">Failed</span> <span class=\"ds-stamp ds-muted\">Uncited</span>",
+      "css": ".ds-stamp{font-family: var(--font-jetbrains-mono), 'JetBrains Mono', ui-monospace, monospace; display:inline-flex;align-items:center;gap:4px;padding:1px 5px;font-size:10px;font-weight:500;text-transform:uppercase;letter-spacing:.04em;border:1px solid currentColor;border-radius:2px} .ds-ok{color:var(--ok,#2b6a4c)} .ds-bad{color:var(--bad,#b4432f)} .ds-muted{color:var(--muted-foreground,#565d67);border-style:dashed}"
+    },
+    {
+      "name": "Composer",
+      "kind": "input",
+      "refersTo": "composer",
+      "description": "Auto-growing question field; Enter sends, Shift+Enter breaks a line.",
+      "html": "<div class=\"ds-composer\"><textarea rows=\"1\" placeholder=\"Ask your sources a question\"></textarea><button aria-label=\"Send message\">&#8593;</button></div>",
+      "css": ".ds-composer{display:flex;align-items:flex-end;gap:8px;padding:8px;background:var(--paper,#fbfbf9);border:1px solid var(--rule,#c6c9c0);border-radius:6px;transition:border-color .2s} .ds-composer:focus-within{border-color:var(--foreground,#16191f)} .ds-composer textarea{font-family: var(--font-public-sans), 'Public Sans', ui-sans-serif, system-ui, sans-serif; flex:1;resize:none;border:0;background:transparent;padding:8px;font-size:15px;color:var(--foreground,#16191f);outline:none} .ds-composer button{width:40px;height:40px;border:0;border-radius:4px;background:var(--foreground,#16191f);color:var(--primary-foreground,#f8f8f6);cursor:pointer} .ds-composer button:focus-visible{outline:2px solid var(--ring,#16191f);outline-offset:2px}"
+    },
+    {
+      "name": "Exhibit Card",
+      "kind": "card",
+      "refersTo": "exhibit-card",
+      "description": "One cited passage in the Exhibits pane: tag, source, locator, quote.",
+      "html": "<article class=\"ds-exhibit-card\"><div class=\"ds-head\"><span class=\"ds-tag\">E1</span><div><b>Security policy.pdf</b><small>p. 8 · §4.2 Reporting</small></div></div><blockquote>Confirmed security incidents shall be reported to the Security Lead no later than 24 hours after discovery.</blockquote></article>",
+      "css": ".ds-exhibit-card{font-family: var(--font-public-sans), 'Public Sans', ui-sans-serif, system-ui, sans-serif; padding:14px 16px;background:var(--paper,#fbfbf9);border:1px solid var(--border,#d6d8d1);border-radius:6px;color:var(--foreground,#16191f);transition:border-color .2s} .ds-exhibit-card:hover{border-color:var(--rule,#c6c9c0)} .ds-head{display:flex;gap:10px;align-items:flex-start} .ds-head b{display:block;font-size:13px;font-weight:500} .ds-head small{font-family: var(--font-jetbrains-mono), 'JetBrains Mono', ui-monospace, monospace; display:block;font-size:11px;color:var(--muted-foreground,#565d67)} .ds-tag{font-family: var(--font-jetbrains-mono), 'JetBrains Mono', ui-monospace, monospace; padding:1px 4px;font-size:11px;font-weight:600;background:var(--exhibit,#f2cf3a);color:var(--exhibit-ink,#16191f);border-radius:2px} .ds-exhibit-card blockquote{margin:10px 0 0;padding-left:10px;border-left:2px solid var(--rule,#c6c9c0);font-size:13px;line-height:1.6;color:var(--muted-foreground,#565d67)}"
+    },
+    {
+      "name": "Rail Nav",
+      "kind": "nav",
+      "refersTo": "rail-nav",
+      "description": "Docket rail rows: sources with status stamps, questions with an active bar.",
+      "html": "<nav class=\"ds-rail\"><a href=\"#\" aria-current=\"page\">Notice periods in the MSA</a><a href=\"#\">Incident reporting deadline</a><span class=\"ds-row\">Security policy.pdf <span class=\"ds-rstamp\">Ready</span></span></nav>",
+      "css": ".ds-rail{font-family: var(--font-public-sans), 'Public Sans', ui-sans-serif, system-ui, sans-serif; display:flex;flex-direction:column;gap:2px;width:260px;padding:12px;background:var(--rail,#1d2b3a);color:var(--rail-foreground,#eef1f4);font-size:13px} .ds-rail a{position:relative;display:block;min-height:40px;line-height:40px;padding:0 10px;border-radius:4px;color:var(--rail-muted,#9eabb9);text-decoration:none;transition:background-color .15s,color .15s} .ds-rail a:hover{background:var(--rail-raised,#263a4e);color:var(--rail-foreground,#eef1f4)} .ds-rail a[aria-current]{background:var(--rail-raised,#263a4e);color:var(--rail-foreground,#eef1f4)} .ds-rail a[aria-current]::before{content:'';position:absolute;left:0;top:10px;bottom:10px;width:2px;background:var(--rail-foreground,#eef1f4)} .ds-rail a:focus-visible{outline:2px solid #f2cf3a;outline-offset:-2px} .ds-row{display:flex;justify-content:space-between;align-items:center;min-height:40px;padding:0 10px;border-top:1px solid var(--rail-rule,#2f4256)} .ds-rstamp{font-family: var(--font-jetbrains-mono), 'JetBrains Mono', ui-monospace, monospace; font-size:10px;text-transform:uppercase;padding:0 4px;border:1px solid currentColor;border-radius:2px;color:var(--rail-ok,#8fd1a8)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Exhibit Record",
+    "overview": "Scribe answers questions about documents, so it looks like the paperwork of someone who has to defend an answer: a ruled page, a docket rail down the side, and yellow exhibit stickers on the statements that cite a source. It should feel precise, quiet and inspectable. It should never feel like a chat toy or a dashboard.\n\nThe workspace reveals Sources, Conversation and Exhibits progressively. All three stay visible on wide screens (1024px and up). Below that, mobile shows one region at a time, switched with bottom tabs (Sources / Ask / Exhibits).",
+    "keyCharacteristics": [
+      "Copier-white ground, docket-navy rail, near-black ink",
+      "Exhibit yellow reserved for citations",
+      "Public Sans with JetBrains Mono for filed facts",
+      "Mono stamps for recorded status",
+      "Flat surfaces separated by rules",
+      "One motion moment: file-in"
+    ],
+    "rules": [
+      {
+        "name": "The Reserved Yellow Rule",
+        "body": "exhibit yellow belongs to citations (exhibit-tag), the cited passage (passage-mark) and text selection. Nothing else: not CTAs, not progress, not \"indexing\", not highlights for emphasis.",
+        "section": "colors"
+      },
+      {
+        "name": "The Stamp Rule",
+        "body": "a stamp states a fact the system recorded. Never use one for marketing.",
+        "section": "typography"
+      },
+      {
+        "name": "Flat by Default",
+        "body": "Surfaces separate by tone (background → paper → sheet) and by 1px rules. Shadows appear only on dialogs and popovers. No glows, no glass, no gradient fills.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do reserve yellow for exhibits.",
+      "Do separate with rules and tone.",
+      "Do state missing evidence plainly (\"Your sources may not answer this\").",
+      "Do keep status visible until the user has seen it.",
+      "Do use mono for filed facts."
+    ],
+    "donts": [
+      "Don't use yellow for buttons, progress or emphasis.",
+      "Don't add shadows outside dialogs.",
+      "Don't show \"Verified\" unless the check returned it.",
+      "Don't rely on toasts for source state.",
+      "Don't use mono for body copy.",
+      "Don't use card grids, gradient text, glassmorphism, or letter-spaced uppercase eyebrows."
+    ]
+  }
+}

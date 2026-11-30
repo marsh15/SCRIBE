@@ -25,7 +25,7 @@ export function InvalidCitation({ label }: { label: string }) {
     <span
       data-testid="invalid-citation"
       title="Invalid citation: this label does not match any evidence retrieved for this answer"
-      className="rounded-sm border border-dashed px-1 text-xs text-muted-foreground line-through"
+      className="mx-0.5 rounded-[2px] border border-dashed border-bad/60 px-1 font-mono text-[0.72em] text-bad line-through"
     >
       [{label}]
       <span className="sr-only"> invalid citation, no matching evidence</span>
@@ -86,7 +86,7 @@ export function CitedMarkdown({
               href={href}
               target={isInternal ? undefined : "_blank"}
               rel={isInternal ? undefined : "noopener noreferrer"}
-              className="text-rag hover:underline font-medium inline-flex items-center gap-1"
+              className="font-medium"
               {...props}
             >
               {children}

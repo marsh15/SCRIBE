@@ -2,6 +2,10 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { ClerkProvider } from "@clerk/nextjs";
 import { ThemeProvider } from "@/components/theme-provider";
+import { JetBrains_Mono, Public_Sans } from "next/font/google";
+
+const publicSans = Public_Sans({ subsets: ["latin"], variable: "--font-public-sans", display: "swap" });
+const jetbrainsMono = JetBrains_Mono({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-jetbrains-mono", display: "swap" });
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL ?? "https://scribe-marsh.vercel.app"),
@@ -34,8 +38,18 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <ClerkProvider>
-      <html lang="en" suppressHydrationWarning>
+    <ClerkProvider
+      appearance={{
+        variables: {
+          colorPrimary: "#16191f",
+          colorText: "#16191f",
+          colorBackground: "#fbfbf9",
+          fontFamily: "var(--font-public-sans), system-ui, sans-serif",
+          borderRadius: "4px",
+        },
+      }}
+    >
+      <html lang="en" suppressHydrationWarning className={`${publicSans.variable} ${jetbrainsMono.variable}`}>
         <body className="font-sans antialiased">
           <ThemeProvider
             attribute="class"

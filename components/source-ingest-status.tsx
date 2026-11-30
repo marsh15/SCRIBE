@@ -36,14 +36,14 @@ export function SourceIngestStatus({ status, stage, attempts = 0, errorCode, las
   return (
     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="ingest-status">
       {stageLabel && (
-        <span className="font-mono text-[10px] text-muted-foreground" data-testid="ingest-stage">
+        <span className="font-mono text-[11px] text-muted-foreground" data-testid="ingest-stage">
           Stage: {stageLabel}
         </span>
       )}
       {hasProgress && (
         <div className="flex min-w-40 items-center gap-2" data-testid="ingest-progress">
           {progressPct === null ? (
-            <span className="font-mono text-[10px] text-muted-foreground">Progress unavailable</span>
+            <span className="font-mono text-[11px] text-muted-foreground">Progress unavailable</span>
           ) : (
             <>
               <div
@@ -57,18 +57,18 @@ export function SourceIngestStatus({ status, stage, attempts = 0, errorCode, las
               >
                 <div className="h-full bg-rag" style={{ width: `${progressPct}%` }} />
               </div>
-              <span className="font-mono text-[10px] text-muted-foreground">{progressPct}%</span>
+              <span className="font-mono text-[11px] text-muted-foreground">{progressPct}%</span>
             </>
           )}
         </div>
       )}
       {attempts > 0 && (
-        <span className="font-mono text-[10px] text-muted-foreground" data-testid="ingest-attempts">
+        <span className="font-mono text-[11px] text-muted-foreground" data-testid="ingest-attempts">
           Attempts: {attempts}
         </span>
       )}
       {errorCode && (status === "failed" || status === "retrying") && (
-        <span className="font-mono text-[10px] text-destructive/80" data-testid="ingest-error-code" title={lastError ?? undefined}>
+        <span className="font-mono text-[11px] text-destructive/80" data-testid="ingest-error-code" title={lastError ?? undefined}>
           {errorCode}
         </span>
       )}
@@ -76,7 +76,7 @@ export function SourceIngestStatus({ status, stage, attempts = 0, errorCode, las
         <Button
           variant="outline"
           size="sm"
-          className="h-6 rounded-sm px-2 text-[10px] font-mono uppercase tracking-wider"
+          className="h-6 rounded-sm px-2 text-[11px] font-mono"
           onClick={onRetry}
           disabled={retrying}
         >
@@ -93,7 +93,7 @@ export function ReuploadNote({ reuploadRequiredAt }: { reuploadRequiredAt?: stri
   if (!reuploadRequiredAt) return null;
   return (
     <p
-      className="mt-1 font-mono text-[10px] text-muted-foreground"
+      className="mt-1 font-mono text-[11px] text-muted-foreground"
       data-testid="reupload-note"
       title="The original file is no longer available, so this Source still uses the older index. Upload it again to upgrade it."
     >

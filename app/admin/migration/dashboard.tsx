@@ -115,7 +115,7 @@ export function MigrationDashboard() {
   return (
     <main className="min-h-screen bg-background text-foreground">
       <div className="mx-auto max-w-5xl px-6 py-10">
-        <h1 className="font-serif text-4xl">Migration progress</h1>
+        <h1 className="font-semibold tracking-[-0.02em] text-4xl">Migration progress</h1>
         <p className="mt-2 text-sm text-muted-foreground">Structural index backfill · structural-v1</p>
         {error && <p className="mt-4 text-sm text-destructive" role="alert">{error}</p>}
         {!data ? (
@@ -124,7 +124,7 @@ export function MigrationDashboard() {
           <>
             <section className="mt-8 rounded-sm border border-border bg-card p-5" aria-label="Overall migration progress">
               <div className="flex flex-wrap justify-between gap-3">
-                <p className="font-mono text-xs uppercase tracking-wider text-muted-foreground">{data.totals.sources} sources · {data.totals.failures} failures</p>
+                <p className="font-mono text-xs text-muted-foreground">{data.totals.sources} sources · {data.totals.failures} failures</p>
                 <p className="font-mono text-xs text-muted-foreground">{data.totals.embeddedChunks} embedded · {data.totals.expectedChunks} expected</p>
               </div>
               <Progress label="Overall migration" value={data.totals.progressPct} embedded={data.totals.embeddedChunks} expected={data.totals.expectedChunks} />
@@ -136,7 +136,7 @@ export function MigrationDashboard() {
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
                       <h2 className="truncate text-sm font-medium">{source.name}</h2>
-                      <p className="mt-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                      <p className="mt-1 font-mono text-[11px] text-muted-foreground">
                         {LABELS[source.state] ?? source.state} · Stage: {source.stage}
                       </p>
                     </div>
@@ -149,7 +149,7 @@ export function MigrationDashboard() {
 
             {data.failures.length > 0 && (
               <section className="mt-10" aria-label="Migration failures">
-                <h2 className="font-serif text-2xl">Failures</h2>
+                <h2 className="font-semibold tracking-[-0.02em] text-2xl">Failures</h2>
                 <div className="mt-3 space-y-2">
                   {data.failures.map((failure) => (
                     <div key={failure.sourceId} className="rounded-sm border border-destructive/30 bg-card p-4">

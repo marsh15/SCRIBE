@@ -34,3 +34,6 @@ fixtures/corpus-large/
 brag-output/
 # gov-v1 corpus: downloaded PDFs (scribe-eval fetch-corpus); not committed
 fixtures/corpus-gov/
+
+# clerk configuration (can include secrets)
+/.clerk/

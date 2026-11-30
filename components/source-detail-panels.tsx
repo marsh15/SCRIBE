@@ -161,7 +161,7 @@ function BlockLine({ block }: { block: StructureBlock }) {
 function Section({ node }: { node: BlockTreeNode }) {
   return (
     <li data-testid="section" data-depth={node.depth}>
-      <p className="mt-2 font-serif text-base text-foreground" role="heading" aria-level={Math.min(6, node.depth + 2)}>
+      <p className="mt-2 font-semibold tracking-[-0.02em] text-base text-foreground" role="heading" aria-level={Math.min(6, node.depth + 2)}>
         {node.title}
       </p>
       <div className="ml-3 border-l border-border/60 pl-3">
@@ -231,7 +231,7 @@ function ChunkCard({ chunk }: { chunk: ChunkView }) {
           {pages ?? "page unavailable"}
         </span>
       </div>
-      {chunk.headingText && <p className="mt-1 font-serif text-sm text-foreground">{chunk.headingText}</p>}
+      {chunk.headingText && <p className="mt-1 font-semibold tracking-[-0.02em] text-sm text-foreground">{chunk.headingText}</p>}
       {chunk.spans.length > 0 && (
         <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5" aria-label="Source spans" data-testid="chunk-spans">
           {chunk.spans.map((span, i) => (

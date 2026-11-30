@@ -6,14 +6,16 @@ import type { UIMessage } from "@ai-sdk/react";
 import { Sidebar } from "@/components/sidebar";
 import { RAGInspector } from "@/components/rag-inspector";
 import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Files, LayoutPanelLeft, MessageSquare, Quote, RotateCcw } from "lucide-react";
+import { Files, MessageSquare, Stamp } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 interface ThreePaneLayoutProps {
   children: ReactNode;
   messages?: UIMessage[];
   status?: string;
   chatId?: string;
+  /** Replace the data-backed source rail (used by the development fixture route). */
+  renderSidebar?: (options: { onResetLayout: () => void }) => ReactNode;
 }
 
 const DEFAULT_LAYOUT = {
@@ -29,14 +31,8 @@ type LayoutMap = typeof DEFAULT_LAYOUT;
 
 function ResizeHandle() {
   return (
-    <Separator className="group relative w-[2px] bg-border/60 hover:bg-rag/40 active:bg-rag transition-all duration-200 cursor-col-resize">
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
-        <div className="flex flex-col gap-[3px]">
-          <div className="w-[3px] h-[3px] rounded-full bg-rag" />
-          <div className="w-[3px] h-[3px] rounded-full bg-rag" />
-          <div className="w-[3px] h-[3px] rounded-full bg-rag" />
-        </div>
-      </div>
+    <Separator className="group relative w-px bg-border outline-none transition-colors duration-150 before:absolute before:inset-y-0 before:-left-1.5 before:-right-1.5 before:content-[''] hover:bg-foreground/40 focus-visible:bg-foreground data-[separator=active]:bg-foreground">
+      <span className="sr-only">Resize panes</span>
     </Separator>
   );
 }
@@ -63,7 +59,11 @@ function normalizeLayout(raw: unknown): LayoutMap | null {
   const parsed = raw as Partial<Record<(typeof PANEL_IDS)[number], unknown>>;
   const values = PANEL_IDS.map((panelId) => parsed[panelId]);
 
-  if (!values.every((value) => typeof value === "number" && Number.isFinite(value))) {
+  if (
+    !values.every(
+      (value) => typeof value === "number" && Number.isFinite(value),
+    )
+  ) {
     return null;
   }
 
@@ -98,11 +98,24 @@ export function ThreePaneLayout({
   messages = [],
   status = "ready",
   chatId,
+  renderSidebar,
 }: ThreePaneLayoutProps) {
   const groupRef = useGroupRef();
   const [layout, setLayout] = useState(DEFAULT_LAYOUT);
   const [mounted, setMounted] = useState(false);
-  const [mobilePane, setMobilePane] = useState<"sources" | "chat" | "evidence">("chat");
+  const [mobilePane, setMobilePane] = useState<"sources" | "chat" | "evidence">(
+    "chat",
+  );
+  // Exactly one layout tree is mounted: rendering both and hiding one with CSS would mount the page (and its
+  // chat stream) twice.
+  const [isDesktop, setIsDesktop] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia("(min-width: 1024px)");
+    const sync = () => setIsDesktop(query.matches);
+    sync();
+    query.addEventListener("change", sync);
+    return () => query.removeEventListener("change", sync);
+  }, []);
 
   const resetLayout = () => {
     groupRef.current?.setLayout(DEFAULT_LAYOUT);
@@ -148,102 +161,128 @@ export function ThreePaneLayout({
 
   if (!mounted) {
     return (
-      <div className="h-screen w-full bg-background flex items-center justify-center">
-        <div className="flex gap-1.5 items-center">
-          <div className="w-1.5 h-1.5 rounded-full bg-muted-foreground/40 animate-pulse" />
-          <div className="w-1.5 h-1.5 rounded-full bg-muted-foreground/40 animate-pulse [animation-delay:0.15s]" />
-          <div className="w-1.5 h-1.5 rounded-full bg-muted-foreground/40 animate-pulse [animation-delay:0.3s]" />
-        </div>
+      <div className="flex h-dvh w-full bg-background" aria-busy="true">
+        <div className="hidden h-full w-[20%] min-w-64 bg-rail lg:block" />
+        <div className="flex-1" />
       </div>
     );
   }
 
+  const mobileTabs = [
+    ["sources", Files, "Sources"],
+    ["chat", MessageSquare, "Ask"],
+    ["evidence", Stamp, "Exhibits"],
+  ] as const;
+
   return (
-    <div className="h-screen w-full bg-background text-foreground overflow-hidden">
-      <div className="flex h-full flex-col lg:hidden">
-        <main className="min-h-0 flex-1">
-          {mobilePane === "sources" && <Sidebar />}
-          {mobilePane === "chat" && children}
-          {mobilePane === "evidence" && <RAGInspector messages={messages} status={status} chatId={chatId} />}
-        </main>
-        <nav aria-label="Workspace" className="grid h-16 shrink-0 grid-cols-3 border-t bg-card">
-          {([
-            ["sources", Files, "Sources"],
-            ["chat", MessageSquare, "Ask"],
-            ["evidence", Quote, "Evidence"],
-          ] as const).map(([pane, Icon, label]) => (
-            <button key={pane} type="button" aria-current={mobilePane === pane ? "page" : undefined}
-              onClick={() => setMobilePane(pane)}
-              className={`flex min-h-11 flex-col items-center justify-center gap-1 text-xs ${mobilePane === pane ? "text-foreground" : "text-muted-foreground"}`}>
-              <Icon className="h-4 w-4" aria-hidden="true" />{label}
-            </button>
-          ))}
-        </nav>
-      </div>
-      <div className="hidden h-full lg:block">
-      <div className="pointer-events-none absolute top-3 right-3 z-20">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="pointer-events-auto h-7 rounded-sm bg-background/95 px-1.5 font-mono text-[9px] uppercase tracking-wider shadow-sm backdrop-blur"
-          onClick={resetLayout}
-          title="Reset panel layout"
-        >
-          <RotateCcw className="mr-1 h-3 w-3" />
-          <LayoutPanelLeft className="mr-1 h-3 w-3" />
-          Reset Layout
-        </Button>
-      </div>
-      <Group
-        orientation="horizontal"
-        id="scribe-layout"
-        groupRef={groupRef}
-        defaultLayout={layout}
-        onLayoutChanged={(nextLayout) => {
-          const normalized = normalizeLayout(nextLayout) ?? DEFAULT_LAYOUT;
-          setLayout(normalized);
-          try {
-            persistLayout(normalized);
-          } catch {}
-        }}
-      >
-        {/* Left Sidebar */}
-        <Panel
-          id="sidebar"
-          defaultSize={`${layout.sidebar}%`}
-          minSize="16%"
-          maxSize="30%"
-        >
-          <div className="h-full bg-card border-r border-border/40 overflow-hidden">
-            <Sidebar />
-          </div>
-        </Panel>
+    <div className="h-dvh w-full overflow-hidden bg-background text-foreground">
+      {!isDesktop ? (
+        <div className="flex h-full flex-col">
+          <main className="min-h-0 flex-1">
+            {mobilePane === "sources" &&
+              (renderSidebar ? (
+                renderSidebar({ onResetLayout: () => {} })
+              ) : (
+                <Sidebar />
+              ))}
+            {mobilePane === "chat" && children}
+            {mobilePane === "evidence" && (
+              <RAGInspector
+                messages={messages}
+                status={status}
+                chatId={chatId}
+              />
+            )}
+          </main>
+          <nav
+            aria-label="Workspace"
+            className="grid shrink-0 grid-cols-3 border-t border-border bg-paper pb-[env(safe-area-inset-bottom)]"
+          >
+            {mobileTabs.map(([pane, Icon, label]) => {
+              const active = mobilePane === pane;
+              return (
+                <button
+                  key={pane}
+                  type="button"
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => setMobilePane(pane)}
+                  className={cn(
+                    "relative flex min-h-14 flex-col items-center justify-center gap-1 text-xs font-medium transition-colors",
+                    active
+                      ? "text-foreground"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {active && (
+                    <span
+                      className="absolute inset-x-6 top-0 h-0.5 bg-foreground"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <Icon className="size-[18px]" aria-hidden="true" />
+                  {label}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+      ) : (
+        <div className="h-full">
+          <Group
+            orientation="horizontal"
+            id="scribe-layout"
+            groupRef={groupRef}
+            defaultLayout={layout}
+            onLayoutChanged={(nextLayout) => {
+              const normalized = normalizeLayout(nextLayout) ?? DEFAULT_LAYOUT;
+              setLayout(normalized);
+              try {
+                persistLayout(normalized);
+              } catch {}
+            }}
+          >
+            <Panel
+              id="sidebar"
+              defaultSize={`${layout.sidebar}%`}
+              minSize="16%"
+              maxSize="30%"
+            >
+              <div className="h-full overflow-hidden">
+                {renderSidebar ? (
+                  renderSidebar({ onResetLayout: resetLayout })
+                ) : (
+                  <Sidebar onResetLayout={resetLayout} />
+                )}
+              </div>
+            </Panel>
 
-        <ResizeHandle />
+            <ResizeHandle />
 
-        {/* Main Content */}
-        <Panel id="main" defaultSize={`${layout.main}%`} minSize="40%">
-          <div className="h-full flex flex-col min-w-0 bg-background overflow-hidden">
-            {children}
-          </div>
-        </Panel>
+            <Panel id="main" defaultSize={`${layout.main}%`} minSize="40%">
+              <div className="flex h-full min-w-0 flex-col overflow-hidden bg-background">
+                {children}
+              </div>
+            </Panel>
 
-        <ResizeHandle />
+            <ResizeHandle />
 
-        {/* Right Inspector */}
-        <Panel
-          id="inspector"
-          defaultSize={`${layout.inspector}%`}
-          minSize="20%"
-          maxSize="38%"
-        >
-          <div className="h-full bg-card border-l border-border/40 overflow-hidden">
-            <RAGInspector messages={messages} status={status} chatId={chatId} />
-          </div>
-        </Panel>
-      </Group>
-      </div>
+            <Panel
+              id="inspector"
+              defaultSize={`${layout.inspector}%`}
+              minSize="20%"
+              maxSize="38%"
+            >
+              <div className="h-full overflow-hidden bg-paper">
+                <RAGInspector
+                  messages={messages}
+                  status={status}
+                  chatId={chatId}
+                />
+              </div>
+            </Panel>
+          </Group>
+        </div>
+      )}
     </div>
   );
 }

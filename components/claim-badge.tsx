@@ -1,12 +1,12 @@
 import { STATUS_META, type ClaimStatus, type VerificationData, type VerifyPhase } from "@/lib/evidence/verification";
 
 const TONE: Record<ClaimStatus, string> = {
-  VERIFIED: "border-emerald-600/60 text-emerald-700 dark:text-emerald-400",
-  PARTIAL: "border-amber-600/60 text-amber-700 dark:text-amber-400",
-  UNSUPPORTED: "border-red-600/60 text-red-700 dark:text-red-400",
-  UNCITED: "border-dashed border-muted-foreground/60 text-muted-foreground",
-  UNVERIFIED: "border-dotted border-muted-foreground/60 text-muted-foreground",
-  INVALID_CITATION: "border-red-600/60 text-red-700 dark:text-red-400",
+  VERIFIED: "text-ok",
+  PARTIAL: "text-warn",
+  UNSUPPORTED: "text-bad",
+  UNCITED: "border-dashed text-muted-foreground",
+  UNVERIFIED: "border-dotted text-muted-foreground",
+  INVALID_CITATION: "text-bad",
 };
 
 /** Per-claim status. Text plus icon plus border style, never colour alone. */
@@ -17,7 +17,7 @@ export function ClaimBadge({ status }: { status: ClaimStatus }) {
       data-testid="claim-badge"
       data-status={status}
       title={meta.description}
-      className={`ml-1 inline-flex items-center gap-0.5 whitespace-nowrap rounded-sm border px-1 align-baseline text-[10px] font-mono uppercase tracking-wide ${TONE[status]}`}
+      className={`stamp ml-1 align-[0.12em] text-[9.5px] ${TONE[status]}`}
     >
       <span aria-hidden="true">{meta.icon}</span>
       {meta.label}
@@ -45,7 +45,7 @@ export function VerificationStatus({ phase, data }: { phase: VerifyPhase; data: 
       aria-live="polite"
       data-testid="verification-status"
       data-phase={phase}
-      className={text ? "mt-2 font-mono text-[10px] uppercase tracking-widest text-muted-foreground" : "sr-only"}
+      className={text ? "mt-4 text-xs text-muted-foreground" : "sr-only"}
     >
       {text}
     </div>

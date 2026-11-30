@@ -14,8 +14,8 @@ const number = (value: number | null | undefined) => typeof value === "number" &
 export function AnswerRetrievalDiagnostics({ results }: { results: RagToolResult[] }) {
   const [open, setOpen] = useState(false);
   return (
-    <details className="border-t border-border/50 pt-2" onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary className="cursor-pointer font-mono text-[10px] uppercase text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring">Search diagnostics</summary>
+    <details className="group/diag border-t border-border pt-1" onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary className="flex min-h-10 cursor-pointer items-center text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground">Search diagnostics</summary>
       {open && (results.length ? <div className="mt-2 space-y-3">{results.map((result, i) => (
         <SearchResult key={`${result.traceId ?? "search"}-${i}`} result={result} index={i} />
       ))}</div> : <p className="mt-2 text-muted-foreground">No search diagnostics are available for this answer.</p>)}
@@ -28,7 +28,7 @@ function SearchResult({ result, index }: { result: RagToolResult; index: number 
   const stages = Object.entries(result.retrieval?.stageMs ?? {}).filter(([, value]) => Number.isFinite(value));
   const counts = Object.entries(result.retrieval?.counts ?? {}).filter(([, value]) => typeof value === "number" && Number.isFinite(value));
   return (
-    <section className="min-w-0 space-y-2 rounded-sm border border-border/50 p-2" aria-label={`Search ${index + 1}`}>
+    <section className="min-w-0 space-y-2 rounded-md border border-border bg-background p-3 text-[12.5px] leading-5" aria-label={`Search ${index + 1}`}>
       <p className="break-words"><strong>Search query:</strong> {result.query || "Unavailable"}</p>
       <p>Status: {result.status}{result.message ? ` · ${result.message}` : ""}</p>
       {result.retrieval && <p className="break-words">Profile: {result.retrieval.profile}{result.retrieval.configHash ? ` · configuration ${result.retrieval.configHash}` : ""}{result.retrieval.degraded.length ? ` · degraded: ${result.retrieval.degraded.join(", ")}` : ""}</p>}
@@ -61,8 +61,8 @@ function TraceDetails({ traceId }: { traceId: string }) {
     return () => controller.abort();
   }, [traceId, attempt]);
   const cost = load.state === "ready" ? load.data.trace.cost : undefined;
-  return <div className="border-t border-border/50 pt-2">
-    {(load.state === "idle" || load.state === "error" || load.state === "notFound") && <button type="button" className="min-h-11 underline focus-visible:outline-2 focus-visible:outline-ring" onClick={() => setAttempt((n) => n + 1)}>{load.state === "idle" ? "Load stored trace details" : "Retry stored trace"}</button>}
+  return <div className="border-t border-border pt-2">
+    {(load.state === "idle" || load.state === "error" || load.state === "notFound") && <button type="button" className="min-h-10 font-medium underline decoration-rule underline-offset-4 hover:decoration-foreground" onClick={() => setAttempt((n) => n + 1)}>{load.state === "idle" ? "Load stored trace details" : "Retry stored trace"}</button>}
     {load.state === "loading" && <p role="status">Loading stored trace…</p>}
     {load.state === "error" && <p role="alert">Stored trace could not be loaded.</p>}
     {load.state === "notFound" && <p role="alert">Stored trace not found or unavailable.</p>}

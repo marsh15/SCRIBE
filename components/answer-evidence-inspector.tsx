@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ChevronRight } from "lucide-react";
 import { CitationLink } from "@/components/evidence-viewer";
 import type { EvidenceByLabel } from "@/lib/evidence/citations";
 import { STATUS_META, type VerificationData } from "@/lib/evidence/verification";
@@ -31,18 +32,19 @@ export function AnswerEvidenceInspector({
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <details className="mt-3 border-t border-border/50 pt-2" onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary className="cursor-pointer font-mono text-[10px] uppercase tracking-widest text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+    <details className="group/insp mt-5 border-t border-border not-prose" onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
+        <ChevronRight className="size-3.5 transition-transform duration-200 group-open/insp:rotate-90" aria-hidden="true" />
         Evidence inspector
       </summary>
       {open && (
-        <div className="mt-3 space-y-3 text-xs not-prose" data-testid="answer-evidence-inspector">
+        <div className="space-y-5 pb-2 pl-5 text-[13px] leading-5" data-testid="answer-evidence-inspector">
           <section>
-            <h3 className="font-mono text-[10px] uppercase text-muted-foreground">Retrieved evidence</h3>
+            <h3 className="text-xs font-semibold text-muted-foreground">Retrieved evidence</h3>
             {evidence.size ? (
-              <ul className="mt-1 space-y-1">
+              <ul className="mt-1.5 divide-y divide-border">
                 {[...evidence.values()].map((item) => (
-                  <li key={item.label} className="flex flex-wrap items-center gap-x-2 rounded-sm border border-border/50 px-2">
+                  <li key={item.label} className="flex flex-wrap items-center gap-x-2 py-1">
                     <CitationLink itemId={item.itemId} label={item.label} sourceName={item.sourceName} page={item.page} />
                     <span className="min-w-0 break-words">{item.sourceName} · {item.page == null ? "Page unavailable" : `Page ${item.page}`}</span>
                   </li>
@@ -52,16 +54,16 @@ export function AnswerEvidenceInspector({
           </section>
           <AnswerRetrievalDiagnostics results={retrievalResults} />
           <section>
-            <h3 className="font-mono text-[10px] uppercase text-muted-foreground">Claim verification</h3>
+            <h3 className="text-xs font-semibold text-muted-foreground">Claim verification</h3>
             {!verification && <p className="mt-1 text-muted-foreground">{streaming ? "Waiting for verification." : "Verification is unavailable for this answer."}</p>}
             {verification?.state === "verifying" && <p className="mt-1 text-muted-foreground">Verifying citations…</p>}
             {verification?.state === "unavailable" && <p className="mt-1 text-muted-foreground">Verification unavailable.</p>}
             {verification?.state === "done" && (verification.claims.length ? (
-              <ul className="mt-1 space-y-2">
+              <ul className="mt-1.5 space-y-2">
                 {verification.claims.map((claim, index) => (
-                  <li key={index} className="rounded-sm border border-border/50 p-2" data-testid="claim-row">
+                  <li key={index} className="rounded-md border border-border bg-background p-3" data-testid="claim-row">
                     <p className="break-words">{claim.text}</p>
-                    <p className="mt-1 flex flex-wrap items-center text-muted-foreground">
+                    <p className="mt-1.5 flex flex-wrap items-center gap-x-1 text-muted-foreground">
                       <span>{STATUS_META[claim.status].label}</span>
                       {claim.labels.length > 0 && <span aria-hidden="true">{" · "}</span>}
                       {claim.labels.map((label) => {
@@ -80,7 +82,7 @@ export function AnswerEvidenceInspector({
             ) : <p className="mt-1 text-muted-foreground">No claims were available to verify.</p>)}
           </section>
           <section>
-            <h3 className="font-mono text-[10px] uppercase text-muted-foreground">Not recorded</h3>
+            <h3 className="text-xs font-semibold text-muted-foreground">Not recorded</h3>
             <ul className="mt-1 space-y-1 text-muted-foreground">
               {NOT_RECORDED.map(([field, why]) => <li key={field}><strong>{field}:</strong> not recorded. {why}</li>)}
             </ul>

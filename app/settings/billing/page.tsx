@@ -54,7 +54,7 @@ function Meter({ label, used, limit }: { label: string; used: number; limit: num
   const percent = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
   return (
     <div className="space-y-1">
-      <div className="flex items-center justify-between text-xs font-mono uppercase tracking-wider text-muted-foreground">
+      <div className="flex items-center justify-between text-xs font-mono text-muted-foreground">
         <span>{label}</span>
         <span>
           {used.toLocaleString()} / {limit.toLocaleString()}
@@ -62,7 +62,7 @@ function Meter({ label, used, limit }: { label: string; used: number; limit: num
       </div>
       <div className="h-2 rounded-sm bg-muted overflow-hidden">
         <div
-          className={`h-full ${percent > 90 ? "bg-destructive" : "bg-[#00C4A0]"}`}
+          className={`h-full ${percent > 90 ? "bg-destructive" : "bg-ok"}`}
           style={{ width: `${percent}%` }}
         />
       </div>
@@ -149,7 +149,7 @@ export default function BillingSettingsPage() {
         order_id: order.orderId,
         prefill: order.prefill,
         theme: {
-          color: "#00C4A0",
+          color: "var(--ok)",
         },
         handler: async (response: {
           razorpay_payment_id: string;
@@ -226,18 +226,18 @@ export default function BillingSettingsPage() {
       <div className="mx-auto max-w-5xl px-6 py-10">
         <button
           onClick={() => router.back()}
-          className="mb-4 flex items-center gap-1 text-sm font-mono uppercase tracking-wider text-muted-foreground hover:text-foreground transition-colors"
+          className="mb-4 flex items-center gap-1 text-sm font-mono text-muted-foreground hover:text-foreground transition-colors"
         >
           ← Back
         </button>
-        <h1 className="font-serif text-4xl">Billing & Usage</h1>
+        <h1 className="font-semibold tracking-[-0.02em] text-4xl">Billing & Usage</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           Track current cycle usage and manage subscriptions.
         </p>
 
         {/* Success/Error banners */}
         {checkoutStatus === "success" && (
-          <div className="mt-4 rounded-sm border border-[#00C4A0]/50 bg-[#00C4A0]/10 p-4 text-sm text-[#00C4A0]">
+          <div className="mt-4 rounded-sm border border-ok/50 bg-ok/10 p-4 text-sm text-ok">
             ✅ Payment successful! Your plan has been upgraded.
           </div>
         )}
@@ -250,14 +250,14 @@ export default function BillingSettingsPage() {
         <section className="mt-6 rounded-sm border border-border bg-card p-5 space-y-4">
           <div className="flex flex-wrap items-center gap-3 justify-between">
             <div>
-              <p className="text-xs font-mono uppercase tracking-wider text-muted-foreground">Current Plan</p>
-              <h2 className="font-serif text-3xl mt-1">{selectedPlan.name}</h2>
+              <p className="text-xs font-mono text-muted-foreground">Current Plan</p>
+              <h2 className="font-semibold tracking-[-0.02em] text-3xl mt-1">{selectedPlan.name}</h2>
             </div>
             <div className="flex gap-2">
               <select
                 value={currency}
                 onChange={(e) => setCurrency(e.target.value as "INR" | "USD")}
-                className="border border-border rounded-sm bg-background px-2 py-1.5 text-xs font-mono uppercase tracking-wider"
+                className="border border-border rounded-sm bg-background px-2 py-1.5 text-xs font-mono"
               >
                 <option value="INR">INR</option>
                 <option value="USD">USD</option>
@@ -265,7 +265,7 @@ export default function BillingSettingsPage() {
               {usage?.billingPortalAvailable ? (
                 <button
                   onClick={openPortal}
-                  className="rounded-sm border border-border px-3 py-1.5 text-xs font-mono uppercase tracking-wider hover:bg-muted"
+                  className="rounded-sm border border-border px-3 py-1.5 text-xs font-mono hover:bg-muted"
                 >
                   Manage Billing
                 </button>
@@ -290,7 +290,7 @@ export default function BillingSettingsPage() {
                 used={usage.usage.embeddingTokens}
                 limit={usage.included.embeddingTokens}
               />
-              <p className="text-xs font-mono uppercase tracking-wider text-muted-foreground">
+              <p className="text-xs font-mono text-muted-foreground">
                 Projected overage: ₹{usage.projectedOverageInr.toFixed(2)}
               </p>
               {!usage.billingPortalAvailable && (
@@ -309,10 +309,10 @@ export default function BillingSettingsPage() {
             const plan = PLAN_CATALOG[code];
             return (
               <article key={code} className="rounded-sm border border-border bg-card p-4">
-                <p className="font-mono text-[11px] uppercase tracking-widest text-muted-foreground">
+                <p className="font-mono text-[11px] text-muted-foreground">
                   {plan.name}
                 </p>
-                <p className="mt-2 text-2xl font-serif">
+                <p className="mt-2 text-2xl font-semibold tracking-[-0.02em]">
                   {currency === "INR" ? "₹" : "$"}
                   {plan.monthlyPrice[currency]}
                   <span className="text-xs font-mono text-muted-foreground"> / month</span>
@@ -320,7 +320,7 @@ export default function BillingSettingsPage() {
                 <button
                   onClick={() => startCheckout(code)}
                   disabled={loading || code === "free"}
-                  className="mt-4 w-full rounded-sm bg-primary text-primary-foreground px-3 py-2 text-xs font-mono uppercase tracking-wider disabled:opacity-50"
+                  className="mt-4 w-full rounded-sm bg-primary text-primary-foreground px-3 py-2 text-xs font-mono disabled:opacity-50"
                 >
                   {code === "free" ? "Current / Free" : `Choose ${plan.name}`}
                 </button>

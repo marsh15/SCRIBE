@@ -1,0 +1,75 @@
+<!doctype html><html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+body{width:1440px;height:900px;overflow:hidden;font:14px/1.5 "Public Sans",system-ui;color:#16191F;background:#F3F4F1;display:grid;grid-template-columns:272px 1fr 360px}
+.mono{font-family:"JetBrains Mono",monospace;font-feature-settings:"tnum"}
+.rail{background:#1D2B3A;color:#DCE2E8;display:flex;flex-direction:column;padding:18px 14px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px;color:#fff;padding:2px 6px 18px}
+.mark{width:26px;height:26px;border:2px solid #F2CF3A;display:grid;place-items:center;color:#F2CF3A;font:600 11px "JetBrains Mono"}
+.new{background:#F3F4F1;color:#16191F;border-radius:4px;height:38px;display:flex;align-items:center;padding:0 12px;font-weight:600;font-size:13px;justify-content:space-between}
+.new span{font:500 11px "JetBrains Mono";color:#6B7380}
+.lbl{font-size:12px;font-weight:600;color:#93A0AE;margin:22px 6px 8px;display:flex;justify-content:space-between}
+.src{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:8px 8px;border-radius:4px;font-size:13px}
+.src.on{background:#273A4D}
+.src small{grid-column:1;font:500 11px "JetBrains Mono";color:#93A0AE}
+.st{grid-row:1/3;grid-column:2;align-self:center;font:600 10px "JetBrains Mono";padding:2px 6px;border:1px solid}
+.ok{color:#8FD1A8;border-color:#3D6B52}.run{color:#F2CF3A;border-color:#7A6A2A}.bad{color:#F09A8A;border-color:#7A3A30}
+.chat{padding:7px 8px;font-size:13px;color:#B7C1CC;border-radius:4px}.chat.on{color:#fff;background:#273A4D}
+main{display:flex;flex-direction:column;border-right:1px solid #D9DBD5}
+.bar{height:56px;border-bottom:1px solid #D9DBD5;display:flex;align-items:center;justify-content:space-between;padding:0 40px;font-size:13px;color:#5A616B}
+.bar b{color:#16191F;font-weight:600}
+.thread{flex:1;padding:36px 0;width:680px;margin:0 auto}
+.q{font-size:19px;font-weight:600;letter-spacing:-.01em;line-height:1.35;margin-bottom:6px}
+.qm{font:500 11px "JetBrains Mono";color:#6B7380;margin-bottom:26px}
+.a p{font-size:15.5px;line-height:1.7;margin-bottom:14px}
+.tag{display:inline-flex;align-items:center;gap:5px;background:#F2CF3A;color:#16191F;font:600 11px "JetBrains Mono";padding:1px 6px;margin:0 2px;border-radius:2px;vertical-align:1px}
+.tag.act{outline:2px solid #16191F;outline-offset:1px}
+.ver{display:flex;gap:18px;border-top:1px solid #D9DBD5;padding-top:12px;font-size:12px;color:#5A616B}
+.ver i{font-style:normal;color:#2F6B4F;font-weight:600}.ver em{font-style:normal;color:#9A6B12;font-weight:600}
+.comp{margin:0 40px 28px;border:1px solid #C9CCC4;background:#fff;border-radius:6px;padding:14px 16px;display:flex;justify-content:space-between;color:#8A9099;font-size:14.5px}
+.send{background:#16191F;color:#fff;width:32px;height:32px;border-radius:4px;display:grid;place-items:center}
+aside{background:#FAFAF8;display:flex;flex-direction:column}
+.ah{height:56px;border-bottom:1px solid #D9DBD5;display:flex;align-items:center;justify-content:space-between;padding:0 22px;font-weight:600}
+.ah span{font:500 11px "JetBrains Mono";color:#6B7380}
+.ex{margin:16px 18px 0;border:1px solid #D9DBD5;background:#fff;border-radius:4px}
+.ex.act{border-color:#16191F;box-shadow:inset 3px 0 0 #F2CF3A}
+.eh{display:flex;align-items:center;gap:8px;padding:10px 12px 0;font-size:13px;font-weight:600}
+.loc{font:500 11px "JetBrains Mono";color:#6B7380;padding:2px 12px 0}
+.quote{margin:8px 12px 12px;padding-left:10px;border-left:2px solid #F2CF3A;font-size:13px;line-height:1.55;color:#3A4049}
+.rr{margin:auto 18px 18px;border-top:1px solid #D9DBD5;padding-top:12px;font-size:13px;color:#5A616B;display:flex;justify-content:space-between}
+</style></head><body>
+<nav class="rail">
+<div class="brand"><div class="mark">S</div>Scribe</div>
+<div class="new">New question <span>⌘K</span></div>
+<div class="lbl">Sources <span class="mono">4</span></div>
+<div class="src on">Security policy.pdf<small>SEC · 42 pp</small><b class="st ok">READY</b></div>
+<div class="src">Vendor MSA 2026.docx<small>MSA · 18 pp</small><b class="st ok">READY</b></div>
+<div class="src">Incident runbook.md<small>RUN · 6 sections</small><b class="st run">INDEXING 64%</b></div>
+<div class="src">Scan_addendum.pdf<small>ADD · OCR failed</small><b class="st bad">RETRY</b></div>
+<div class="lbl">Recent</div>
+<div class="chat on">Incident reporting deadlines</div>
+<div class="chat">Vendor liability cap</div>
+<div class="chat">Data retention exceptions</div>
+</nav>
+<main>
+<div class="bar"><span><b>Incident reporting deadlines</b> · 3 sources searched</span><span class="mono">Retrieval record ›</span></div>
+<div class="thread">
+<div class="q">When must a security incident be reported, and to whom?</div>
+<div class="qm">ASKED 09:42 · ALL SOURCES</div>
+<div class="a">
+<p>A confirmed incident must be reported to the Security Lead within <b>24 hours</b> of discovery <span class="tag act">E1</span>. If customer data may be affected, the vendor must notify Customer in writing within 72 hours <span class="tag">E2</span>.</p>
+<p>The runbook adds that the on-call engineer opens a SEV ticket before notifying anyone <span class="tag">E3</span>. No source states a deadline for incidents that are suspected but not confirmed.</p>
+</div>
+<div class="ver"><span><i>✓ 2 verified</i></span><span><em>◐ 1 partly supported</em></span><span>1 statement uncited</span></div>
+</div>
+<div class="comp">Ask a follow-up about these sources…<span class="send">↑</span></div>
+</main>
+<aside>
+<div class="ah">Exhibits <span>3 for this answer</span></div>
+<div class="ex act"><div class="eh"><span class="tag">E1</span>Security policy.pdf</div><div class="loc">SEC-008 · §4.2 Reporting</div><div class="quote">“Confirmed security incidents shall be reported to the Security Lead no later than 24 hours after discovery.”</div></div>
+<div class="ex"><div class="eh"><span class="tag">E2</span>Vendor MSA 2026.docx</div><div class="loc">MSA-011 · Clause 9.3</div><div class="quote">“Vendor shall notify Customer in writing within seventy-two (72) hours of becoming aware of a Personal Data Breach.”</div></div>
+<div class="ex"><div class="eh"><span class="tag">E3</span>Incident runbook.md</div><div class="loc">RUN · Triage › Step 1</div><div class="quote">“Open a SEV ticket before paging or notifying stakeholders.”</div></div>
+<div class="rr"><span>Retrieval record</span><span class="mono">10 searched · 3 cited ›</span></div>
+</aside>
+</body></html>

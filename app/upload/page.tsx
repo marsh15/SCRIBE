@@ -9,7 +9,6 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Loader2,
-  Database,
   UploadCloud,
   FileText,
   File,
@@ -28,13 +27,13 @@ import { useSourceUpload } from "@/hooks/useSourceUpload";
 function getFileIcon(type: string, name: string) {
   const ext = name.split(".").pop()?.toLowerCase();
   if (type === "application/pdf" || ext === "pdf")
-    return <FileText className="w-4 h-4 text-red-400" />;
+    return <FileText className="size-4 text-muted-foreground" />;
   if (type === "text/csv" || ext === "csv")
-    return <FileSpreadsheet className="w-4 h-4 text-green-400" />;
+    return <FileSpreadsheet className="size-4 text-muted-foreground" />;
   if (ext === "docx" || ext === "doc")
-    return <File className="w-4 h-4 text-blue-400" />;
+    return <File className="size-4 text-muted-foreground" />;
   if (ext === "md" || ext === "txt")
-    return <FileText className="w-4 h-4 text-orange-300" />;
+    return <FileText className="size-4 text-muted-foreground" />;
   return <FileArchive className="w-4 h-4 text-muted-foreground" />;
 }
 
@@ -58,37 +57,37 @@ function getStatusCopy(status: string) {
     case "uploading":
       return {
         label: "Uploading",
-        tone: "bg-muted text-muted-foreground",
+        tone: "text-muted-foreground",
         description: "Waiting for the private upload to complete.",
       };
     case "queued":
       return {
         label: "Queued",
-        tone: "bg-muted text-muted-foreground",
+        tone: "text-muted-foreground",
         description: "Ready for indexing. You can start it now.",
       };
     case "processing":
       return {
         label: "Indexing",
-        tone: "bg-rag/15 text-rag",
+        tone: "text-foreground",
         description: "Extracting text, chunking, and embedding.",
       };
     case "retrying":
       return {
         label: "Retrying",
-        tone: "bg-accent/15 text-accent",
+        tone: "text-warn",
         description: "A previous attempt failed. Scribe will try again.",
       };
     case "failed":
       return {
         label: "Failed",
-        tone: "bg-destructive/10 text-destructive",
+        tone: "text-bad",
         description: "Indexing stopped. Check the error below.",
       };
     default:
       return {
         label: "Ready",
-        tone: "bg-rag/15 text-rag",
+        tone: "text-ok",
         description: "Available for retrieval and citation.",
       };
   }
@@ -286,28 +285,24 @@ export default function DocumentUpload() {
     <ThreePaneLayout status={hasPendingIngestion ? "submitted" : "ready"}>
       <div className="flex flex-col h-full relative bg-background">
         {/* Header Bar */}
-        <div className="h-12 border-b border-border/50 flex items-center justify-between px-6 shrink-0 bg-background/95 backdrop-blur z-10">
-          <div className="flex items-center gap-2 text-xs font-mono text-muted-foreground uppercase tracking-wider">
-            <Database className="w-3 h-3" />
-            Ingestion Engine
-          </div>
+        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border px-5 sm:px-8">
+          <h1 className="text-sm font-semibold">Sources</h1>
           {files.length > 0 && (
-            <span className="font-mono text-[10px] text-muted-foreground uppercase tracking-wider">
-              {files.length} file{files.length !== 1 ? "s" : ""} indexed
+            <span className="text-xs text-muted-foreground">
+              {files.length} source{files.length !== 1 ? "s" : ""}
             </span>
           )}
-        </div>
+        </header>
 
         {/* Main Content */}
-        <div className="flex-1 overflow-y-auto px-6 sm:px-12">
-          <div className="max-w-2xl mx-auto py-10 space-y-10">
+        <div className="flex-1 overflow-y-auto px-5 sm:px-8">
+          <div className="mx-auto max-w-[44rem] space-y-12 py-10">
             <section>
-              <div className="text-center mb-8">
-                <h1 className="font-serif text-3xl text-foreground mb-2 tracking-tight text-balance">
-                  Sources
-                </h1>
-                <p className="font-sans text-sm text-muted-foreground max-w-md mx-auto">
-                  Add documents, index them, and make every answer traceable to evidence.
+              <div className="mb-6">
+                <h2 className="text-[28px] font-semibold leading-tight tracking-[-0.022em]">Add a source</h2>
+                <p className="mt-2 max-w-[56ch] text-[15px] leading-7 text-muted-foreground">
+                  Answers can only cite what is here. Each file is read and indexed in the background; you can ask
+                  questions as soon as it shows Ready.
                 </p>
               </div>
 
@@ -330,10 +325,10 @@ export default function DocumentUpload() {
                 aria-disabled={isUploading}
                 aria-label="Upload a Source document"
                 className={`
-                                    relative border-2 border-dashed rounded-md p-8 sm:p-10 text-center cursor-pointer transition-all duration-200
+                                    relative cursor-pointer rounded-lg border border-dashed p-8 text-center transition-[border-color,background-color] duration-200 sm:p-10
                                     ${isDragging
-                    ? "border-rag bg-rag/5"
-                    : "border-border/60 hover:border-rag/40 hover:bg-muted/30"
+                    ? "border-foreground bg-paper"
+                    : "border-rule bg-paper/60 hover:border-foreground/60 hover:bg-paper"
                   }
                                     ${isUploading ? "pointer-events-none opacity-60" : ""}
                                 `}
@@ -350,19 +345,19 @@ export default function DocumentUpload() {
 
                 {isUploading ? (
                   <div className="flex flex-col items-center gap-4 py-4">
-                    <Loader2 className="w-8 h-8 animate-spin text-rag" />
+                    <Loader2 className="size-6 animate-spin text-foreground" />
                     <div>
-                      <p className="font-mono text-xs uppercase tracking-wider text-foreground">
+                      <p className="text-sm font-medium text-foreground">
                         {sourceUpload.status === "reserving"
                           ? "Reserving private upload"
                           : `Uploading Source, ${sourceUpload.progress}%`}
                       </p>
-                      <p className="font-mono text-[10px] text-muted-foreground mt-1">
-                        Private upload, queue, extract, embed
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Private upload, then indexing in the background
                       </p>
                     </div>
                     <div
-                      className="w-48 h-1 bg-muted rounded-full overflow-hidden"
+                      className="h-1 w-56 overflow-hidden rounded-full bg-border"
                       role="progressbar"
                       aria-valuemin={0}
                       aria-valuemax={100}
@@ -371,7 +366,7 @@ export default function DocumentUpload() {
                       }
                     >
                       <div
-                        className={`h-full bg-rag rounded-full transition-all duration-500 ${sourceUpload.status === "reserving" ? "animate-pulse" : ""}`}
+                        className={`h-full rounded-full bg-foreground transition-[width] duration-500 ${sourceUpload.status === "reserving" ? "animate-pulse" : ""}`}
                         style={{
                           width: sourceUpload.status === "reserving"
                             ? "20%"
@@ -384,26 +379,22 @@ export default function DocumentUpload() {
                   <div className="flex flex-col items-center gap-3 py-4">
                     <div
                       className={`
-                        w-14 h-14 rounded-full border-2 flex items-center justify-center transition-all
-                        ${isDragging ? "border-rag bg-rag/10" : "border-border bg-card"}
+                        grid size-12 place-items-center rounded-md border transition-colors
+                        ${isDragging ? "border-foreground bg-background" : "border-border bg-background"}
                       `}
                     >
                       <UploadCloud
-                        className={`w-6 h-6 transition-colors ${isDragging ? "text-rag" : "text-muted-foreground"}`}
+                        className={`size-5 transition-colors ${isDragging ? "text-foreground" : "text-muted-foreground"}`}
                       />
                     </div>
                     <div>
-                      <p className="font-sans text-sm text-foreground">
-                        <span className="text-rag font-medium">
-                          Click to upload
-                        </span>{" "}
-                        or drag and drop
+                      <p className="text-[15px] text-foreground">
+                        <span className="font-semibold underline decoration-rule underline-offset-4">Choose a file</span>{" "}
+                        or drop it here
                       </p>
-                      <p className="font-mono text-[10px] text-muted-foreground mt-1.5 uppercase tracking-wider">
-                        PDF • TXT • MD • CSV • DOCX
-                      </p>
-                      <p className="text-[11px] text-muted-foreground mt-3 max-w-sm mx-auto bg-muted/50 p-2 rounded border border-border/50">
-                        <strong className="text-foreground">Private by default:</strong> Originals upload to secure storage, then index in the background.
+                      <p className="mt-2 font-mono text-[11px] text-muted-foreground">PDF · DOCX · MD · TXT · CSV</p>
+                      <p className="mx-auto mt-4 max-w-sm text-xs leading-5 text-muted-foreground">
+                        Private by default. Originals go to private storage and are indexed in the background.
                       </p>
                     </div>
                   </div>
@@ -417,16 +408,16 @@ export default function DocumentUpload() {
                     variant={
                       message.type === "error" ? "destructive" : "default"
                     }
-                    className={`rounded-sm border relative ${message.type === "success" ? "border-rag/30 bg-rag/5" : ""}`}
+                    className={`relative rounded-md border ${message.type === "success" ? "border-ok/40 bg-ok/5" : ""}`}
                   >
                     <div className="flex items-start gap-2 w-full">
                       {message.type === "success" ? (
-                        <CheckCircle2 className="w-4 h-4 text-rag shrink-0 mt-0.5" />
+                        <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-ok" />
                       ) : (
                         <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                       )}
                       <div className="flex-1 min-w-0">
-                        <AlertTitle className="font-mono text-[10px] uppercase tracking-widest">
+                        <AlertTitle className="text-sm font-semibold">
                           {message.type === "error"
                             ? "Source intake error"
                             : "Source queued"}
@@ -437,7 +428,7 @@ export default function DocumentUpload() {
                       </div>
                       <button
                         onClick={() => setMessage(null)}
-                        className="shrink-0 opacity-50 hover:opacity-100 transition-opacity"
+                        className="-m-2 grid size-9 shrink-0 place-items-center rounded-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                         aria-label="Dismiss upload message"
                       >
                         <X className="w-3.5 h-3.5" />
@@ -452,22 +443,19 @@ export default function DocumentUpload() {
             {files.length > 0 && (
               <section className="animate-in fade-in duration-300">
                 <div className="flex items-center justify-between mb-4">
-                  <h2 className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground flex items-center gap-2">
-                    <div className="w-1.5 h-1.5 rounded-full bg-rag" />
-                    Source library
-                  </h2>
+                  <h2 className="text-sm font-semibold">Your sources</h2>
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="h-7 text-[10px] font-mono uppercase tracking-wider text-destructive/70 hover:text-destructive hover:bg-destructive/10 rounded-sm"
+                    className="h-9 rounded-sm text-xs text-muted-foreground hover:bg-bad/10 hover:text-bad"
                     onClick={handleClearAll}
                   >
-                    <Trash2 className="w-3 h-3 mr-1.5" />
-                    Clear all
+                    <Trash2 className="mr-1.5 size-3.5" />
+                    Remove all
                   </Button>
                 </div>
 
-                <div className="space-y-2">
+                <div className="divide-y divide-border border-y border-border">
                   {files.map((file) => {
                     const isDeleting = deletingId === file.id;
                     const status = file.status || "ready";
@@ -477,44 +465,41 @@ export default function DocumentUpload() {
                       <div
                         key={file.id}
                         className={`
-                                                    group flex items-center gap-3 p-3.5 rounded-sm border transition-all
-                                                    ${isDeleting
-                            ? "opacity-40 scale-[0.98] border-border/30"
-                            : "border-border/50 bg-card hover:border-rag/20 hover:bg-card/80"
-                          }
+                                                    group flex items-start gap-3 py-4 transition-opacity
+                                                    ${isDeleting ? "opacity-40" : ""}
                                                 `}
                       >
                         {/* File Icon */}
-                        <div className="w-9 h-9 rounded-sm border border-border/50 bg-muted/50 flex items-center justify-center shrink-0">
+                        <div className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-md border border-border bg-paper">
                           {getFileIcon(file.type, file.name)}
                         </div>
 
                         {/* File Info */}
                         <div className="flex-1 min-w-0">
-                          <p className="font-sans text-sm text-foreground truncate">
+                          <p className="truncate text-[15px] font-medium text-foreground" title={file.name}>
                             {file.name}
                           </p>
-                          <div className="flex items-center gap-3 mt-0.5">
-                            <span className="font-mono text-[10px] text-muted-foreground uppercase">
+                          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <span className="font-mono text-[11px] text-muted-foreground">
                               {formatFileSize(file.size)}
                             </span>
-                            <span className="font-mono text-[10px] text-muted-foreground">
+                            <span className="font-mono text-[11px] text-muted-foreground">
                               {formatDate(file.createdAt)}
                             </span>
                             <span
-                              className={`font-mono text-[10px] uppercase px-1.5 py-0.5 rounded-sm ${statusCopy.tone}`}
+                              className={`stamp ${statusCopy.tone}`}
                               title={statusCopy.description}
                             >
                               {statusCopy.label}
                             </span>
                           </div>
                           {status !== "ready" && status !== "failed" && (
-                            <p className="mt-1 text-[11px] text-muted-foreground truncate">
+                            <p className="mt-1 truncate text-xs text-muted-foreground">
                               {statusCopy.description}
                             </p>
                           )}
                           {status === "failed" && file.processingError && (
-                            <p className="mt-1 text-[10px] font-mono text-destructive/80 truncate">
+                            <p className="mt-1 truncate font-mono text-[11px] text-bad">
                               {file.processingError}
                             </p>
                           )}
@@ -533,7 +518,7 @@ export default function DocumentUpload() {
                           {file.activeVersionId && (
                             <button
                               type="button"
-                              className="mt-1 flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground hover:text-foreground"
+                              className="mt-1 flex min-h-8 items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
                               onClick={() => toggleVersions(file.id)}
                               aria-expanded={versionsOpenId === file.id}
                             >
@@ -558,7 +543,7 @@ export default function DocumentUpload() {
                           <Button
                             variant="outline"
                             size="sm"
-                            className="h-8 shrink-0 rounded-sm px-2 text-[10px] font-mono uppercase tracking-wider"
+                            className="h-9 shrink-0 rounded-md px-3 text-xs"
                             onClick={() => handleProcessNow(file.id)}
                             disabled={processingNowId === file.id || isDeleting}
                           >
@@ -574,7 +559,7 @@ export default function DocumentUpload() {
                         <Button
                           variant="ghost"
                           size="icon"
-                          className="h-8 w-8 rounded-sm opacity-40 group-hover:opacity-100 transition-all hover:bg-destructive/10"
+                          className="size-9 rounded-md text-muted-foreground opacity-60 transition-[opacity,background-color] hover:bg-bad/10 hover:text-bad group-hover:opacity-100 focus-visible:opacity-100"
                           onClick={() => handleDeleteFile(file.id)}
                           disabled={isDeleting}
                           title="Remove from knowledge base"
@@ -582,7 +567,7 @@ export default function DocumentUpload() {
                           {isDeleting ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
                           ) : (
-                            <Trash2 className="w-3.5 h-3.5 text-destructive" />
+                            <Trash2 className="size-4" />
                           )}
                         </Button>
                       </div>
@@ -593,13 +578,10 @@ export default function DocumentUpload() {
             )}
 
             {files.length === 0 && !isUploading && (
-              <section className="text-center py-10 text-muted-foreground">
-                <Database className="w-10 h-10 mx-auto mb-3 opacity-50" />
-                <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
-                  No Sources yet
-                </p>
-                <p className="font-sans text-xs text-muted-foreground mt-1">
-                  Upload a document to make the first cited answer possible.
+              <section className="border-t border-border pt-8">
+                <p className="text-sm font-semibold">No sources yet</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Add a document above to make the first cited answer possible.
                 </p>
               </section>
             )}

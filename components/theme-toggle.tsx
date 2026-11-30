@@ -1,52 +1,48 @@
 "use client";
 
 import { useTheme } from "next-themes";
-import { Sun, Moon } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Moon, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
+import { cn } from "@/lib/utils";
 
-export function ThemeToggle() {
-    const { setTheme, resolvedTheme } = useTheme();
-    const [mounted, setMounted] = useState(false);
+/** Light/dark switch. `tone="rail"` styles it for the dark docket rail. */
+export function ThemeToggle({ tone = "page", className }: { tone?: "page" | "rail"; className?: string }) {
+  const { setTheme, resolvedTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
 
-    useEffect(() => setMounted(true), []);
+  const isDark = mounted && resolvedTheme === "dark";
+  const label = isDark ? "Switch to light theme" : "Switch to dark theme";
 
-    if (!mounted) {
-        return (
-            <Button
-                variant="ghost"
-                size="icon"
-                className="h-7 w-7 rounded-sm opacity-50"
-            >
-                <Sun className="h-3.5 w-3.5" />
-            </Button>
-        );
-    }
-
-    const isDark = resolvedTheme === "dark";
-
-    return (
-        <Button
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7 rounded-sm opacity-60 hover:opacity-100 transition-all"
-            onClick={() => setTheme(isDark ? "light" : "dark")}
-            title={isDark ? "Switch to light mode" : "Switch to dark mode"}
-        >
-            <div className="relative w-3.5 h-3.5">
-                <Sun
-                    className={`h-3.5 w-3.5 absolute inset-0 transition-all duration-300 ${isDark
-                            ? "rotate-0 scale-100 opacity-100"
-                            : "-rotate-90 scale-0 opacity-0"
-                        }`}
-                />
-                <Moon
-                    className={`h-3.5 w-3.5 absolute inset-0 transition-all duration-300 ${isDark
-                            ? "rotate-90 scale-0 opacity-0"
-                            : "rotate-0 scale-100 opacity-100"
-                        }`}
-                />
-            </div>
-        </Button>
-    );
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      disabled={!mounted}
+      onClick={() => setTheme(isDark ? "light" : "dark")}
+      className={cn(
+        "relative grid size-10 place-items-center rounded-md transition-colors disabled:opacity-60",
+        tone === "rail"
+          ? "text-rail-muted hover:bg-rail-raised hover:text-rail-foreground"
+          : "text-muted-foreground hover:bg-muted hover:text-foreground",
+        className,
+      )}
+    >
+      <Sun
+        aria-hidden="true"
+        className={cn(
+          "absolute size-4 transition-[transform,opacity] duration-300 ease-[var(--ease-out-quint)]",
+          isDark ? "rotate-0 scale-100 opacity-100" : "-rotate-90 scale-50 opacity-0",
+        )}
+      />
+      <Moon
+        aria-hidden="true"
+        className={cn(
+          "absolute size-4 transition-[transform,opacity] duration-300 ease-[var(--ease-out-quint)]",
+          isDark ? "rotate-90 scale-50 opacity-0" : "rotate-0 scale-100 opacity-100",
+        )}
+      />
+    </button>
+  );
 }

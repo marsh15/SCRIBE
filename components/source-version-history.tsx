@@ -59,14 +59,14 @@ export interface SourceVersionHistoryProps {
 export function SourceVersionHistory({ versions, loading, renderAction }: SourceVersionHistoryProps) {
   if (loading && versions.length === 0) {
     return (
-      <p className="mt-2 flex items-center gap-1.5 font-mono text-[10px] text-muted-foreground" data-testid="versions-loading">
+      <p className="mt-2 flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground" data-testid="versions-loading">
         <Loader2 className="h-3 w-3 animate-spin" /> Loading versions
       </p>
     );
   }
   if (versions.length === 0) {
     return (
-      <p className="mt-2 font-mono text-[10px] text-muted-foreground" data-testid="versions-empty">
+      <p className="mt-2 font-mono text-[11px] text-muted-foreground" data-testid="versions-empty">
         No version history yet.
       </p>
     );
@@ -79,11 +79,11 @@ export function SourceVersionHistory({ versions, loading, renderAction }: Source
           <li key={version.id} data-testid={`version-${version.versionNumber}`} data-state={version.state}>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
               <span className="font-mono text-[11px] text-foreground">v{version.versionNumber}</span>
-              <span className={`rounded-sm px-1.5 py-0.5 font-mono text-[10px] uppercase ${TONE[version.state]}`} data-testid="version-state">
+              <span className={`rounded-sm px-1.5 py-0.5 font-mono text-[11px]  ${TONE[version.state]}`} data-testid="version-state">
                 {version.label}
               </span>
-              <span className="font-mono text-[10px] text-muted-foreground">{formatSize(version.sizeBytes)}</span>
-              <span className="font-mono text-[10px] text-muted-foreground">
+              <span className="font-mono text-[11px] text-muted-foreground">{formatSize(version.sizeBytes)}</span>
+              <span className="font-mono text-[11px] text-muted-foreground">
                 {new Date(version.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
               </span>
             </div>
@@ -122,7 +122,7 @@ export function UploadNewVersionButton({ onFile, busy, disabled }: UploadNewVers
       <Button
         variant="outline"
         size="sm"
-        className="h-8 shrink-0 rounded-sm px-2 text-[10px] font-mono uppercase tracking-wider"
+        className="h-8 shrink-0 rounded-sm px-2 text-[11px] font-mono"
         onClick={() => input.current?.click()}
         disabled={busy || disabled}
       >

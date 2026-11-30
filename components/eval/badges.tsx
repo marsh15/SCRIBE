@@ -5,7 +5,7 @@ import type { EvalRun } from "@/lib/eval/model";
 export function RunStamp({ run }: { run: Pick<EvalRun, "measurement" | "seeded" | "stamp"> }) {
   if (run.measurement) {
     return (
-      <span className="inline-flex items-center gap-1 rounded-sm border border-border px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+      <span className="inline-flex items-center gap-1 rounded-sm border border-border px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
         <CheckCircle2 className="size-3" aria-hidden="true" />
         Measurement
       </span>
@@ -14,7 +14,7 @@ export function RunStamp({ run }: { run: Pick<EvalRun, "measurement" | "seeded" 
   const label = run.seeded ? "SEEDED TEST DATA - NOT A MEASUREMENT" : (run.stamp ?? "FAKE - NOT A MEASUREMENT");
   return (
     <span
-      className="inline-flex items-center gap-1 rounded-sm border border-destructive bg-destructive/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-destructive"
+      className="inline-flex items-center gap-1 rounded-sm border border-destructive bg-destructive/10 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-destructive"
       data-testid="run-stamp"
     >
       {run.seeded ? <FlaskConical className="size-3" aria-hidden="true" /> : <AlertTriangle className="size-3" aria-hidden="true" />}
@@ -25,7 +25,7 @@ export function RunStamp({ run }: { run: Pick<EvalRun, "measurement" | "seeded" 
 
 export function BestBadge() {
   return (
-    <span className="inline-flex items-center gap-1 rounded-sm border border-rag px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-rag">
+    <span className="inline-flex items-center gap-1 rounded-sm border border-rag px-1.5 py-0.5 font-mono text-[11px] text-rag">
       <Trophy className="size-3" aria-hidden="true" />
       Best measured run
     </span>

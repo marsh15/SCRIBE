@@ -9,8 +9,8 @@ import { findCsvRowRange, findQuoteInTextItems, splitAroundQuote, type TextRange
 import type { EvidenceAvailable, EvidenceOpen } from "@/lib/evidence/types";
 
 /** Highlight: contrast >= 3:1 against the page in both themes, plus an outline so it is never colour-only. */
-const MARK = "rounded-sm bg-amber-300 text-black outline outline-2 outline-offset-1 outline-black dark:outline-white";
-const BOX = "absolute rounded-sm bg-amber-300/40 outline outline-2 outline-amber-600 dark:outline-amber-300";
+const MARK = "passage-mark";
+const BOX = "absolute rounded-[2px] bg-exhibit/45 outline outline-2 outline-offset-1 outline-exhibit-ink mix-blend-multiply dark:mix-blend-normal";
 
 function prefersReducedMotion() {
   return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -38,12 +38,15 @@ export function CitationLink({ itemId, label, sourceName, page, children, classN
           type="button"
           aria-label={name}
           aria-haspopup="dialog"
-          className={
-            className ??
-            "inline-flex min-h-11 min-w-11 items-center justify-center rounded-sm px-2 text-sm font-medium underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-          }
+          className={className ?? "exhibit-tag"}
         >
-          {children ?? `[${label}]`}
+          {children ?? (
+            <>
+              <span className="sr-only">[</span>
+              {label}
+              <span className="sr-only">]</span>
+            </>
+          )}
         </button>
       </DialogTrigger>
       {open && <EvidenceViewerBody itemId={itemId} />}
@@ -59,10 +62,12 @@ type Load =
 
 function EvidenceViewerBody({ itemId }: { itemId: string }) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
+  const [attempt, setAttempt] = useState(0);
   const titleRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     const ctl = new AbortController();
+    setLoad({ state: "loading" });
     fetch(`/api/evidence/${itemId}`, { cache: "no-store", signal: ctl.signal })
       .then(async (res) => {
         if (res.status === 404) return setLoad({ state: "notFound" });
@@ -73,32 +78,48 @@ function EvidenceViewerBody({ itemId }: { itemId: string }) {
         if (e?.name !== "AbortError") setLoad({ state: "error", message: "The citation could not be opened right now. Please retry." });
       });
     return () => ctl.abort();
-  }, [itemId]);
+  }, [itemId, attempt]);
 
   return (
     <DialogContent
       showCloseButton={false}
-      className="max-h-[90vh] overflow-y-auto sm:max-w-3xl"
+      className="max-h-[88dvh] gap-0 overflow-y-auto rounded-lg border-rule bg-paper p-0 sm:max-w-3xl"
       // Focus moves to the title (a labelled landmark for the dialog), not to a control behind a spinner.
       onOpenAutoFocus={(e) => {
         e.preventDefault();
         titleRef.current?.focus();
       }}
     >
-      <DialogTitle ref={titleRef} tabIndex={-1} className="outline-none">
-        {load.state === "ready" && !load.evidence.sourceDeleted
-          ? `${load.evidence.sourceName}, ${planOpen(load.evidence).pageLabel}`
-          : "Citation"}
-      </DialogTitle>
+      <div className="sticky top-0 z-10 flex items-start gap-3 border-b border-border bg-paper px-6 py-4">
+        <DialogTitle ref={titleRef} tabIndex={-1} className="min-w-0 flex-1 text-base font-semibold leading-6 outline-none">
+          {load.state === "ready" && !load.evidence.sourceDeleted
+            ? `${load.evidence.sourceName}, ${planOpen(load.evidence).pageLabel}`
+            : "Citation"}
+        </DialogTitle>
+        <DialogClose className="-mr-2 -mt-1 inline-flex min-h-10 items-center rounded-md px-3 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
+          Close
+        </DialogClose>
+      </div>
       <DialogDescription className="sr-only">Source passage for this citation.</DialogDescription>
-      <div aria-live="polite">
+      <div aria-live="polite" className="px-6 py-5">
         {load.state === "loading" && (
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden /> Opening citation…
           </p>
         )}
         {load.state === "notFound" && <p role="alert">This citation was not found.</p>}
-        {load.state === "error" && <p role="alert">{load.message}</p>}
+        {load.state === "error" && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p role="alert">{load.message}</p>
+            <button
+              type="button"
+              onClick={() => setAttempt((n) => n + 1)}
+              className="inline-flex min-h-10 items-center rounded-md border border-rule px-4 text-sm font-medium transition-colors hover:bg-muted"
+            >
+              Retry
+            </button>
+          </div>
+        )}
         {load.state === "ready" && load.evidence.sourceDeleted && (
           <p role="status" className="flex items-center gap-2">
             <FileWarning className="size-4" aria-hidden /> {load.evidence.notice}
@@ -106,9 +127,6 @@ function EvidenceViewerBody({ itemId }: { itemId: string }) {
         )}
         {load.state === "ready" && !load.evidence.sourceDeleted && <EvidenceContent evidence={load.evidence} />}
       </div>
-      <DialogClose className="min-h-11 justify-self-end rounded-md border px-4 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-        Close
-      </DialogClose>
     </DialogContent>
   );
 }
@@ -116,18 +134,21 @@ function EvidenceViewerBody({ itemId }: { itemId: string }) {
 function EvidenceContent({ evidence }: { evidence: EvidenceAvailable }) {
   const plan = planOpen(evidence);
   return (
-    <div className="grid gap-3">
-      <p className="text-sm text-muted-foreground">
-        {evidence.label} · {evidence.sourceName}
-        {evidence.versionNumber !== null && ` · version ${evidence.versionNumber}`} · {plan.pageLabel}
-        {evidence.headingPath.length > 0 && ` · ${evidence.headingPath.join(" › ")}`}
+    <div className="grid gap-4">
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-xs text-muted-foreground">
+        <span className="exhibit-tag ml-0 cursor-default">{evidence.label}</span>
+        <span>
+          {evidence.sourceName}
+          {evidence.versionNumber !== null && ` · version ${evidence.versionNumber}`} · {plan.pageLabel}
+          {evidence.headingPath.length > 0 && ` · ${evidence.headingPath.join(" › ")}`}
+        </span>
       </p>
       {plan.ocrNotice && (
-        <p role="note" className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm">
-          <AlertTriangle className="size-4 shrink-0" aria-hidden /> {plan.ocrNotice}
+        <p role="note" className="flex items-start gap-2 rounded-md border border-warn/40 bg-warn/10 px-3 py-2 text-sm text-foreground">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden /> {plan.ocrNotice}
         </p>
       )}
-      <blockquote className="border-l-2 pl-3 text-sm whitespace-pre-wrap">
+      <blockquote className="text-[15px] leading-7 whitespace-pre-wrap">
         <mark className={MARK}>{evidence.quote}</mark>
       </blockquote>
       {plan.format === "pdf" ? (
@@ -187,7 +208,7 @@ function TextPassage({ evidence, plan }: { evidence: EvidenceAvailable; plan: Op
     <pre
       tabIndex={0}
       aria-label={`${evidence.sourceName}, highlighted passage in context`}
-      className="max-h-80 overflow-auto rounded-md border p-3 font-mono text-xs whitespace-pre-wrap focus-visible:outline-2 focus-visible:outline-ring"
+      className="max-h-80 overflow-auto rounded-md border border-border bg-background p-4 font-mono text-xs leading-6 whitespace-pre-wrap text-muted-foreground [&_mark]:text-exhibit-ink focus-visible:outline-2 focus-visible:outline-ring"
     >
       {before.length > WINDOW ? `…${before.slice(-WINDOW)}` : before}
       <mark ref={markRef} className={MARK}>{hit}</mark>
@@ -269,7 +290,7 @@ function PdfPassage({ evidence, plan, page }: { evidence: EvidenceAvailable; pla
         <p role="alert" className="text-sm">The original PDF page could not be shown. The cited passage is above.</p>
       )}
       <div
-        className="relative max-h-96 overflow-auto rounded-md border"
+        className="relative max-h-[28rem] overflow-auto rounded-md border border-border bg-white"
         role="img"
         aria-label={`${evidence.sourceName}, page ${page}${pdf.state === "ready" && pdf.located ? ", cited passage highlighted" : ""}`}
         hidden={pdf.state === "error"}

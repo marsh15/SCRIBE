@@ -2,7 +2,8 @@
 
 import type { UIMessage } from "@ai-sdk/react";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Loader2, CheckCircle2, Circle, Zap, Brain, ExternalLink, Clock, Gauge, AlertTriangle } from "lucide-react";
+import { AlertTriangle, Check, ChevronRight, ExternalLink, Loader2 } from "lucide-react";
+import { CitationLink } from "@/components/evidence-viewer";
 import { useState, useEffect } from "react";
 import {
   countKnowledgeBaseInvocations,
@@ -166,215 +167,340 @@ export function RAGInspector({ messages, status, chatId }: RAGInspectorProps) {
     !!(trace || liveToolResult?.traceId) &&
     !evaluation;
 
+  const lastAssistant = [...messages].reverse().find((m) => m.role === "assistant");
+  const exhibits = collectExhibits(lastAssistant?.parts);
+  const answerability = liveToolResult?.answerability;
+  const stepLabel = PIPELINE_STEPS[Math.max(0, activeStep - 1)]?.label;
+  const showPassages = exhibits.length === 0 && displayChunks.length > 0;
+  const hasRecord = !!(timings || evaluation || evalPending || liveToolResult?.retrieval || displayChunks.length || messages.length);
+
   return (
-    <div className="flex flex-col h-full bg-muted/20 overflow-hidden">
-      {/* Header */}
-      <div
-        className={`p-4 border-b transition-all duration-200 ${isActive ? "border-rag/30 bg-rag/5" : "border-border/50"
-          }`}
-      >
-        <div className="flex items-center justify-between w-full">
-          <span className="font-mono text-[10px] uppercase tracking-widest text-foreground/80">
-            Evidence
-          </span>
-          <div
-            className={`flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-widest transition-colors duration-200 ${isActive ? "text-rag" : "text-muted-foreground"
-              }`}
-          >
-            <div
-              className={`w-2 h-2 rounded-full transition-all duration-300 ${isActive
-                ? "bg-rag"
-                : "bg-border"
-                }`}
-            />
-            {isActive ? "Active" : "Standby"}
-          </div>
-        </div>
-      </div>
+    <div className="flex h-full flex-col overflow-hidden bg-paper">
+      <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border px-5">
+        <h2 className="text-sm font-semibold">Exhibits</h2>
+        <p role="status" aria-live="polite" className="truncate text-xs text-muted-foreground">
+          {isActive
+            ? `Searching… ${stepLabel ? `· ${stepLabel}` : ""}`
+            : exhibits.length
+              ? `${exhibits.length} cited in the latest answer`
+              : showPassages
+                ? `${displayChunks.length} passages retrieved`
+                : ""}
+        </p>
+      </header>
+      {isActive && <div className="scan-bar shrink-0" aria-hidden="true" />}
 
-      <ScrollArea className="flex-1">
-        <div className="p-4 space-y-6">
-          {/* Pipeline */}
-          <section>
-            <h3 className="font-mono text-[10px] text-muted-foreground uppercase mb-3 flex items-center gap-1.5">
-              <Zap className="w-3 h-3" />
-              Pipeline
-            </h3>
-            <div className="space-y-0 pl-1">
-              <Step label="Tokenize Query" step={1} active={activeStep === 1} done={activeStep > 1 || (!isLoading && messages.length > 0)} isLast={false} />
-              <Step label={`Embed (${EMBEDDING_MODEL_LABEL})`} step={2} active={activeStep === 2} done={activeStep > 2 || (!isLoading && messages.length > 0)} isLast={false} />
-              <Step label="Vector Search (pgvector)" step={3} active={activeStep === 3} done={activeStep > 3 || (!isLoading && messages.length > 0)} isLast={false} />
-              <Step label="Build Context" step={4} active={activeStep === 4} done={activeStep > 4 || (!isLoading && messages.length > 0)} isLast={false} />
-              <Step label="Stream LLM Response" step={5} active={activeStep === 5} done={!isLoading && messages.length > 0} isLast={true} />
-            </div>
-          </section>
-
-          {/* Session Stats */}
-          <section>
-            <h3 className="font-mono text-[10px] text-muted-foreground uppercase mb-3 flex items-center gap-1.5">
-              <Brain className="w-3 h-3" />
-              Session
-            </h3>
-            <div className="grid grid-cols-2 gap-2">
-              <div className="border border-border/50 bg-card p-3 rounded-sm hover:border-border/80 transition-colors">
-                <div className="font-mono text-lg font-medium text-foreground tabular-nums">
-                  {totalMessages}
-                </div>
-                <div className="font-mono text-[9px] uppercase text-muted-foreground mt-0.5">
-                  Messages
-                </div>
-              </div>
-              <div className="border border-border/50 bg-card p-3 rounded-sm hover:border-rag/30 transition-colors">
-                <div className="font-mono text-lg font-medium text-rag tabular-nums">
-                  {Math.max(toolInvocations, messages.filter(m => m.role === "user").length)}
-                </div>
-                <div className="font-mono text-[9px] uppercase text-muted-foreground mt-0.5">
-                  RAG Calls
-                </div>
-              </div>
-            </div>
-          </section>
-
+      <ScrollArea className="min-h-0 flex-1 [&_[data-radix-scroll-area-viewport]>div]:!block">
+        <div className="space-y-6 px-5 py-5">
           {liveToolResult?.status === "unavailable" && (
-            <div
-              role="alert"
-              className="flex items-start gap-2 rounded-sm border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"
-            >
-              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <div role="alert" className="flex items-start gap-2 rounded-md border border-bad/40 bg-bad/10 p-3 text-[13px] leading-5 text-foreground">
+              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-bad" aria-hidden="true" />
               <span>{liveToolResult.message ?? "Search unavailable"}</span>
             </div>
           )}
 
-          {liveToolResult?.retrieval && (
-            <RetrievalDetails
-              retrieval={liveToolResult.retrieval}
-              chunks={liveToolResult.chunks}
-              answerability={liveToolResult.answerability}
-              evidenceLabels={liveToolResult.evidence?.items.map((i) => i.label)}
-            />
+          {answerability && answerability.state !== "ANSWERABLE" && !isActive && (
+            <div role="note" className="rounded-md border border-warn/40 bg-warn/10 p-3 text-[13px] leading-5">
+              <p className="font-semibold">
+                {answerability.state === "RETRIEVAL_FAILED" ? "The search did not complete" : "Your sources may not answer this"}
+              </p>
+              <p className="mt-1 text-muted-foreground">{answerability.reason}</p>
+            </div>
           )}
 
-          {!!timings && (
-            <section className="animate-in fade-in slide-in-from-bottom-2 duration-300">
-              <h3 className="font-mono text-[10px] text-muted-foreground uppercase mb-3 flex items-center gap-1.5">
-                <Clock className="w-3 h-3" />
-                Latency
+          {isActive && exhibits.length === 0 && (
+            <p className="text-[13px] leading-5 text-muted-foreground">
+              Exhibits appear here as soon as the answer cites them.
+            </p>
+          )}
+
+          {exhibits.length > 0 && (
+            <ol aria-label="Exhibits cited in the latest answer" className="space-y-2">
+              {exhibits.map((item, i) => (
+                <li
+                  key={item.label}
+                  className="animate-file-in rounded-md border border-border bg-background p-3 transition-colors duration-150 hover:border-rule"
+                  style={{ animationDelay: `${Math.min(i, 6) * 40}ms` }}
+                >
+                  <div className="flex items-start gap-2.5">
+                    <CitationLink itemId={item.id} label={item.label} sourceName={item.sourceName} page={item.pageStart} className="exhibit-tag ml-0 mt-0.5 shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[13px] font-medium leading-5" title={item.sourceName}>
+                        {item.sourceName}
+                      </p>
+                      <p className="mt-0.5 font-mono text-[11px] leading-4 text-muted-foreground">
+                        {locatorFor(item)}
+                      </p>
+                    </div>
+                  </div>
+                  <ExhibitQuote itemId={item.id} />
+                  {item.headingPath.length > 0 && (
+                    <p className="mt-2 border-t border-border pt-2 text-xs leading-5 text-muted-foreground">
+                      {item.headingPath.join(" › ")}
+                    </p>
+                  )}
+                </li>
+              ))}
+            </ol>
+          )}
+
+          {showPassages && (
+            <section aria-labelledby="passages-heading">
+              <h3 id="passages-heading" className="mb-2 text-xs font-semibold text-muted-foreground">
+                Passages retrieved for the latest question
               </h3>
-              <div className="grid grid-cols-2 gap-2">
-                <Metric label="Embed" value={formatMs(timings.embeddingMs)} />
-                <Metric label="Retrieve" value={formatMs(timings.retrievalMs)} />
-                <Metric label="Generate" value={timings.generationMs === null ? "..." : formatMs(timings.generationMs)} />
-                <Metric label="Total" value={timings.totalMs === null ? "..." : formatMs(timings.totalMs)} />
-              </div>
+              <ol className="space-y-2">
+                {displayChunks.map((chunk, i) => (
+                  <li
+                    key={`${chunk.fileId}-${chunk.documentId}-${chunk.rank}`}
+                    className="animate-file-in rounded-md border border-border bg-background p-3"
+                    style={{ animationDelay: `${Math.min(i, 6) * 40}ms` }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <a
+                        href={`/files/${chunk.fileId}`}
+                        className="inline-flex min-h-8 min-w-0 items-center gap-1.5 text-[13px] font-medium hover:underline"
+                      >
+                        <span className="truncate">{chunk.fileName}</span>
+                        <ExternalLink className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+                      </a>
+                      <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
+                        #{chunk.rank}
+                        {"stageRanks" in chunk && chunk.stageRanks ? "" : ` · ${formatSimilarity(chunk.similarity)}`}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">Passage {chunk.chunkIndex + 1}</p>
+                    <p className="mt-2 line-clamp-4 text-[13px] leading-5 text-foreground/80">{chunk.contentPreview}</p>
+                  </li>
+                ))}
+              </ol>
             </section>
           )}
 
-          {(evaluation || evalPending) && (
-            <section className="animate-in fade-in slide-in-from-bottom-2 duration-300">
-              <h3 className="font-mono text-[10px] text-muted-foreground uppercase mb-3 flex items-center gap-1.5">
-                <Gauge className="w-3 h-3" />
-                Judge
-              </h3>
-              <div className="border border-border/50 bg-card p-3 rounded-sm space-y-3">
-                {evalPending ? (
-                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-rag" />
-                    Evaluation pending
-                  </div>
-                ) : evaluation?.status === "completed" ? (
-                  <>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[9px] uppercase text-muted-foreground">
-                        Verdict
-                      </span>
-                      <span className="rounded-sm bg-rag/15 px-1.5 py-0.5 font-mono text-[9px] uppercase text-rag">
-                        {evaluation.verdict ?? "unknown"}
-                      </span>
+          {!lastToolInvocation && !persistedTrace && !isLoading && <ExhibitsEmptyState />}
+
+          {hasRecord && (
+            <details className="group/rec border-t border-border pt-1" open={false}>
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
+                <span className="flex items-center gap-1.5">
+                  <ChevronRight className="size-3.5 transition-transform duration-200 group-open/rec:rotate-90" aria-hidden="true" />
+                  Retrieval record
+                </span>
+                {timings?.totalMs != null && <span className="font-mono font-normal">{formatMs(timings.totalMs)}</span>}
+              </summary>
+
+              <div className="space-y-6 pb-4 pt-2">
+                <section>
+                  <h3 className="mb-2 text-xs font-semibold text-muted-foreground">Pipeline</h3>
+                  <ol className="pl-0.5">
+                    {PIPELINE_STEPS.map((step, i) => (
+                      <Step
+                        key={step.label}
+                        label={step.label === "Embed" ? `Embed (${EMBEDDING_MODEL_LABEL})` : step.label}
+                        step={i + 1}
+                        active={activeStep === i + 1}
+                        done={activeStep > i + 1 || (!isLoading && messages.length > 0)}
+                        isLast={i === PIPELINE_STEPS.length - 1}
+                      />
+                    ))}
+                  </ol>
+                </section>
+
+                <section>
+                  <h3 className="mb-2 text-xs font-semibold text-muted-foreground">Session</h3>
+                  <dl className="grid grid-cols-2 gap-2">
+                    <Metric label="Messages" value={String(totalMessages)} />
+                    <Metric label="Searches" value={String(Math.max(toolInvocations, messages.filter((m) => m.role === "user").length))} />
+                  </dl>
+                </section>
+
+                {liveToolResult?.retrieval && (
+                  <RetrievalDetails
+                    retrieval={liveToolResult.retrieval}
+                    chunks={liveToolResult.chunks}
+                    answerability={liveToolResult.answerability}
+                    evidenceLabels={liveToolResult.evidence?.items.map((i) => i.label)}
+                  />
+                )}
+
+                {!!timings && (
+                  <section>
+                    <h3 className="mb-2 text-xs font-semibold text-muted-foreground">Latency</h3>
+                    <dl className="grid grid-cols-2 gap-2">
+                      <Metric label="Embed" value={formatMs(timings.embeddingMs)} />
+                      <Metric label="Retrieve" value={formatMs(timings.retrievalMs)} />
+                      <Metric label="Generate" value={timings.generationMs === null ? "…" : formatMs(timings.generationMs)} />
+                      <Metric label="Total" value={timings.totalMs === null ? "…" : formatMs(timings.totalMs)} />
+                    </dl>
+                  </section>
+                )}
+
+                {(evaluation || evalPending) && (
+                  <section>
+                    <h3 className="mb-2 text-xs font-semibold text-muted-foreground">Judge</h3>
+                    <div className="space-y-3 rounded-md border border-border bg-background p-3">
+                      {evalPending ? (
+                        <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                          <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                          Evaluation pending
+                        </p>
+                      ) : evaluation?.status === "completed" ? (
+                        <>
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="text-muted-foreground">Verdict</span>
+                            <span className="stamp text-ok">{evaluation.verdict ?? "unknown"}</span>
+                          </div>
+                          <dl className="grid grid-cols-2 gap-2">
+                            <Metric label="Grounded" value={formatScore(evaluation.groundednessScore)} />
+                            <Metric label="Relevant" value={formatScore(evaluation.answerRelevanceScore)} />
+                            <Metric label="Citations" value={formatScore(evaluation.citationSupportScore)} />
+                            <Metric label="Overall" value={formatScore(evaluation.overallScore)} />
+                          </dl>
+                          {evaluation.rationale ? (
+                            <p className="text-xs leading-5 text-muted-foreground">{evaluation.rationale}</p>
+                          ) : null}
+                        </>
+                      ) : (
+                        <div className="space-y-1 text-xs">
+                          <p className="font-medium">{evaluation?.status ?? "Unavailable"}</p>
+                          <p className="leading-5 text-muted-foreground">
+                            {evaluation?.error ?? "No judge result is available for this trace."}
+                          </p>
+                        </div>
+                      )}
                     </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <Metric label="Grounded" value={formatScore(evaluation.groundednessScore)} />
-                      <Metric label="Relevant" value={formatScore(evaluation.answerRelevanceScore)} />
-                      <Metric label="Citations" value={formatScore(evaluation.citationSupportScore)} />
-                      <Metric label="Overall" value={formatScore(evaluation.overallScore)} />
-                    </div>
-                    {evaluation.rationale ? (
-                      <p className="text-xs leading-relaxed text-muted-foreground">
-                        {evaluation.rationale}
-                      </p>
-                    ) : null}
-                  </>
-                ) : (
-                  <div className="space-y-1">
-                    <div className="font-mono text-[9px] uppercase text-muted-foreground">
-                      {evaluation?.status ?? "Unavailable"}
-                    </div>
-                    <p className="text-xs leading-relaxed text-muted-foreground">
-                      {evaluation?.error ?? "No judge result is available for this trace."}
-                    </p>
-                  </div>
+                  </section>
+                )}
+
+                {!showPassages && displayChunks.length > 0 && (
+                  <section>
+                    <h3 className="mb-2 text-xs font-semibold text-muted-foreground">Retrieved passages</h3>
+                    <ol className="divide-y divide-border rounded-md border border-border bg-background">
+                      {displayChunks.map((chunk) => (
+                        <li key={`${chunk.fileId}-${chunk.documentId}-${chunk.rank}`} className="flex items-baseline gap-2 px-3 py-2 text-xs">
+                          <span className="font-mono text-muted-foreground">#{chunk.rank}</span>
+                          <span className="min-w-0 flex-1 truncate">{chunk.fileName}</span>
+                          <span className="font-mono text-muted-foreground">p{chunk.chunkIndex + 1}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  </section>
                 )}
               </div>
-            </section>
-          )}
-
-          {/* Retrieved Chunks */}
-          {displayChunks.length > 0 && (
-            <section className="animate-in fade-in slide-in-from-bottom-2 duration-500">
-              <h3 className="font-mono text-[10px] text-muted-foreground uppercase mb-3">
-                Retrieved Chunks
-              </h3>
-              <div className="space-y-3">
-                {displayChunks.map((chunk, i) => (
-                  <div
-                    key={`${chunk.fileId}-${chunk.documentId}-${chunk.rank}`}
-                    className="border border-border/50 bg-card p-3 rounded-sm space-y-2 hover:border-rag/30 transition-colors duration-200"
-                    style={{ animation: `stagger-in 0.4s ease-out ${i * 100}ms both` }}
-                  >
-                    <div className="flex justify-between items-center gap-2 text-xs">
-                      <a href={`/files/${chunk.fileId}`} className="inline-flex min-h-11 min-w-0 items-center gap-1 truncate text-xs font-medium text-rag hover:underline">
-                        <span className="truncate">{chunk.fileName}</span>
-                        <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
-                      </a>
-                      <span className="font-mono text-[9px] bg-rag/15 text-rag px-1.5 py-0.5 rounded-sm shrink-0">
-                        #{chunk.rank}{"stageRanks" in chunk && chunk.stageRanks ? "" : ` / ${formatSimilarity(chunk.similarity)}`}
-                      </span>
-                    </div>
-                    <div className="font-mono text-[9px] uppercase text-muted-foreground">
-                      Chunk {chunk.chunkIndex + 1}
-                    </div>
-                    <p className="text-xs font-sans text-muted-foreground line-clamp-3 leading-relaxed">
-                      {chunk.contentPreview}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
-
-          {/* Empty State */}
-          {!lastToolInvocation && !persistedTrace && !isLoading && (
-            <div className="h-40 flex flex-col items-center justify-center text-center opacity-40">
-              <div className="grid grid-cols-4 gap-1.5 mb-4">
-                {Array.from({ length: 16 }).map((_, i) => (
-                  <div
-                    key={i}
-                    className="w-3 h-3 bg-foreground/20 rounded-sm"
-                    style={{
-                      animation: `stagger-in 0.5s ease-out ${i * 60}ms both`,
-                    }}
-                  />
-                ))}
-              </div>
-              <p className="font-mono text-[10px] uppercase tracking-wider">
-                Awaiting Query
-              </p>
-              <p className="font-mono text-[9px] text-muted-foreground mt-1">
-                Send a message to activate the pipeline
-              </p>
-            </div>
+            </details>
           )}
         </div>
       </ScrollArea>
+    </div>
+  );
+}
+
+const PIPELINE_STEPS = [
+  { label: "Read the question" },
+  { label: "Embed" },
+  { label: "Search sources" },
+  { label: "Assemble evidence" },
+  { label: "Write the answer" },
+] as const;
+
+type ExhibitItem = {
+  id: string;
+  label: string;
+  sourceName: string;
+  pageStart: number | null;
+  pageEnd: number | null;
+  headingPath: string[];
+};
+
+/** The cited evidence items carried by one answer's own search results, in label order. */
+function collectExhibits(parts: readonly unknown[] | undefined): ExhibitItem[] {
+  const seen = new Map<string, ExhibitItem>();
+  for (const raw of parts ?? []) {
+    const part = raw as { type?: string; output?: unknown; result?: unknown };
+    if (typeof part?.type !== "string" || !(part.type.startsWith("tool-") || part.type === "tool-invocation")) continue;
+    const result = extractRagToolResult(part.output ?? part.result);
+    for (const item of result?.evidence?.items ?? []) {
+      if (!seen.has(item.label)) {
+        seen.set(item.label, {
+          id: item.id,
+          label: item.label,
+          sourceName: item.sourceName,
+          pageStart: item.pageStart,
+          pageEnd: item.pageEnd,
+          headingPath: item.headingPath ?? [],
+        });
+      }
+    }
+  }
+  const labelNumber = (label: string) => Number(label.replace(/\D/g, "")) || 0;
+  return [...seen.values()].sort((a, b) => labelNumber(a.label) - labelNumber(b.label));
+}
+
+function locatorFor(item: ExhibitItem) {
+  if (item.pageStart == null) return "Page unavailable";
+  if (item.pageEnd != null && item.pageEnd !== item.pageStart) return `pp. ${item.pageStart}–${item.pageEnd}`;
+  return `p. ${item.pageStart}`;
+}
+
+/**
+ * The cited passage itself, read from the same access-checked endpoint the viewer uses. Shown only when it
+ * loads; never guessed from retrieval previews.
+ */
+function ExhibitQuote({ itemId }: { itemId: string }) {
+  const [quote, setQuote] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    const ctl = new AbortController();
+    fetch(`/api/evidence/${itemId}`, { cache: "no-store", signal: ctl.signal })
+      .then(async (res) => {
+        if (!res.ok) return setQuote(null);
+        const data = (await res.json()) as { sourceDeleted?: boolean; quote?: string };
+        setQuote(!data.sourceDeleted && typeof data.quote === "string" && data.quote.trim() ? data.quote : null);
+      })
+      .catch((e) => {
+        if (e?.name !== "AbortError") setQuote(null);
+      });
+    return () => ctl.abort();
+  }, [itemId]);
+
+  if (quote === null) return null;
+  if (quote === undefined) {
+    return (
+      <div className="mt-2.5 space-y-1.5" aria-hidden="true">
+        <div className="h-2 w-full rounded-sm bg-muted" />
+        <div className="h-2 w-4/5 rounded-sm bg-muted" />
+      </div>
+    );
+  }
+  return (
+    <blockquote className="mt-2.5 line-clamp-4 text-[13px] leading-5 text-foreground/85">
+      &ldquo;{quote}&rdquo;
+    </blockquote>
+  );
+}
+
+/** Before the first question: what an exhibit is, drawn with the real anatomy. */
+function ExhibitsEmptyState() {
+  return (
+    <div className="pt-2">
+      <p className="text-[13px] leading-5 text-muted-foreground">
+        Each answer lists its exhibits here: the passages it cites, in order. Open one to read it at its page.
+      </p>
+      <figure aria-hidden="true" className="mt-5 select-none">
+        <div className="rounded-md border border-dashed border-rule p-3 opacity-80">
+          <div className="flex items-start gap-2.5">
+            <span className="exhibit-tag ml-0 mt-0.5 cursor-default">E1</span>
+            <div className="flex-1 space-y-1.5 pt-1">
+              <div className="h-2 w-3/4 rounded-sm bg-muted" />
+              <div className="h-2 w-1/3 rounded-sm bg-muted" />
+            </div>
+          </div>
+        </div>
+        <figcaption className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 font-mono text-[10.5px] leading-4 text-muted-foreground">
+          <span>tag</span><span>where it appears in the answer</span>
+          <span>source</span><span>the file it came from</span>
+          <span>locator</span><span>page or section of the passage</span>
+        </figcaption>
+      </figure>
     </div>
   );
 }
@@ -412,22 +538,19 @@ export function RetrievalDetails({
 }) {
   const degraded = retrieval.degraded.length > 0;
   return (
-    <section data-testid="retrieval-details" className="space-y-3">
-      <h3 className="font-mono text-[10px] text-muted-foreground uppercase flex items-center gap-1.5">
-        <Zap className="w-3 h-3" />
-        Retrieval
-      </h3>
-      <div className="flex flex-wrap items-center gap-2 font-mono text-[9px] uppercase">
-        <span className="rounded-sm bg-rag/15 px-1.5 py-0.5 text-rag">{retrieval.profile}</span>
+    <section data-testid="retrieval-details" className="space-y-3 text-xs">
+      <h3 className="text-xs font-semibold text-muted-foreground">Retrieval</h3>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="stamp normal-case text-foreground">{retrieval.profile}</span>
         {retrieval.configHash ? (
-          <span className="rounded-sm bg-muted px-1.5 py-0.5 text-muted-foreground" title={retrieval.configHash}>
+          <span className="stamp normal-case text-muted-foreground" title={retrieval.configHash}>
             cfg {retrieval.configHash.slice(0, 8)}
           </span>
         ) : null}
         {degraded ? (
           <span
             data-testid="degraded-badge"
-            className="rounded-sm bg-destructive/15 px-1.5 py-0.5 text-destructive"
+            className="stamp normal-case text-bad"
           >
             Degraded: {retrieval.degraded.join(", ")}
           </span>
@@ -436,32 +559,32 @@ export function RetrievalDetails({
       {answerability ? (
         <div
           data-testid="answerability"
-          className="space-y-1 border border-border/50 bg-card px-2 py-1.5 font-mono text-[10px]"
+          className="space-y-1.5 rounded-md border border-border bg-background p-3"
         >
-          <div className="flex flex-wrap items-center gap-2 uppercase">
+          <div className="flex flex-wrap items-center gap-1.5 font-medium">
             <span>Gate</span>
             <span
               data-testid="gate-state"
               className={
                 answerability.state === "ANSWERABLE"
-                  ? "rounded-sm bg-rag/15 px-1.5 py-0.5 text-rag"
-                  : "rounded-sm bg-destructive/15 px-1.5 py-0.5 text-destructive"
+                  ? "stamp text-ok"
+                  : "stamp text-bad"
               }
             >
               {answerability.state}
             </span>
             {!answerability.tauCalibrated ? (
-              <span data-testid="gate-uncalibrated" className="rounded-sm bg-muted px-1.5 py-0.5 text-muted-foreground">
+              <span data-testid="gate-uncalibrated" className="stamp normal-case text-muted-foreground">
                 gate uncalibrated
               </span>
             ) : null}
             {answerability.gateDegraded ? (
-              <span data-testid="gate-degraded" className="rounded-sm bg-destructive/15 px-1.5 py-0.5 text-destructive">
+              <span data-testid="gate-degraded" className="stamp normal-case text-bad">
                 no rerank score
               </span>
             ) : null}
           </div>
-          <div className="text-muted-foreground">
+          <div className="font-mono text-[11px] leading-4 text-muted-foreground">
             {answerability.reason} · top score{" "}
             {answerability.topRerankScore === null ? "-" : answerability.topRerankScore.toFixed(3)} · τ{" "}
             {answerability.tau}
@@ -469,7 +592,7 @@ export function RetrievalDetails({
           </div>
         </div>
       ) : null}
-      <ol aria-label="Stage timeline" className="space-y-1">
+      <ol aria-label="Stage timeline" className="divide-y divide-border rounded-md border border-border bg-background">
         {STAGES.map((stage) => {
           const ms = stageMs(retrieval.stageMs, stage.msKeys);
           const count = stage.countKey ? retrieval.counts[stage.countKey] : undefined;
@@ -477,10 +600,10 @@ export function RetrievalDetails({
             <li
               key={stage.key}
               data-testid={`stage-${stage.key}`}
-              className="flex items-center justify-between border border-border/50 bg-card px-2 py-1 font-mono text-[10px]"
+              className="flex items-center justify-between px-3 py-1.5"
             >
               <span>{stage.label}</span>
-              <span className="text-muted-foreground tabular-nums">
+              <span className="font-mono text-muted-foreground tabular-nums">
                 {count !== undefined ? `${count} / ` : ""}
                 {ms === null ? "-" : formatMs(ms)}
               </span>
@@ -489,9 +612,9 @@ export function RetrievalDetails({
         })}
       </ol>
       {chunks.length > 0 && (
-        <table className="w-full border-collapse font-mono text-[9px]" aria-label="Candidates">
+        <div className="overflow-x-auto rounded-md border border-border bg-background"><table className="w-full border-collapse font-mono text-[10.5px]" aria-label="Candidates">
           <thead>
-            <tr className="text-left uppercase text-muted-foreground">
+            <tr className="text-left text-muted-foreground [&>th]:px-1.5 [&>th]:font-medium">
               <th className="py-1 pr-1">#</th>
               <th className="py-1 pr-1">Source / section</th>
               <th className="py-1 px-1">Dense</th>
@@ -503,7 +626,7 @@ export function RetrievalDetails({
           </thead>
           <tbody>
             {chunks.map((chunk) => (
-              <tr key={`${chunk.fileId}-${chunk.rank}`} className="border-t border-border/40 align-top">
+              <tr key={`${chunk.fileId}-${chunk.rank}`} className="border-t border-border align-top [&>td]:px-1.5">
                 <td className="py-1 pr-1 tabular-nums">{chunk.rank}</td>
                 <td className="py-1 pr-1">
                   <div className="truncate max-w-[120px]">{chunk.fileName}</div>
@@ -517,7 +640,7 @@ export function RetrievalDetails({
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
     </section>
   );
@@ -539,13 +662,9 @@ function formatScore(value: number | null) {
 
 function Metric({ label, value }: { label: string; value: string }) {
   return (
-    <div className="border border-border/50 bg-background/40 p-2 rounded-sm">
-      <div className="font-mono text-sm font-medium text-foreground tabular-nums">
-        {value}
-      </div>
-      <div className="font-mono text-[9px] uppercase text-muted-foreground mt-0.5">
-        {label}
-      </div>
+    <div className="rounded-md border border-border bg-background px-3 py-2">
+      <dt className="text-[11px] leading-4 text-muted-foreground">{label}</dt>
+      <dd className="mt-0.5 font-mono text-sm font-medium tabular-nums">{value}</dd>
     </div>
   );
 }
@@ -564,32 +683,20 @@ function Step({
   isLast?: boolean;
 }) {
   return (
-    <div className="relative flex items-start gap-2.5">
-      {/* Connecting line */}
-      {!isLast && (
-        <div className="absolute left-[7px] top-[18px] w-[2px] h-[calc(100%-2px)] bg-border/40" />
-      )}
-      <div
-        className={`flex items-center gap-2.5 font-mono text-[10px] py-1.5 transition-all duration-300 relative z-10 ${active
-          ? "text-rag"
-          : done
-            ? "text-foreground/80"
-            : "text-muted-foreground/60"
-          }`}
+    <li className="relative flex items-center gap-2.5 py-1.5 text-xs" aria-current={active ? "step" : undefined}>
+      {!isLast && <span className="absolute left-[7px] top-[22px] h-[calc(100%-10px)] w-px bg-border" aria-hidden="true" />}
+      <span
+        className={`relative z-10 grid size-4 shrink-0 place-items-center rounded-full border ${
+          active ? "border-foreground" : done ? "border-foreground bg-foreground text-background" : "border-rule"
+        }`}
+        aria-hidden="true"
       >
-        <div className="w-4 h-4 flex items-center justify-center shrink-0 bg-card rounded-full">
-          {active ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin text-rag" />
-          ) : done ? (
-            <CheckCircle2 className="w-3.5 h-3.5 text-rag" />
-          ) : (
-            <Circle className="w-3 h-3 text-border" />
-          )}
-        </div>
-        <span>
-          {step}. {label}
-        </span>
-      </div>
-    </div>
+        {active ? <Loader2 className="size-2.5 animate-spin" /> : done ? <Check className="size-2.5" strokeWidth={3} /> : null}
+      </span>
+      <span className={active ? "font-medium" : done ? "text-foreground/85" : "text-muted-foreground"}>
+        <span className="sr-only">Step {step}: </span>
+        {label}
+      </span>
+    </li>
   );
 }

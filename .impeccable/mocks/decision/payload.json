@@ -1,0 +1,121 @@
+{
+  "title": "Choose Scribe's visual world",
+  "question": "The roll assigned Exhibit Record. Keep it, take my pick, play the category standard, or re-roll.",
+  "options": [
+    {
+      "id": "assigned",
+      "kind": "assigned",
+      "label": "Exhibit Record",
+      "kicker": "THE ROLL",
+      "lineage": "Litigation production sets: Bates-stamped pages, exhibit stickers, production cover sheets",
+      "thesis": "Every answer is filed like an exhibit: each claim carries a stamped locator to the exact page it came from, so trust is a matter of record, not tone.",
+      "palette": ["#F3F4F1", "#16191F", "#1D2B3A", "#F2CF3A", "#2F6B4F", "#B4432F"],
+      "materials": ["copier-white bond", "exhibit sticker yellow", "Bates stamp numerals", "docket-ink rail"],
+      "viewport": "Ink-navy rail with sources stamped by status and page range; the answer column set like a filed brief with yellow exhibit tags (E1, E2) inline; right pane is the Exhibit list for this answer: sticker, source, page, excerpt. Retrieval diagnostics sit behind a closed 'Retrieval record'.",
+      "risk": "Litigation connotation can read adversarial; overuse of stamps turns into costume.",
+      "raised": [
+        { "from": "challenger-gate-board", "raise": "A source whose state changes holds a change marker until the user has looked at it." },
+        { "from": "challenger-orienteering", "raise": "Exhibit yellow is reserved for citations and the active passage only; nothing decorative may use it." },
+        { "from": "challenger-dev-console", "raise": "Destructive actions are isolated by space and stay outlined until deliberately confirmed." }
+      ],
+      "html": ".impeccable/mocks/decision/assigned.html"
+    },
+    {
+      "id": "model-pick",
+      "kind": "pick",
+      "label": "Review Binder",
+      "kicker": "IMPECCABLE’S PICK",
+      "lineage": "Due-diligence review binders: highlighter marks, coloured index tabs on the fore-edge",
+      "thesis": "Your sources as a marked-up binder: the passages that back an answer are highlighted, and every citation is a tab you can pull.",
+      "palette": ["#FFFFFF", "#1A1A1A", "#FFE14D", "#FF8FB1", "#7BDCB5", "#3E63DD"],
+      "materials": ["white bond", "fluorescent highlighter", "plastic index tabs"],
+      "viewport": "White workspace, sources as tabbed dividers on the left, answer with highlighter-marked cited phrases, coloured tabs on the right edge for each citation.",
+      "risk": "Familiar: highlighter-yellow is where many document tools land; cheerfulness can undercut the calm brief.",
+      "html": ".impeccable/mocks/decision/model-pick.html"
+    },
+    {
+      "id": "challenger-gate-board",
+      "kind": "challenger",
+      "catalogId": "vernacular-ephemera-boarding-pass-and-gate-board",
+      "label": "Boarding Pass & Gate Board",
+      "verdict": "declined",
+      "lineage": "airport gate boards",
+      "palette": ["#111111", "#F5F5F0", "#F5A524"],
+      "materials": ["segmented pass", "ranked board"],
+      "case": "Fuses poorly: reviewers do not identify with travel; ranking metaphor misreads evidence.",
+      "kept": "Changed state holds its marker until noticed."
+    },
+    {
+      "id": "challenger-dev-console",
+      "kind": "challenger",
+      "catalogId": "digital-design-canon-dark-first-developer-console",
+      "label": "Dark-first Console",
+      "verdict": "declined",
+      "lineage": "developer consoles",
+      "palette": ["#1B1D21", "#E6E6E6", "#7AA2F7"],
+      "materials": ["graphite", "hairline seams"],
+      "case": "Loses identification (audience is legal/policy, not engineers) and is the category default.",
+      "kept": "Isolated, focus-gated destructive actions."
+    },
+    {
+      "id": "challenger-transit",
+      "kind": "challenger",
+      "catalogId": "wayfinding-cartography-signage-midnight-transit-diagram",
+      "label": "Midnight Transit Diagram",
+      "verdict": "declined",
+      "lineage": "metro maps",
+      "palette": ["#0F1B3D", "#F4F1E8", "#D7263D", "#2B59C3"],
+      "materials": ["enamel", "line inks"],
+      "case": "Beautiful but answers are not journeys; would obscure the task.",
+      "kept": "The chosen route burns brightest while context stays visible."
+    },
+    {
+      "id": "challenger-botanical",
+      "kind": "challenger",
+      "catalogId": "editorial-sequence-montage-botanical-folio-season",
+      "label": "Botanical Folio",
+      "verdict": "declined",
+      "lineage": "botanical plates",
+      "palette": ["#F3EBDD", "#5B4636", "#3E6B3A"],
+      "materials": ["cream plates", "sepia rules"],
+      "case": "Cream-and-serif is the incumbent rut; no fit with contracts.",
+      "kept": "Fixed anatomy for every plate (citation anatomy never varies)."
+    },
+    {
+      "id": "challenger-orienteering",
+      "kind": "challenger",
+      "catalogId": "notation-diagram-systems-orienteering-map",
+      "label": "Orienteering Map",
+      "verdict": "declined",
+      "lineage": "ISOM orienteering maps",
+      "palette": ["#FFFFFF", "#A0522D", "#9B30FF"],
+      "materials": ["contours", "course purple"],
+      "case": "Foreign to the audience; terrain metaphor adds noise.",
+      "kept": "One reserved ink for the active course over a layer it never edits."
+    },
+    {
+      "id": "challenger-split-flap",
+      "kind": "challenger",
+      "catalogId": "signals-instruments-split-flap-concourse",
+      "label": "Split-flap Concourse",
+      "verdict": "declined",
+      "lineage": "station departure boards",
+      "palette": ["#0A0A0A", "#FFFFFF", "#FFB000"],
+      "materials": ["flaps", "steel"],
+      "case": "Spectacle over calm; motion would fight reading.",
+      "kept": "Rows keep identity while their state updates in place."
+    }
+  ],
+  "reroll": { "registers": ["safer", "bolder"] },
+  "canon": true,
+  "canonCard": {
+    "kind": "canon",
+    "label": "The category standard",
+    "thesis": "A clean AI-workspace: white ground, near-black text, one blue accent, chat in the middle, sources left, citations as numbered chips.",
+    "palette": ["#FFFFFF", "#111827", "#2563EB", "#F3F4F6"],
+    "materials": ["clean grid", "soft greys"],
+    "viewport": "Three panes, neutral greys, numbered citation chips, sidebar of chats.",
+    "risk": "Indistinguishable from every other RAG chat app.",
+    "html": ".impeccable/mocks/decision/canon.html"
+  }
+}
