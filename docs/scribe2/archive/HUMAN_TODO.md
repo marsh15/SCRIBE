@@ -69,9 +69,9 @@ scripts/arm-gate.sh
 It refreshes the provider cache (the only paid step), writes the baseline with no keys in the environment, and runs the gate against itself. Then commit what it prints, open a PR, and in GitHub: Settings > Branches > `main` > require the `retrieval-gate` status check, and require review for `benchmarks/gate/**`.
 Success: the script ends with `GATE PASSED`; CI on that PR shows `retrieval-gate` armed (no `GATE NOT ARMED` warning). The synthetic regression test already proves a worsened retrieval is rejected; after arming you can open a throwaway PR that reverses fusion and see CI go red.
 
-## 6. Set the Vercel environment [REMOTE]
+## 6. Set the Vercel environment [REMOTE] (partial)
 
-Vercel > Project > Settings > Environment Variables. Add for **Preview and Production**: `INTERNAL_SERVICE_SECRET` (32+ random bytes: `openssl rand -hex 32`), `VOYAGE_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY`. Keep `INGEST_ENGINE` and `RETRIEVAL_ENGINE` unset (legacy) for Production; set both to `python` for Preview only. Success: the variables list shows them; no value is displayed or copied anywhere.
+Vercel already has `GOOGLE_GENERATIVE_AI_API_KEY`, `INTERNAL_SERVICE_SECRET` and `CRON_SECRET` in Preview and Production. Add `VOYAGE_API_KEY` for both environments. Keep `INGEST_ENGINE` and `RETRIEVAL_ENGINE` unset (legacy) for Production; set both to `python` for Preview after step 8. Success: the variables list shows them; no value is displayed or copied anywhere.
 
 ## 7. Back up and rehearse the migration on a Neon branch [REMOTE]
 

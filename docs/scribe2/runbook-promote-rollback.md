@@ -1,6 +1,6 @@
 # Runbook: promote Scribe 2.0 to production, and roll back
 
-**Prepared, not executed.** Nothing in this file has been run against Neon or Vercel. Every command below touches remote infrastructure and is yours to run, one step at a time. After each step there is a **STOP: verify** line. Do not start the next step until its check holds. If a check fails, jump to "Rollback".
+**Cutover pending.** The production domain was verified on December 2, 2026. Vercel has separate internal service secrets for Preview and Production and a cron secret for both environments. Run the migration and cutover commands one step at a time. After each step there is a **STOP: verify** line. Do not start the next step until its check holds. If a check fails, jump to "Rollback".
 
 This runbook is the sequencing layer over [neon-rehearsal.md](neon-rehearsal.md) (the details, the scripts and the expected outputs of phases 1-12) and [T02-verification.md](T02-verification.md) (the preview checks). Read those first.
 
@@ -19,7 +19,7 @@ This runbook is the sequencing layer over [neon-rehearsal.md](neon-rehearsal.md)
 ## Gate: do not start until all are true
 
 - [ ] The rehearsal on a Neon branch copy passed end to end (neon-rehearsal.md phases 1-11) and its results table is filled with a written Go decision.
-- [ ] `INTERNAL_SERVICE_SECRET` exists in Vercel (it does not today) and `VOYAGE_API_KEY` is set if you want reranking.
+- [ ] `INTERNAL_SERVICE_SECRET` and `CRON_SECRET` exist in Vercel for Preview and Production. Configure `VOYAGE_API_KEY` before the Python retrieval smoke test.
 - [ ] Preview has its own database (step 1).
 - [ ] The preview smoke script passed (step 2).
 - [ ] You know the Neon history-retention window (a restore is only possible inside it).

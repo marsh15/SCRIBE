@@ -258,7 +258,7 @@ Not verified: that the Python function co-deploys with Next.js on Hobby (checkli
 
 1. Rehearse migrations `0008`-`0020` on a Neon branch copy of production. Check `drizzle.__drizzle_migrations`, the Postgres version, `pgvector` 0.8 or newer for iterative HNSW scans, and whether the app's database role has `BYPASSRLS`.
 2. Deploy with `INGEST_ENGINE=legacy` and `RETRIEVAL_ENGINE=legacy` first, then switch to `python` on a preview.
-3. Enable RLS enforcement in the order given in [`HANDOVER.md`](docs/scribe2/archive/HANDOVER.md) section 8.
+3. Verify the full authenticated source lifecycle on Preview before following the [production cutover runbook](docs/scribe2/runbook-promote-rollback.md). The [optional non-owner RLS rollout](docs/scribe2/archive/HUMAN_TODO.md#12-split-the-database-credentials-then-force-rls-remote-optional-hardening) follows a stable Python rollout.
 
 ## Design decisions and trade-offs
 
