@@ -1,6 +1,6 @@
 # Scribe
 
-Scribe is an evidence-first workspace for private documents. Upload a PDF, DOCX, CSV, Markdown or text file, ask a question, and open the citation alongside the answer. Scribe 2.0 adds version-specific citations, source comparison and claim verification through its Python engine.
+Scribe is an evidence-first workspace for private documents. Upload a PDF, DOCX, CSV, Markdown or text file, ask a question, and open the citation alongside the answer. Scribe 2.0 adds version-specific citations, source history and claim verification through its Python engine.
 
 [Open the live Scribe 1.0 demo](https://scribe-marsh.vercel.app) · [Explore the 2.0 architecture](docs/scribe2/ARCHITECTURE.md) · [MIT license](LICENSE)
 

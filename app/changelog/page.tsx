@@ -6,7 +6,7 @@ const entries = [
     title: "Versioned sources and claim verification",
     items: [
       "With the Python engine enabled, open citations at the exact source version used in the answer.",
-      "Compare two source versions and inspect which claims are supported by their cited passages.",
+      "Review source version history and inspect which claims are supported by their cited passages.",
       "Use the redesigned workspace to navigate conversations, sources and the citation inspector.",
     ],
   },
