@@ -1,4 +1,9 @@
 {
+  "git": {
+    "deploymentEnabled": {
+      "portfolio-finish": false
+    }
+  },
   "crons": [
     {
       "path": "/api/internal/ingest/run",

@@ -1,6 +1,6 @@
 # Golden-set review checklist (one page, for the human)
 
-Nothing in this repository can mark a case `reviewed: true` for you, and no retrieval number is publishable until you have. All 200 cases are unreviewed today (`reviewed` is absent or false on every line of `benchmarks/datasets/golden-v1/cases.jsonl`; 80 of them are also machine-drafted, `origin: machine-drafted-t28`).
+The dataset has 38 reviewed validation cases and 160 cases awaiting human review (80 dev, 80 test). The reviewer checks each case against the source before marking it reviewed. The table and phase 1 notes retain the original review plan.
 
 ## What each phase unlocks
 
@@ -66,8 +66,8 @@ Concern cases in the test split: `ua-10, nr-09, cd-06, tb-10, vc-12, ps-05, dm-0
 ## Done when
 
 ```bash
-uv run --project intelligence scribe-eval validate benchmarks/datasets/golden-v1 --require-reviewed   # exit 0 = all 200 reviewed
+uv run --project intelligence scribe-eval validate benchmarks/datasets/golden-v1 --require-reviewed   # exit 0 = all retained cases reviewed
 python3 -c "import json;r=[json.loads(l) for l in open('benchmarks/datasets/golden-v1/cases.jsonl')];print(sum(1 for c in r if c['split']=='validation' and c.get('reviewed') is not True),'validation cases still unreviewed')"   # 0 = the gate can be armed
 ```
 
-Commit the changed `cases.jsonl` (and `dropped.jsonl` if you dropped any) in a PR titled with your review; the diff is the audit trail. Then continue with `docs/scribe2/HUMAN_TODO.md` step 2.
+Commit the changed `cases.jsonl` (and `dropped.jsonl` if you dropped any) in a PR titled with your review; the diff is the audit trail. Then continue with `docs/scribe2/archive/HUMAN_TODO.md` step 2.

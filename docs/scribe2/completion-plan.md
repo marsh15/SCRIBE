@@ -1,6 +1,6 @@
 # Scribe 2.0 completion plan
 
-Updated 2026-11-10 (reconciled with the code; the per-item mapping to files, tests and commands is in [FINISH_PLAN.md](FINISH_PLAN.md), the list of things only a person can do in [HUMAN_TODO.md](HUMAN_TODO.md)). Scribe is an evidence-first workspace for private documents: find an answer, open its exact source passage and version, and see which claims the evidence supports. Keep the existing Next.js, Python, Postgres/pgvector, Clerk and Blob architecture.
+Updated 2026-11-10 (reconciled with the code; the per-item mapping to files, tests and commands is in [FINISH_PLAN.md](archive/FINISH_PLAN.md), the original release checklist in [HUMAN_TODO.md](archive/HUMAN_TODO.md)). Scribe is an evidence-first workspace for private documents: find an answer, open its exact source passage and version, and see which claims the evidence supports. Keep the existing Next.js, Python, Postgres/pgvector, Clerk and Blob architecture.
 
 The rough plan largely describes mechanisms already implemented. Completion means proving their behavior and closing specific gaps, rather than adding another retrieval engine or provider. Repository tests and a successful build do not establish production readiness.
 
@@ -40,7 +40,7 @@ Code status 2026-11-10: bootstrap, chat, file, ingestion, version, queue and pur
 
 ### 3. Arm a defensible retrieval baseline
 
-Review validation labels and supporting passages through `scribe-eval review`, recording reviewer decisions. Keep the final test split untouched. Use the existing immutable dense, lexical `or_rank`, hybrid and rerank profiles with controlled ingestion/chunking/embedding inputs. Configure a real reranker before claiming its results.
+The validation labels have been reviewed. Review dev and test labels and supporting passages through `scribe-eval review`, recording reviewer decisions. Reserve test scoring for the final report. Use the existing immutable dense, lexical `or_rank`, hybrid and rerank profiles with controlled ingestion/chunking/embedding inputs. Configure a real reranker before claiming its results.
 
 Use [release-rules.md](release-rules.md) and [the gate procedure](../../benchmarks/gate/README.md) to record the real provider cache and write a reviewed baseline. Review baseline/cache changes as changes to the acceptance bar; repository code cannot substitute for reviewer approval or branch-protection settings. Demonstrate a deliberate retrieval regression is rejected in CI.
 
@@ -60,6 +60,6 @@ Reuse the existing leases, version records and atomic index activation. Local te
 
 ### 6. Validate realistic use and record the demonstration
 
-Observe consenting users retrieving and checking policy/procedure passages from non-sensitive authorized documents. Record task completion, time to evidence, interpretation of verification statuses and error recovery. Keep the existing animated walkthrough labelled as an illustration; add a separate authenticated recording from the running deployment.
+As optional follow-up, observe consenting users retrieving and checking policy/procedure passages from non-sensitive authorized documents. Record task completion, time to evidence, interpretation of verification statuses and error recovery. Keep the existing animated walkthrough labelled as an illustration; add a separate authenticated recording from the running deployment.
 
-Scribe is fully complete when these operational and user-facing outcomes have evidence. No multi-agent debate, graph RAG, vector database replacement, fine-tuning, autonomous browsing, marketplace or extra provider integration is needed.
+The portfolio release requires a working live deployment, a held-out benchmark report and a recording of the verified user journey. Database-enforced isolation and the formal user study are follow-up work. No multi-agent debate, graph RAG, vector database replacement, fine-tuning, autonomous browsing, marketplace or extra provider integration is needed.

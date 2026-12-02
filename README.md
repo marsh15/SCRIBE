@@ -1,22 +1,19 @@
 # Scribe
 
-A retrieval-augmented question-answering workspace for private documents. Users upload PDF, DOCX, CSV, Markdown and text files, ask questions, and get answers with citations that open at the supporting page, passage or CSV row. After the answer streams, each claim is checked against the evidence it cites.
+Scribe is an evidence-first workspace for private documents. Upload a PDF, DOCX, CSV, Markdown or text file, ask a question, and open the citation alongside the answer. Scribe 2.0 adds version-specific citations, source history and claim verification through its Python engine.
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
+[Open the live Scribe 1.0 demo](https://scribe-marsh.vercel.app) · [Explore the 2.0 architecture](docs/scribe2/ARCHITECTURE.md) · [MIT license](LICENSE)
 
-The code in this repository is **Scribe 2.0**, a rebuild of the retrieval and ingestion layers of the original Scribe app. Read [Status](#status) before relying on it: parts of 2.0 have never run against the production providers, and production still serves the pre-2.0 build.
+## Walkthrough
 
-## Demo
+![Animated walkthrough of a policy question, its cited passage and claim verdicts](docs/demo/demo.gif)
 
-![Scribe demo: a question about annual leave, the answer citing the 2026 policy, the citation opened at its page, and the claim verdicts](docs/demo/demo.gif)
+[Watch the 22-second illustrated walkthrough](docs/demo/demo.mp4). It uses fictional Northwind policies to show how a reader can check an answer against its source.
 
-[Watch the full-quality video with sound](docs/demo/demo.mp4) (22 seconds, 1080p H.264; GitHub opens its own player). The clip above is the same video as a looping GIF, because GitHub does not render `<video>` tags that point at repository files.
+## Results
 
-It is an animated walkthrough built from the app's UI strings and styles and the fictional Northwind fixture PDFs: a question about annual leave, the answer citing the 2026 policy, the citation opened at its page, and the claim verdicts. It is not a recording of a running deployment.
-
-## Contents
-
-[Problem](#problem-and-approach) · [Status](#status) · [Architecture](#architecture) · [Features](#implemented-features) · [Tech stack](#tech-stack) · [Getting started](#getting-started) · [Configuration](#configuration) · [Database](#database-and-migrations) · [Commands](#commands) · [Testing](#testing) · [Evaluation](#evaluation) · [Deployment](#deployment) · [Design decisions](#design-decisions-and-trade-offs) · [Limitations](#known-limitations) · [Security](#security) · [Documentation](#documentation) · [Repository layout](#repository-layout)
+- The local PostgreSQL journey exercises ingestion, retrieval, citation lookup, verification and workspace isolation with fake providers. [Reproduce the local journey](docs/scribe2/local-journey.md).
+- The evaluation harness compares retrieval profiles on a labeled document corpus. [Preliminary retrieval results](docs/scribe2/benchmarks/m1-prelim.md) and [synthetic scaling measurements](docs/scribe2/benchmarks/performance.md) document the test conditions. The final held-out quality report is pending.
 
 ## Problem and approach
 
@@ -25,23 +22,7 @@ Answers from a language model are only useful on private documents if the reader
 - Retrieval over the user's own documents on every question. The chat model has one tool, search, and is told to answer only from what it returns.
 - Citations point at stored source spans (page and bounding box, text quote, or CSV row), not at whole files. Opening a citation re-checks access and highlights the exact location.
 - Each answer sentence gets a verification status after streaming. `VERIFIED` requires both deterministic checks (the label exists in this turn's evidence, the quote hash matches) and a verifier model returning `SUPPORTED`.
-- Retrieval quality is measured, not assumed. The repo includes a labeled question set, a metrics CLI, a profile comparison lab and a CI regression gate.
-
-## Status
-
-| Area | State |
-|---|---|
-| Code | Scribe 2.0 is merged to `main` (PRs #10 and #11, then follow-ups through #38; no pull requests are open). Remaining work is tracked in [`FINISH_PLAN.md`](docs/scribe2/FINISH_PLAN.md); what only a person can do is in [`HUMAN_TODO.md`](docs/scribe2/HUMAN_TODO.md). |
-| Production | Not promoted. Merging PR #10 auto-deployed to Vercel on 2026-10-12 and broke production, because migrations `0008` and later had never run on Neon. Production was rolled back to the pre-merge build and Vercel production auto-assign was paused. The live site at [scribe-marsh.vercel.app](https://scribe-marsh.vercel.app) is that older build. Do not promote a `main` deployment before the migration rehearsal in [`HANDOVER.md`](docs/scribe2/HANDOVER.md) section 11. |
-| Engine flags | `INGEST_ENGINE` and `RETRIEVAL_ENGINE` both default to `legacy` (the original TypeScript pipeline). The Python pipeline described below is opt-in. |
-| Providers | Gemini has been used for the Scribe 1.0 baseline and a preliminary run of three retrieval profiles on a local database. Voyage rerank has never been called (no key). Neon has never been used with the 2.0 schema. |
-| Evaluation | Of the 198-case golden set only the 38 validation cases are human-reviewed (reviewed 2026-11-11, PR #38); the 80 dev and 80 test cases are not. Results in [`m1-prelim.md`](docs/scribe2/benchmarks/m1-prelim.md) are labelled preliminary and are not quoted here. The final milestone report is a placeholder. |
-| CI | The `node`, `python` and `retrieval-gate` jobs pass on GitHub. The gate is not armed (no baseline is committed), so it checks nothing yet. |
-| Row-level security | Policies exist and are enabled, but not forced. The runtime connection is still the table owner, which bypasses them, so isolation in production rests on application-level workspace filters. The TypeScript chat, file, ingestion and version code and the Python endpoints are tested against a real non-owner database login locally (`scripts/test-chat-rls.py`, `scripts/test-python-rls.py`); that has not been run on Neon. |
-
-The full list of gaps is under [Known limitations](#known-limitations).
-
-The remaining work is ordered in the [completion plan](docs/scribe2/completion-plan.md), with local implementation separated from the evidence still required for production promotion.
+- The repo includes a labeled question set, a metrics CLI, a profile comparison lab and a CI regression gate.
 
 ## Architecture
 
@@ -183,7 +164,7 @@ Values are never committed. `.env.example` lists the web app's names; Python-onl
 | `INGEST_TIME_BUDGET_S` (270), `INGEST_STEP_BUDGET_S` (240), `PURGE_GRACE_SECONDS` (86400), `PURGE_BUDGET_S` (45) | Time budgets; defaults in parentheses |
 | `DATABASE_URL_TEST` | Throwaway database for Python tests; its name must contain `test` |
 
-TypeScript tests read `TEST_DATABASE_URL` in a few baseline and migration suites and `BASELINE_NODE_DIR` in `__tests__/eval-baseline.test.ts`. `NEON_ADMIN_DATABASE_URL` (optional) is the owner connection used only by the allow-listed admin modules; it falls back to `NEON_DATABASE_URL`, so setting it is how the runtime and owner credentials are split later (see `docs/scribe2/HUMAN_TODO.md` step 12).
+TypeScript tests read `TEST_DATABASE_URL` in a few baseline and migration suites and `BASELINE_NODE_DIR` in `__tests__/eval-baseline.test.ts`. `NEON_ADMIN_DATABASE_URL` (optional) is the owner connection used only by the allow-listed admin modules; it falls back to `NEON_DATABASE_URL`, so setting it is how the runtime and owner credentials are split later (see `docs/scribe2/archive/HUMAN_TODO.md` step 12).
 
 ## Database and migrations
 
@@ -247,7 +228,7 @@ Passing tests show that code behaves as specified against fakes or recorded resp
 
 ## Evaluation
 
-The evaluation set is a synthetic 24-document corpus (`fixtures/corpus/`, five formats plus a scanned PDF) and a 200-case golden set (`benchmarks/datasets/golden-v1/`) across ten categories, split 40/20/40 into dev, validation and test. The test split is refused by the CLI unless `--milestone-report` is passed, so it is used once rather than for tuning.
+The evaluation set is a synthetic 24-document corpus (`fixtures/corpus/`, five formats plus a scanned PDF) and a 198-case golden set (`benchmarks/datasets/golden-v1/`) across ten categories, split into 80 dev, 38 validation and 80 test cases. The test split is refused by the CLI unless `--milestone-report` is passed, so it is used once rather than for tuning.
 
 ```bash
 uv run --project intelligence scribe-eval validate benchmarks/datasets/golden-v1
@@ -277,7 +258,7 @@ Not verified: that the Python function co-deploys with Next.js on Hobby (checkli
 
 1. Rehearse migrations `0008`-`0020` on a Neon branch copy of production. Check `drizzle.__drizzle_migrations`, the Postgres version, `pgvector` 0.8 or newer for iterative HNSW scans, and whether the app's database role has `BYPASSRLS`.
 2. Deploy with `INGEST_ENGINE=legacy` and `RETRIEVAL_ENGINE=legacy` first, then switch to `python` on a preview.
-3. Enable RLS enforcement in the order given in [`HANDOVER.md`](docs/scribe2/HANDOVER.md) section 8.
+3. Verify the full authenticated source lifecycle on Preview before following the [production cutover runbook](docs/scribe2/runbook-promote-rollback.md). The [optional non-owner RLS rollout](docs/scribe2/archive/HUMAN_TODO.md#12-split-the-database-credentials-then-force-rls-remote-optional-hardening) follows a stable Python rollout.
 
 ## Design decisions and trade-offs
 
@@ -295,17 +276,10 @@ The full list (D1-D22, invariants INV-1 to INV-16) is in [`docs/scribe2/DESIGN.m
 
 ## Known limitations
 
-- Nothing in 2.0 has run on Neon, on Vercel, or against live Voyage. Provider behaviour is covered by fakes and mock transports, apart from the local Gemini runs noted under [Status](#status).
-- Only the validation split of the golden set is reviewed (dev and test are not), so no retrieval-quality figure is publishable until the rest is reviewed. There is no measured claim about 2.0 versus 1.0.
-- The answerability threshold `tau` is the placeholder 0.0 and rejects nothing. Profile choice and `tau` are not tuned (task T17 is partial).
-- In the preliminary run, lexical-only retrieval returned almost nothing for natural-language questions because `websearch_to_tsquery` ANDs every term, so "hybrid" equalled dense search. Chat and the gate now use the OR-ranked profile `hybrid-rrf-rerank-v2`, and a test shows it has lexical candidates where the AND version does not. Whether it ranks better is **not measured** (needs the reviewed golden set and your keys).
-- The CI retrieval gate is not armed.
-- FORCE RLS is deferred and the runtime still connects as the table owner, which bypasses RLS. Chat, file, ingestion, version and queue code use `scoped()` and pass real-login tests locally; the global admin queries use a separate owner connection. Switching the runtime to `scribe_app` on Neon, and the Python worker's behaviour there, is a deployment check (`docs/scribe2/HUMAN_TODO.md` step 12). A preview deployment currently shares the production database URL; see the warning in `docs/scribe2/runbook-promote-rollback.md`.
-- `/admin/analytics` (instance-wide counts) is restricted to users whose Clerk session token carries `metadata.role = "admin"`; everyone else gets a 404. Until that claim is configured in the Clerk dashboard (user public metadata `{"role": "admin"}` plus `{"metadata": "{{user.public_metadata}}"}` in the session token claims) nobody can open the page.
-- Source versions and claim verification require the Python engine; the legacy engine does neither.
-- The 100,000-chunk performance step was not measured. No rate limiting on `/api/py/*`; a single static internal secret ([`threat-model.md`](docs/scribe2/threat-model.md) section 6).
-- Only the active version of a source is searched. No shared workspaces, roles or OpenTelemetry (ADR-0012).
-- Roughly 100 UI files under `components/ai-elements/` and `components/ui/` are not reachable from any route (found by a static import walk; not removed).
+- The public demo serves 1.0. Scribe 2.0 requires a Neon migration rehearsal and an isolated Preview deployment before promotion. The engine flags default to legacy TypeScript. Versioned citations and claim verification require the Python engine.
+- The 198-case golden set has 38 human-reviewed validation cases. The 80 dev cases and 80 test cases await review. The OR-ranked default and answerability threshold await live calibration, and the CI retrieval gate awaits a reviewed baseline and provider cache.
+- Production workspace isolation relies on application-level filters because the runtime database role owns the tables. Non-owner isolation has been tested on local PostgreSQL. See the [threat model](docs/scribe2/threat-model.md) for deployment risks and the [release plan](docs/scribe2/completion-plan.md) for remaining checks.
+- Search covers the active version of each source. The application is designed for personal workspaces, with instance-wide analytics restricted to configured Clerk administrators.
 
 ## Security
 
@@ -313,7 +287,7 @@ Workspace scoping on every query, 60-second audience-bound internal tokens, docu
 
 ## Documentation
 
-[`docs/README.md`](docs/README.md) indexes everything. Start with [`ARCHITECTURE.md`](docs/scribe2/ARCHITECTURE.md), then [`DESIGN.md`](docs/scribe2/DESIGN.md). [`CONTRIBUTING.md`](CONTRIBUTING.md) covers how to work on the repo, and [`HANDOVER.md`](docs/scribe2/HANDOVER.md) is the running status log.
+[`docs/README.md`](docs/README.md) indexes everything. Start with [`ARCHITECTURE.md`](docs/scribe2/ARCHITECTURE.md), then [`DESIGN.md`](docs/scribe2/DESIGN.md). [`CONTRIBUTING.md`](CONTRIBUTING.md) covers how to work on the repo, and [`HANDOVER.md`](docs/scribe2/archive/HANDOVER.md) is the running status log.
 
 ## Repository layout
 

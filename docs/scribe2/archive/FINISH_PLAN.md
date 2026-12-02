@@ -92,9 +92,9 @@ Two Python tests (`test_corpus_fetch`) passed or failed depending on free disk, 
 | Item | Status | Where |
 |---|---|---|
 | Efficient review pass | DONE: `scribe-eval review --split validation,dev,test` (the splits you name first, concern cases first inside each) | `intelligence/src/scribe_eval/review/store.py::split_first_order`, `commands/review.py`, tests in `tests/evaluation/test_review_tool.py` |
-| One-page checklist | DONE | [REVIEW_CHECKLIST.md](REVIEW_CHECKLIST.md) |
+| One-page checklist | DONE | [REVIEW_CHECKLIST.md](../REVIEW_CHECKLIST.md) |
 | Arm the gate in one command | PREPARED, BLOCKED on keys and the validation review | `scripts/arm-gate.sh` (`--check` runs only the preflight; tests in `intelligence/tests/deployment/test_arm_gate_script.py`) |
-| `final.md` template | DONE (NOT MEASURED everywhere; commands use `run-profile`, `score`, `report`) | [benchmarks/final.md](benchmarks/final.md) |
+| `final.md` template | DONE (NOT MEASURED everywhere; commands use `run-profile`, `score`, `report`) | [benchmarks/final.md](../benchmarks/final.md) |
 | A worsened retrieval is rejected by the gate in CI | DONE: `tests/evaluation/test_gate.py::test_hybrid_rrf_unchanged_passes_and_reversed_rrf_fails_the_gate` (labelled a gate test, not an accuracy measurement; runs in the CI python job) | |
 
 ## C. Deployment readiness (nothing executed against remote infrastructure)
@@ -102,8 +102,8 @@ Two Python tests (`test_corpus_fetch`) passed or failed depending on free disk, 
 | Item | Status | Where |
 |---|---|---|
 | Rehearsal phases consistent with migrations 0001-0020 and runnable locally | DONE for phases 0 and 2-7 on a local throwaway database built from the 1.0 schema (`0edddb1`): `check-journal.mjs` listed 13 files; precheck ran; `apply.sh` applied all 13 files twice (1 s each, idempotent); `postcheck.sql` sections ran and the schema fingerprint differs from a fresh 2.0 schema in exactly the three known lines; `--register-journal` twice left 13 rows, last `created_at` 1784937600000 (= 0020); the TS backfill (psql path) created versions and legacy indexes and its re-run saw 0 files; `scribe_ingest.upgrade backfill --dry-run` ran; the `scribe_app` login saw 0 rows without context and one workspace with it; after migration a 1.0-shaped `chats` and `files` insert landed in a workspace (0020). **Not run (need Neon or a deployment):** phase 1 (branch creation), phase 8 (app against the branch), phase 9 (the 1.0.1 build), phase 10 (Neon restore). The local run used a superuser; the non-superuser path is covered by `scripts/test-migrations-nosuperuser.sh`. | `docs/scribe2/neon-rehearsal.md`, `scripts/neon-rehearsal/*` |
-| Preview smoke (ingest, retrieve, cite, update, delete) | DONE as a script; not run against any deployment | `scripts/smoke.ts --lifecycle`, [T02-verification.md](T02-verification.md) |
-| Promotion and rollback runbook with stop-and-verify points | DONE | [runbook-promote-rollback.md](runbook-promote-rollback.md) |
+| Preview smoke (ingest, retrieve, cite, update, delete) | DONE as a script; not run against any deployment | `scripts/smoke.ts --lifecycle`, [T02-verification.md](../T02-verification.md) |
+| Promotion and rollback runbook with stop-and-verify points | DONE | [runbook-promote-rollback.md](../runbook-promote-rollback.md) |
 | Preview has its own database | documented loudly (README, runbook, neon-rehearsal); the change itself is yours | HUMAN_TODO 8 |
 
 ## D. Documentation
@@ -111,8 +111,8 @@ Two Python tests (`test_corpus_fetch`) passed or failed depending on free disk, 
 | Item | Status |
 |---|---|
 | README, HANDOVER, completion-plan, summary-bullets accurate | DONE on `scribe2/finish-docs`; every number there is either re-run on 2026-11-10 (date and command stated) or marked "NOT MEASURED" |
-| User-study protocol | DONE: [user-study-protocol.md](user-study-protocol.md) |
-| Demo script for an authenticated recording | DONE: [demo-script.md](demo-script.md); the animated walkthrough stays labelled as an illustration |
+| User-study protocol | DONE: [user-study-protocol.md](../user-study-protocol.md) |
+| Demo script for an authenticated recording | DONE: [demo-script.md](../demo-script.md); the animated walkthrough stays labelled as an illustration |
 | HUMAN_TODO | DONE: [HUMAN_TODO.md](HUMAN_TODO.md) |
 
 ## Local gate (what was run, on what)
