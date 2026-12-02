@@ -16,7 +16,7 @@ Success: `main` has all of them and CI on `main` is green.
 
 ## 2. Review the golden set [repo] (PARTIAL: the 38 validation cases were reviewed in PR #38; the 80 dev and 80 test cases are still unreviewed, which step 15 needs)
 
-Follow [REVIEW_CHECKLIST.md](REVIEW_CHECKLIST.md). Phase 1 (the 40 validation cases) is enough for the next steps; phases 2 and 3 can follow.
+Follow [REVIEW_CHECKLIST.md](../REVIEW_CHECKLIST.md). Phase 1 (the 40 validation cases) is enough for the next steps; phases 2 and 3 can follow.
 
 ```bash
 uv run --project intelligence scribe-eval review --items benchmarks/datasets/golden-v1/cases.jsonl --kind case --corpus fixtures/corpus --split validation,dev,test
@@ -75,12 +75,12 @@ Vercel > Project > Settings > Environment Variables. Add for **Preview and Produ
 
 ## 7. Back up and rehearse the migration on a Neon branch [REMOTE]
 
-Follow [neon-rehearsal.md](neon-rehearsal.md) phases 0-11 in one shell. First note in the Neon console the project's history-retention window and confirm a recent backup/branch exists. Fill the results table in phase 11.
+Follow [neon-rehearsal.md](../neon-rehearsal.md) phases 0-11 in one shell. First note in the Neon console the project's history-retention window and confirm a recent backup/branch exists. Fill the results table in phase 11.
 Success: every row of the table passes or has a written decision, the schema fingerprint diff is exactly the three known lines, and the restore to `T0` worked.
 
 ## 8. Give Preview its own database [REMOTE]
 
-[runbook-promote-rollback.md](runbook-promote-rollback.md) step 1. **Until this is done, every preview, including PR previews, runs against the production database.**
+[runbook-promote-rollback.md](../runbook-promote-rollback.md) step 1. **Until this is done, every preview, including PR previews, runs against the production database.**
 Success: the Preview and Production `NEON_DATABASE_URL` hosts differ; the preview has the 2.0 schema while production still does not.
 
 ## 9. Preview smoke [REMOTE]
@@ -109,13 +109,13 @@ Success: smoke passes; `select rolbypassrls from pg_roles where rolname = curren
 
 ## 13. Run the user sessions [repo]
 
-[user-study-protocol.md](user-study-protocol.md): consent, 8 tasks, notes spreadsheet. Success: 5-8 sessions with the record described there and a short write-up.
+[user-study-protocol.md](../user-study-protocol.md): consent, 8 tasks, notes spreadsheet. Success: 5-8 sessions with the record described there and a short write-up.
 
 ## 14. Record the demo [repo]
 
-[demo-script.md](demo-script.md): one authenticated recording of the running deployment. Link it in the README under the existing illustration, with URL, commit and date. Success: you have watched it through and no token, cookie or private document is visible.
+[demo-script.md](../demo-script.md): one authenticated recording of the running deployment. Link it in the README under the existing illustration, with URL, commit and date. Success: you have watched it through and no token, cookie or private document is visible.
 
 ## 15. Produce the final report [PAID, once]
 
-Only after steps 2 (all 200 reviewed), 4 and 5. `docs/scribe2/benchmarks/final.md` section 2 has the commands, including the single test-split run. Fill the report from `scribe-eval report` output only; delete the banner; then update README Status and `summary-bullets.md` with the measured numbers.
+Only after steps 2 (all 198 retained cases reviewed), 4 and 5. `docs/scribe2/benchmarks/final.md` section 2 has the commands, including the single test-split run. Fill the report from `scribe-eval report` output only; delete the banner; then update README Status and `summary-bullets.md` with the measured numbers.
 Success: no "NOT MEASURED" cell remains that you intend to claim; the ledger total is under $10.
