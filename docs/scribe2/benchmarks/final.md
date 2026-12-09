@@ -6,9 +6,9 @@ The test split may be scored exactly once, for this report (INV-12). Do not run 
 
 ## 1. Preconditions (all must be true first)
 
-| # | Precondition | State when this template was written |
+| # | Precondition | Current release evidence |
 |---|---|---|
-| 1 | All 200 golden cases human-reviewed (`docs/scribe2/REVIEW_CHECKLIST.md`); `scribe-eval validate benchmarks/datasets/golden-v1 --require-reviewed` exits 0 | NOT MET (0 of 200 reviewed) |
+| 1 | All 198 retained golden cases human-reviewed (`docs/scribe2/REVIEW_CHECKLIST.md`); `scribe-eval validate benchmarks/datasets/golden-v1 --require-reviewed` exits 0 | NOT MET (38 validation cases reviewed, 160 dev/test cases pending) |
 | 2 | `/tmp/scribe-keys.env` (mode 600) holds `GOOGLE_GENERATIVE_AI_API_KEY` and `VOYAGE_API_KEY` | NOT MET (file absent) |
 | 3 | A throwaway Postgres whose name contains `test`, schema applied (`scripts/apply-migrations.sh`) | local container only |
 | 4 | Profiles scored on dev/validation with real providers, a default chosen by a written rule, `tau` calibrated (T17), lexical `or_rank` profiles evaluated against `and` | NOT MET. Only dense/lexical/hybrid-without-rerank were scored (`m1-prelim.md`, unreviewed labels, `and`-mode lexical). Reranked profiles and `or_rank` have no measurement. |

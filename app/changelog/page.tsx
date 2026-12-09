@@ -2,28 +2,35 @@ import { SiteFooter, SiteHeader } from "@/components/site-chrome";
 
 const entries = [
   {
-    date: "March 2026",
-    title: "SaaS launch upgrade",
+    version: "2.0",
+    title: "Versioned sources and claim verification",
     items: [
-      "Introduced pricing, billing APIs, and usage tracking.",
-      "Added asynchronous ingestion pipeline for larger files.",
-      "Improved chat output format: Answer, Key Points, Sources.",
-      "Upgraded three-pane layout constraints and reset control.",
-      "Stabilized chat/file delete actions across resizes.",
+      "With the Python engine enabled, open citations at the exact source version used in the answer.",
+      "Review source version history and inspect which claims are supported by their cited passages.",
+      "Use the redesigned workspace to navigate conversations, sources and the citation inspector.",
+    ],
+  },
+  {
+    version: "1.0",
+    title: "Document chat and citations",
+    items: [
+      "Upload documents and ask questions about their contents.",
+      "Open citations from the answer in a document inspector alongside the conversation.",
+      "Continue using the workspace while larger documents are processed in the background.",
     ],
   },
 ];
 
 export default function ChangelogPage() {
   return (
-    <main className="min-h-screen bg-background text-foreground">
+    <div className="flex min-h-screen flex-col bg-background text-foreground">
       <SiteHeader />
-      <div className="mx-auto max-w-3xl px-5 py-16 sm:px-8">
+      <main className="mx-auto w-full max-w-3xl flex-1 px-5 py-16 sm:px-8">
         <h1 className="text-[clamp(1.9rem,3.6vw,2.75rem)] font-semibold leading-tight tracking-[-0.025em]">Changelog</h1>
         <ol className="mt-10 border-t border-foreground">
           {entries.map((entry) => (
             <li key={entry.title} className="grid gap-2 border-b border-border py-8 sm:grid-cols-[9rem_1fr] sm:gap-8">
-              <time className="font-mono text-xs text-muted-foreground sm:pt-1">{entry.date}</time>
+              <span className="font-mono text-xs text-muted-foreground sm:pt-1">v{entry.version}</span>
               <article>
                 <h2 className="text-lg font-semibold tracking-[-0.01em]">{entry.title}</h2>
                 <ul className="mt-3 list-disc space-y-1.5 pl-5 text-[15px] leading-7 text-muted-foreground marker:text-rule">
@@ -35,8 +42,8 @@ export default function ChangelogPage() {
             </li>
           ))}
         </ol>
-      </div>
+      </main>
       <SiteFooter />
-    </main>
+    </div>
   );
 }

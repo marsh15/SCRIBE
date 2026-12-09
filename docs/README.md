@@ -23,7 +23,7 @@ Start with the [project README](../README.md). The files below are grouped by wh
 |---|---|
 | [`scribe2/local-journey.md`](scribe2/local-journey.md) | What runs locally without Clerk, Blob or Gemini keys, the one reproducible configuration, what each result proves, and what still needs real credentials |
 | [`scribe2/completion-plan.md`](scribe2/completion-plan.md) | Remaining milestones, completed local changes and the evidence still needed to finish Scribe 2.0 |
-| [`scribe2/HANDOVER.md`](scribe2/HANDOVER.md) | Running status log: what was done per task, what needs a human, gotchas, the production incident and the migration rehearsal |
+| [`scribe2/archive/HANDOVER.md`](scribe2/archive/HANDOVER.md) | Implementation history and the production migration incident |
 | [`scribe2/T02-verification.md`](scribe2/T02-verification.md) | Vercel preview deploy checklist (not yet run) |
 | [`scribe2/demo-script.md`](scribe2/demo-script.md) | 15-scene demo plan and what must be verified live first |
 | [`scribe2/summary-bullets.md`](scribe2/summary-bullets.md) | Factual summary bullets with their evidence; what may and may not be claimed |
@@ -42,7 +42,7 @@ Start with the [project README](../README.md). The files below are grouped by wh
 
 | File | Contents |
 |---|---|
-| [`scribe2/T08-notes.md`](scribe2/T08-notes.md), [`T12`](scribe2/T12-notes.md), [`T13`](scribe2/T13-notes.md), [`T14`](scribe2/T14-notes.md), [`T30`](scribe2/T30-notes.md) | Implementation notes per task |
+| [`scribe2/T08-notes.md`](scribe2/archive/T08-notes.md), [`T12`](scribe2/archive/T12-notes.md), [`T13`](scribe2/archive/T13-notes.md), [`T14`](scribe2/archive/T14-notes.md), [`T30`](scribe2/archive/T30-notes.md) | Implementation notes per task |
 | [`scribe2/fresh-clone-check.md`](scribe2/fresh-clone-check.md) | Record of a fresh-clone check at commit `63fa5bf` |
 | [`scribe2/BASELINE_1.0.md`](scribe2/BASELINE_1.0.md) | Scribe 1.0 behaviour as read from the code before 2.0 work, with file and line references |
 
