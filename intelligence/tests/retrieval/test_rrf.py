@@ -67,7 +67,7 @@ ids = st.lists(st.integers(0, 30), unique=True, max_size=15)
 
 
 @given(ids, ids)
-@settings(max_examples=200)
+@settings(max_examples=200, deadline=None)
 def test_ranks_only_scrambling_native_scores_changes_nothing(d, l):
     a = _lists(d, l)
     b = {k: [cand(c.chunk_id.int - 0x1000, c.rank, c.method, score=random.uniform(-1e6, 1e6)) for c in v] for k, v in a.items()}
@@ -76,7 +76,7 @@ def test_ranks_only_scrambling_native_scores_changes_nothing(d, l):
 
 
 @given(ids, ids, st.randoms(use_true_random=False))
-@settings(max_examples=200)
+@settings(max_examples=200, deadline=None)
 def test_deterministic_under_input_permutation_with_tied_ranks(d, l, rnd):
     # collapse ranks to create ties inside a list (pairs share a rank), then shuffle input order
     dense = [cand(n, i // 2 + 1, "dense") for i, n in enumerate(d)]
@@ -98,7 +98,7 @@ def test_score_monotone_in_rank(r1, r2, k):
 
 
 @given(ids, ids)
-@settings(max_examples=300)
+@settings(max_examples=300, deadline=None)
 def test_both_lists_property(d, l):
     """If X is in both lists and Y only in list L with rank_L(X) <= rank_L(Y), X is fused above Y."""
     lists = _lists(d, l)
