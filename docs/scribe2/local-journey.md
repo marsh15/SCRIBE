@@ -8,7 +8,7 @@ Verified 2026-11-21 on `main` at `ba6666a` plus the changes that add this page. 
 
 | Part | Choice |
 |---|---|
-| Database | `pgvector/pgvector:pg17` in Docker on `localhost:54329`, user and password `scribe`, database **`scribe_test`** (the name must contain `test`: the fake-embedder guard and the seed tool refuse anything else) |
+| Database | `pgvector/pgvector:0.8.7-pg17` in Docker on `localhost:54329`, user and password `scribe`, database **`scribe_test`** (the name must contain `test`: the fake-embedder guard and the seed tool refuse anything else) |
 | Node | CI uses 22. The checks below also passed on Node 26. `pdf-parse` can fail on valid PDFs under newer Node (README, Getting started) |
 | Python | 3.12, installed by `uv sync` in `intelligence/` |
 | Providers | none. `SCRIBE_EMBEDDER=fake`, `SCRIBE_RERANKER=fake`, no `GOOGLE_GENERATIVE_AI_API_KEY`, no `VOYAGE_API_KEY`, no Clerk, no Blob |
@@ -17,7 +17,7 @@ Verified 2026-11-21 on `main` at `ba6666a` plus the changes that add this page. 
 ```bash
 # 1. Disposable database. Do not reuse a database you care about: apply-migrations.sh DROPS schema public.
 docker run -d --name scribe-journey-db -e POSTGRES_USER=scribe -e POSTGRES_PASSWORD=scribe -e POSTGRES_DB=scribe_test \
-  -p 127.0.0.1:54329:5432 pgvector/pgvector:pg17
+  -p 127.0.0.1:54329:5432 pgvector/pgvector:0.8.7-pg17
 export DATABASE_URL_TEST=postgresql://scribe:scribe@localhost:54329/scribe_test
 
 # 2. Dependencies and schema (the same steps as .github/workflows/ci.yml)

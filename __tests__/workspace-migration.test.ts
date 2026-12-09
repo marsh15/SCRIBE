@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
  * Real-Postgres migration test. Skipped unless TEST_DATABASE_URL points at a
  * throwaway database AND `psql` is on PATH. Example:
  *
- *   docker run -d -p 55432:5432 -e POSTGRES_PASSWORD=pw pgvector/pgvector:pg17
+ *   docker run -d -p 55432:5432 -e POSTGRES_PASSWORD=pw pgvector/pgvector:0.8.7-pg17
  *   TEST_DATABASE_URL=postgres://postgres:pw@localhost:55432/postgres npm test
  *
  * The test DROPs and recreates the tables files/chats/rag_traces/workspaces/
