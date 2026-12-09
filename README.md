@@ -108,7 +108,7 @@ git clone https://github.com/marsh15/SCRIBE.git && cd SCRIBE
 npm ci
 (cd intelligence && uv sync)
 
-docker compose up -d db        # pgvector/pgvector:pg17 on localhost:54329, user/password/db "scribe"
+docker compose up -d db        # pgvector/pgvector:0.8.7-pg17 on localhost:54329, user/password/db "scribe"
 cp .env.example .env.local     # fill in values; see Configuration
 
 # Disposable database only: DROPS schema public, rebuilds it from lib/db-schema.ts, replays migrations 0010+.
