@@ -14,7 +14,7 @@ Success: `docker ps` lists `scribe-db-1` as healthy.
 Open each PR listed in [FINISH_PLAN.md](FINISH_PLAN.md), read the description, wait for GitHub CI to be green, merge in the order listed there. PRs that add a migration are marked **HOLD**; none exists at the moment.
 Success: `main` has all of them and CI on `main` is green.
 
-## 2. Review the golden set [repo] (PARTIAL: the 38 validation cases were reviewed in PR #38; the 80 dev and 80 test cases are still unreviewed, which step 15 needs)
+## 2. Review the golden set [repo] (DONE: all 198 cases reviewed; validation in PR #38, dev and test in PR #43)
 
 Follow [REVIEW_CHECKLIST.md](../REVIEW_CHECKLIST.md). Phase 1 (the 40 validation cases) is enough for the next steps; phases 2 and 3 can follow.
 
@@ -24,7 +24,7 @@ uv run --project intelligence scribe-eval review --items benchmarks/datasets/gol
 
 Success: this prints `0 validation cases still unreviewed` (the one-liner is at the end of the checklist); after phases 2-3 `scribe-eval validate benchmarks/datasets/golden-v1 --require-reviewed` exits 0. Commit `cases.jsonl` (and `dropped.jsonl`) in a PR.
 
-## 3. Provide the provider keys [repo]
+## 3. Provide the provider keys [repo] (DONE: the keys file exists, mode 600)
 
 ```bash
 umask 077
@@ -38,7 +38,7 @@ scripts/arm-gate.sh --check
 
 Add a payment method at Voyage to lift the default rate limit. Success: `--check` prints `preflight ok: keys file, reviewed 'validation' split, ... Nothing was run or spent.` Delete the file when you are finished (`rm /tmp/scribe-keys.env`).
 
-## 4. Evaluate the lexical `or_rank` channel, then choose the default [PAID, small]
+## 4. Evaluate the lexical `or_rank` channel, then choose the default [PAID, small] (DONE 2026-12-13: default is `hybrid-rrf-rerank`; see [m1-decision.md](../benchmarks/m1-decision.md), which also records that about half of the reranked rows were degraded and `tau` is not yet calibrated)
 
 Why: with the original `and` lexical mode most natural-language questions return an empty lexical list, so "hybrid" was dense search. The `or_rank` profiles fix that structurally; whether they are better is not measured. Dev and validation only; never the test split.
 

@@ -34,6 +34,7 @@ Start with the [project README](../README.md). The files below are grouped by wh
 |---|---|
 | [`scribe2/benchmarks/baseline-1.0.md`](scribe2/benchmarks/baseline-1.0.md), [`-howto`](scribe2/benchmarks/baseline-1.0-howto.md) | Preliminary live run of the Scribe 1.0 pipeline on the golden set, and how to reproduce it |
 | [`scribe2/benchmarks/m1-prelim.md`](scribe2/benchmarks/m1-prelim.md) | Preliminary results for retrieval profiles A-C (unreviewed golden set; read its confounding section first) |
+| [`scribe2/benchmarks/m1-decision.md`](scribe2/benchmarks/m1-decision.md) | Default retrieval profile decision (dev and validation, not held-out), the `calibrate-tau` rule and its status |
 | [`scribe2/benchmarks/final.md`](scribe2/benchmarks/final.md) | Milestone report skeleton. Contains no results |
 | [`scribe2/benchmarks/performance.md`](scribe2/benchmarks/performance.md) | Synthetic scaling measurements for dense and lexical search on one machine |
 | [`scribe2/benchmarks/distractors.md`](scribe2/benchmarks/distractors.md), [`rankings-format.md`](scribe2/benchmarks/rankings-format.md) | Distractor corpus and the rankings file format |

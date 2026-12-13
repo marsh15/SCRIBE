@@ -28,7 +28,7 @@ import psycopg
 USER_A = "user_journey_a"
 USER_B = "user_journey_b"
 SECRET = "local-journey-secret-0123456789-0123456789"
-PROFILE = "hybrid-rrf-rerank-v2"
+PROFILE = "hybrid-rrf-rerank"
 QUERY = "authentication token header"
 
 

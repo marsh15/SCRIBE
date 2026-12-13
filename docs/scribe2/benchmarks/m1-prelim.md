@@ -101,6 +101,8 @@ Run-to-run noise is large (hybrid dev median 55 ms against validation 19 ms is w
 
 ## 9. BLOCKED
 
+Update 2026-12-13: the reranked profiles were run on the reviewed dev and validation splits and the default was chosen; see [`m1-decision.md`](m1-decision.md) (the results and caveats are there, including that about half of the reranked rows were degraded). The list below is the state at the time of this report.
+
 Blocked on `VOYAGE_API_KEY` (none exists):
 - Profiles D `dense-rerank` and E `hybrid-rrf-rerank` (`run-profile` refuses them rather than degrade silently).
 - Calibrating the answerability threshold `tau` (needs reranker scores on dev/validation); until then R3 of the CI gate is weak.

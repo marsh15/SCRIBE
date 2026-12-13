@@ -11,12 +11,12 @@ Counts (re-run to confirm before quoting; the commands are in the README):
 
 Built (literal repo facts):
 - Python FastAPI retrieval and ingestion service with 10 endpoints, authenticated by audience-bound HS256 tokens that Next.js mints with a 60-second lifetime.
-- Hybrid retrieval: dense search (an exact scan; an HNSW index exists, but the shipped ANN query path was measured NOT to use it, see the performance bullet) plus Postgres full-text search, reciprocal rank fusion (k=60), a Voyage rerank adapter with a fake for tests, dedup, 6,000-token context packing, and five seeded retrieval profiles.
+- Hybrid retrieval: dense search (an exact scan; an HNSW index exists, but the shipped ANN query path was measured NOT to use it, see the performance bullet) plus Postgres full-text search, reciprocal rank fusion (k=60), a Voyage rerank adapter with a fake for tests, dedup, 6,000-token context packing, and five seeded retrieval profiles plus the `*-v2` variants. The default (and the profile the chat and the CI gate use) is `hybrid-rrf-rerank`, chosen on the dev and validation splits (`docs/scribe2/benchmarks/m1-decision.md`; small n, not held-out, and about half of the reranked rows in those runs had the reranker unavailable).
 - Versioned sources with index generations and a single-transaction activation; leased, resumable ingestion steps with a retry taxonomy; soft delete that removes a source from search in the same transaction.
 - Parsers for PDF, Markdown, TXT, DOCX and CSV with exact page, bounding box and row provenance; OCR path for scanned pages; parent/child chunker with source spans.
 - Evidence labels `[E#]`, an answerability gate (threshold uncalibrated), and claim verification after the stream, with six statuses. "Verified" requires both deterministic checks and a verifier verdict.
 - Postgres row-level-security policies, a NOBYPASSRLS application role and SECURITY DEFINER queue functions. The policies are not forced and the deployed runtime still connects as the table owner. The TypeScript chat, file, ingestion and version code and the Python endpoints pass cross-workspace tests as a real non-owner login locally (`scripts/test-chat-rls.py`, `scripts/test-python-rls.py`); not run on Neon.
-- Evaluation toolkit: 24-document synthetic corpus, 200-case golden set across 10 categories (80 cases machine-drafted and unreviewed), metrics with paired bootstrap confidence intervals, answer-level scoring, run dashboard, 2-5 profile compare lab, CI regression gate (not armed), scaling harness.
+- Evaluation toolkit: 24-document synthetic corpus, 198-case golden set across 10 categories (all 198 cases human-reviewed as of 2026-12-13; no machine-drafted unreviewed cases remain), metrics with paired bootstrap confidence intervals, answer-level scoring, run dashboard, 2-5 profile compare lab, CI regression gate (not armed), scaling harness.
 - Security work: an adversarial-document suite, an IDOR sweep over every route and server action, a token-rejection matrix of about 550 parametrised cases, log-canary tests, and a written threat model with 15 documented residual risks. This was an engineering review with tests, not a penetration test.
 - 12 architecture decision records, 21 SQL migrations (`0000`-`0020`), a documented 14-week milestone plan.
 
@@ -29,7 +29,7 @@ Measured, with limits (from `docs/scribe2/benchmarks/performance.md`, synthetic 
 
 | Claim one might want to make | What is needed | Status |
 |---|---|---|
-| Retrieval Recall@k / MRR / nDCG of Scribe 2.0 | Reviewed golden set, real keys, T17, `final.md` commands | not yet measured |
+| Retrieval Recall@k / MRR / nDCG of Scribe 2.0 | Test-split run per `final.md`, after a clean (non-degraded) rerank re-run | dev and validation only, not held-out (`m1-decision.md`); test split not scored, so nothing here is quotable as a result |
 | Improvement over Scribe 1.0 (any percentage) | Live 1.0 baseline (`baseline-1.0-howto.md`), then paired bootstrap | not yet measured |
 | Citation precision, groundedness, abstention quality | `scribe-eval answer` on a reviewed set with real providers | not yet measured |
 | Claim-verification accuracy (false-VERIFIED rate) | `scribe-eval judge-sheet` and 60 human labels | not yet measured |
