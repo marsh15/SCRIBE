@@ -8,7 +8,7 @@ an edit: stored rows are immutable and `upsert_profiles` refuses silent drift).
   B lexical-only       lexical top-40, no rerank
   C hybrid-rrf         dense40 + lexical40 -> RRF(k=60), no rerank
   D dense-rerank       dense40 -> rerank top-20
-  E hybrid-rrf-rerank  RRF -> rerank top-20 -> dedup -> parent expansion -> pack 6000 (default)
+  E hybrid-rrf-rerank  RRF -> rerank top-20 -> dedup -> parent expansion -> pack 6000 (default; AND-mode lexical channel)
 
 A5 additions (code only; seeded by `upsert_profiles`, not by a SQL migration). `or_rank` is the OR-based
 ranked lexical mode of retrieval/lexical.py (`"and"` ANDs every term and returns nothing for most natural-language
@@ -20,7 +20,8 @@ questions):
   F  hybrid-rrf-rerank-flat     exactly E but expand_parents=False (isolates parent expansion)
   F2 hybrid-rrf-rerank-flat-v2  F with lexical_mode=or_rank
 
-`DEFAULT_PROFILE` is still E: choosing a new default is a later, measured decision.
+`DEFAULT_PROFILE` is E. It was chosen over E2 on the dev/validation runs of the reviewed golden set
+(docs/scribe2/benchmarks/m1-decision.md); E2 stays defined and usable, it is just not the default.
 
 `config` (what is stored in retrieval_profiles.config) excludes name/description. `lexical_mode` is also
 excluded from the stored/canonical JSON while it equals the default `"and"`, so the A-E config JSON and
@@ -80,8 +81,12 @@ class GateConfig(BaseModel):
 
     UNCALIBRATED PLACEHOLDER. `tau=0.0` rejects nothing; `tau_calibrated=False` says so, and the flag is
     surfaced in the /retrieve response, the chat prompt and the RAG inspector ("gate uncalibrated").
-    TODO(T17): set `tau` (and `tau_calibrated=True`) from the dev/validation runs of profiles A-E; do not
-    invent a value before then.
+    To calibrate: run `scribe-eval calibrate-tau --rankings <dev rankings of a RERANKING profile, made with the
+    reranker applied to every case> --split dev`, then set `tau` (the rounded-down value it prints) and
+    `tau_calibrated=True` on that profile only, and report it on validation with `calibrate-tau --tau`. The rule is
+    in scribe_eval/calibrate.py and docs/scribe2/benchmarks/m1-decision.md. NOT DONE YET: the dev rankings made
+    for the M1 decision had the reranker unavailable on about half of the cases (their scores are fusion scores,
+    which `calibrate-tau` refuses), so no value is configured; do not invent one.
 
     Lives on the profile but OUTSIDE `ProfileConfig`: `retrieval_profiles` rows are immutable and pinned by
     `config_hash` (migration 0012 seeds the hashes), so adding a field to `ProfileConfig` would change every
@@ -213,7 +218,7 @@ CONTEXT_PROFILES: tuple[RetrievalProfile, ...] = (
     PROFILE_TOP20_FUSED, PROFILE_TOP5_RERANKED, PROFILE_TOP5_PARENT, PROFILE_COMPRESSED,
 )
 ALL_PROFILES: tuple[RetrievalProfile, ...] = SEED_PROFILES + V2_PROFILES + CONTEXT_PROFILES
-DEFAULT_PROFILE = PROFILE_E  # a new default is a later, measured decision
+DEFAULT_PROFILE = PROFILE_E  # docs/scribe2/benchmarks/m1-decision.md
 BY_NAME = {p.name: p for p in ALL_PROFILES}
 
 # Stable explicit row id per profile (SEED_ID_PREFIX + digit only works for one digit).

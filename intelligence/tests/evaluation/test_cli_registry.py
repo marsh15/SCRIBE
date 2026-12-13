@@ -24,6 +24,7 @@ EXPECTED_COMMANDS = [
     "fetch-corpus",
     "report",
     "parse-compare",
+    "calibrate-tau",
 ]
 
 EXPECTED_OPTIONS = {
@@ -41,6 +42,7 @@ EXPECTED_OPTIONS = {
     "run-profile": {"--cache-path", "--corpus", "--database-url", "--dataset", "--help", "--ledger", "--limit", "--milestone-id", "--milestone-report", "--out", "--profile", "--profiles", "--runs-dir", "--spend-cap", "--split", "-h"},
     "review": {"--corpus", "--help", "--items", "--kind", "--order", "--port", "--reviewer", "--split", "-h"},
     "report": {"--dataset", "--help", "--out", "-h"},
+    "calibrate-tau": {"--dataset", "--exclude-degraded", "--help", "--max-false-abstain", "--rankings", "--split", "--tau", "-h"},
     "parse-compare": {"--cache-path", "--corpus", "--dry-run", "--engines", "--fields", "--help", "--ledger", "--out", "--spend-cap", "-h"},
 }
 

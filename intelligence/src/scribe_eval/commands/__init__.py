@@ -24,6 +24,7 @@ MODULES: tuple[str, ...] = (
     "fetch_corpus",
     "report",
     "parse_compare",
+    "calibrate_tau",
 )
 
 

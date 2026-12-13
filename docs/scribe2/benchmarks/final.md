@@ -8,10 +8,10 @@ The test split may be scored exactly once, for this report (INV-12). Do not run 
 
 | # | Precondition | Current release evidence |
 |---|---|---|
-| 1 | All 198 retained golden cases human-reviewed (`docs/scribe2/REVIEW_CHECKLIST.md`); `scribe-eval validate benchmarks/datasets/golden-v1 --require-reviewed` exits 0 | NOT MET (38 validation cases reviewed, 160 dev/test cases pending) |
-| 2 | `/tmp/scribe-keys.env` (mode 600) holds `GOOGLE_GENERATIVE_AI_API_KEY` and `VOYAGE_API_KEY` | NOT MET (file absent) |
+| 1 | All 198 retained golden cases human-reviewed (`docs/scribe2/REVIEW_CHECKLIST.md`); `scribe-eval validate benchmarks/datasets/golden-v1 --require-reviewed` exits 0 | MET as of 2026-12-13 (all 198 cases reviewed; re-run the command before the report) |
+| 2 | `/tmp/scribe-keys.env` (mode 600) holds `GOOGLE_GENERATIVE_AI_API_KEY` and `VOYAGE_API_KEY` | MET locally (the file exists, mode 600, created 2026-12-12; its contents were not read by the assistant). Keep it out of commits and delete it after the final run |
 | 3 | A throwaway Postgres whose name contains `test`, schema applied (`scripts/apply-migrations.sh`) | local container only |
-| 4 | Profiles scored on dev/validation with real providers, a default chosen by a written rule, `tau` calibrated (T17), lexical `or_rank` profiles evaluated against `and` | NOT MET. Only dense/lexical/hybrid-without-rerank were scored (`m1-prelim.md`, unreviewed labels, `and`-mode lexical). Reranked profiles and `or_rank` have no measurement. |
+| 4 | Profiles scored on dev/validation with real providers, a default chosen by a written rule, `tau` calibrated (T17), lexical `or_rank` profiles evaluated against `and` | PARTLY MET. Five profiles (dense-only, hybrid-rrf, hybrid-rrf-v2, hybrid-rrf-rerank, hybrid-rrf-rerank-v2) were scored on dev and validation and the default was chosen by the written rule (`m1-decision.md`). NOT MET: about half of the reranked rows were degraded (reranker unavailable), so the reranked results need a clean re-run; `tau` is not calibrated (`calibrate-tau` exists); lexical-only and lexical-only-v2 were not scored. |
 | 5 | The same corpus ingested by the 1.0 pipeline and scored (`baseline-1.0-howto.md`), repeated after the review | preliminary run exists (`baseline-1.0.md`, unreviewed labels); repeat after review |
 | 6 | The gate armed (`scripts/arm-gate.sh`) so later changes are guarded | NOT ARMED |
 | 7 | Spend: the ledger shows total provider spend under the $10 cap | NOT CHECKED |

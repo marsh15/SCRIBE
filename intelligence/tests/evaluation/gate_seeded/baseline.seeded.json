@@ -156,8 +156,8 @@
    "top_score": 0.0
   }
  },
- "code_commit": "655e15734cb7c20dc0b761fb7a28240e666d98c4",
- "created_at": "2026-11-10T02:48:34.084824+00:00",
+ "code_commit": "4f662306e89194b16755c34777bf5259b9324392",
+ "created_at": "2026-12-13T07:49:16.512768+00:00",
  "cross_workspace_hits": 0,
  "dataset_review_status": "SEEDED FIXTURE - NOT A MEASUREMENT",
  "dataset_reviewed": false,
@@ -173,8 +173,8 @@
   "embedding": "gemini-embedding-2",
   "rerank": "rerank-2.5"
  },
- "profile": "hybrid-rrf-rerank-v2",
- "profile_config_hash": "9c7199808e1aabfc2ee90a7e49583614ab6295fb684401d76357b1178ac2c21d",
+ "profile": "hybrid-rrf-rerank",
+ "profile_config_hash": "0117d32b812ec48088c8e0026523a05e7a08fb713853e3eace4f554d67050d12",
  "seeded": true,
  "split": "validation",
  "stamp": "SEEDED FIXTURE - NOT A MEASUREMENT",

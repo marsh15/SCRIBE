@@ -2,7 +2,7 @@
 list, so the "hybrid" profile degenerates to dense search (m1-prelim.md section 6). The `or_rank` profiles fix that
 structurally. These tests pin WHICH profile the app and the regression gate actually serve, and show on the fixture
 corpus (fake embeddings) that the served hybrid really uses the lexical channel. They say nothing about ranking quality:
-that is NOT MEASURED until the golden set is reviewed (docs/scribe2/benchmarks/final.md).
+the measured comparison is docs/scribe2/benchmarks/m1-decision.md.
 
 The dev split is read only to pick example questions; nothing is tuned and the test split is never touched."""
 from __future__ import annotations
@@ -22,13 +22,19 @@ from scribe_intel.retrieval.profiles import BY_NAME
 
 REPO = Path(__file__).resolve().parents[3]
 GOLDEN = REPO / "benchmarks" / "datasets" / "golden-v1" / "cases.jsonl"
-SERVED = "hybrid-rrf-rerank-v2"
+SERVED = "hybrid-rrf-rerank"  # the default chosen in docs/scribe2/benchmarks/m1-decision.md
+V2_RERANK = "hybrid-rrf-rerank-v2"  # still defined and usable; no longer the default
 
 
-def test_the_gate_guards_the_or_rank_hybrid_profile():
+def test_the_gate_guards_the_default_hybrid_rerank_profile():
     assert gate.DEFAULT_PROFILE == SERVED
-    assert BY_NAME[SERVED].config.lexical_mode == "or_rank"
+    assert BY_NAME[SERVED].config.rerank
     assert BY_NAME[SERVED].config.dense_top_k > 0 and BY_NAME[SERVED].config.lexical_top_k > 0  # really hybrid
+
+
+def test_the_or_rank_rerank_profile_is_still_defined_but_is_not_the_default():
+    assert BY_NAME[V2_RERANK].config.lexical_mode == "or_rank"
+    assert gate.DEFAULT_PROFILE != V2_RERANK
 
 
 def test_the_app_serves_the_profile_the_gate_guards():
@@ -141,12 +147,12 @@ async def test_the_served_profile_works_without_a_seeded_profile_row_and_its_tra
     import psycopg
 
     q = dev_questions(1)[0]
-    body = await retrieve(client, corpus["wid"], SERVED, q)
-    assert body["candidates"], "the served profile returned nothing for a fixture question"
+    body = await retrieve(client, corpus["wid"], V2_RERANK, q)
+    assert body["candidates"], "the v2 profile returned nothing for a fixture question"
     with psycopg.connect(DATABASE_URL_TEST, autocommit=True) as c:
         row = c.execute("select config_hash, profile_id, counts->>'profile' from retrieval_traces where id = %s", (body["trace_id"],)).fetchone()
     other = await retrieve(client, corpus["wid"], "hybrid-rrf-rerank", q)
     with psycopg.connect(DATABASE_URL_TEST, autocommit=True) as c:
         other_hash = c.execute("select config_hash from retrieval_traces where id = %s", (other["trace_id"],)).fetchone()[0]
     # the trace names the profile and its configuration hash differs from the AND-mode profile's for the same request
-    assert row[2] == SERVED and row[0] and row[0] != other_hash
+    assert row[2] == V2_RERANK and row[0] and row[0] != other_hash
