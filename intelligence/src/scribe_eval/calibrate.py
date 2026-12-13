@@ -27,6 +27,8 @@ from dataclasses import dataclass
 from decimal import ROUND_FLOOR, Decimal
 from typing import Any, Iterable, Sequence
 
+from scribe_intel.retrieval.rerank import DEGRADED_RERANK
+
 from .dataset import Case
 
 RULE = ("tau = the highest threshold such that the fraction of answerable cases whose top score is < tau is "
@@ -104,7 +106,7 @@ def case_scores(cases: Iterable[Case], rankings: dict[str, dict[str, Any]]) -> l
     out = []
     for c in cases:
         rec = rankings.get(c.id)
-        out.append(CaseScore(c.id, c.answerable, top_score_of(rec), degraded=bool(rec and rec.get("degraded"))))
+        out.append(CaseScore(c.id, c.answerable, top_score_of(rec), degraded=_rerank_missing(rec)))
     return out
 
 
@@ -146,3 +148,9 @@ def calibrate(scores: Sequence[CaseScore], max_false_abstain: float = DEFAULT_MA
     if cal.false_abstain_rate > max_false_abstain + 1e-9:  # pragma: no cover - rounding down cannot raise the rate
         raise CalibrationError("internal error: the rounded-down tau violates the rule")
     return cal
+
+
+def _rerank_missing(rec: dict[str, Any] | None) -> bool:
+    """True only when the reranker was not applied to this row. Other degradation flags (an ANN fallback to exact
+    search, parent expansion unavailable) leave the rerank scores valid, so they must not exclude the row."""
+    return bool(rec) and DEGRADED_RERANK in (rec.get("degraded") or [])

@@ -226,3 +226,17 @@ def test_command_all_unanswerable_split_is_a_clean_error(tmp_path, capsys):
     rk = write_rankings(tmp_path / "r.jsonl", {"u0": [0.2], "u1": [0.3]})
     assert cmd._calibrate(ns(rankings=str(rk), dataset=str(ds))) == 2
     assert "no answerable" in capsys.readouterr().err
+
+
+def test_degradation_flags_other_than_rerank_unavailable_keep_the_row(tmp_path, capsys):
+    # an ANN fallback or missing parent expansion leaves genuine rerank scores, so the row must not be refused or dropped
+    ds = write_dataset(tmp_path, dev_cases())
+    rows = {f"a{i:02d}": [0.5 + i / 100] for i in range(20)}
+    rows.update({"u0": [0.2], "u1": [0.6]})
+    rk = write_rankings(tmp_path / "r.jsonl", rows)
+    lines = [json.loads(l) for l in rk.read_text().splitlines()]
+    for rec in lines:
+        rec["degraded"] = ["ann_iterative_scan_unavailable", "parent_expansion_unavailable"]
+    rk.write_text("\n".join(json.dumps(r) for r in lines) + "\n", encoding="utf-8")
+    assert cmd._calibrate(ns(rankings=str(rk), dataset=str(ds))) == 0
+    assert "answerable cases: 20" in capsys.readouterr().out
