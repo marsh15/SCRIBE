@@ -93,7 +93,9 @@ export async function markPaymentEventIfNew(input: {
     ),
   });
 
-  if (existing) return { isNew: false, id: existing.id };
+  // A delivery that was recorded but never finished (setUserSubscription threw, so the webhook answered 500 and
+  // Razorpay retries it) must be processed again. Only a fully processed event is a duplicate.
+  if (existing) return { isNew: !existing.processed, id: existing.id };
 
   const [created] = await db
     .insert(paymentEvents)
