@@ -35,6 +35,13 @@ describe("bboxToViewportRect", () => {
 });
 
 describe("quote matching", () => {
+  it("keeps offsets correct after a character whose lower-case form is longer (U+0130)", () => {
+    const text = "\u0130stanbul is big";
+    const r = findQuoteRange(text, "big");
+    expect(r).toEqual({ start: 12, end: 15 });
+    expect(text.slice(r!.start, r!.end)).toBe("big");
+    expect(splitAroundQuote(text, "is big")).toEqual(["\u0130stanbul ", "is big", ""]);
+  });
   it("matches across wrapped lines, indentation and typographic quotes, and maps back to original offsets", () => {
     const text = "Intro.\n  Employees   get\n\t20 days of “paid” leave.\nMore.";
     const r = findQuoteRange(text, 'employees get 20 days of "paid" leave');
