@@ -1,3 +1,5 @@
+> **Historical (review completed 2026-12-13).** Every retained case is now human-reviewed (`reviewed: true`); two T28 cases were dropped (`dropped.jsonl`). This file is the review queue as it was before the review.
+
 # T28 cases awaiting human review (80)
 
 **All 80 cases below were drafted by a model (task T28), grounded in the existing corpus text, and have NOT been reviewed by a person.** Each carries `"origin": "machine-drafted-t28"` and `"reviewed": false` in `cases.jsonl`. The machine checks (`scribe-eval validate`) prove only that every quote occurs exactly once in its document, is within one sentence/row and at most 200 characters, and that the schema, split and balance rules hold. **They do not prove that the question is good, that the reference answer or `must_include` strings are right, that the grades are right, or that the `forbidden` list is complete. No reference answer here is verified.**

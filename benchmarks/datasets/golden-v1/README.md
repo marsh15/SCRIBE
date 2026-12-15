@@ -1,6 +1,6 @@
 # golden-v1: Scribe 2.0 retrieval golden set
 
-**Review status: NOT YET HUMAN-REVIEWED.** A person must verify every case (question, reference answer, evidence quotes, forbidden docs) against the corpus in `fixtures/corpus/` before this dataset is used for milestone reports.
+**Review status: HUMAN-REVIEWED (2026-12-13).** Every retained case (198) has `reviewed: true`; `scribe-eval validate benchmarks/datasets/golden-v1 --require-reviewed` checks this. Two machine-drafted validation cases (`ua-15`, `ua-20`) were dropped in review and are kept in `dropped.jsonl`. The counts below describe the set as drafted (200 cases); the retained set is 80 dev, 38 validation, 80 test.
 
 200 questions over the 24-document Northwind Logistics corpus (`fixtures/corpus/`, planted facts in `fixtures/corpus/FACTS.md`), 20 per category: the 120 original cases (12 per category) plus 80 machine-drafted, UNREVIEWED cases added by task T28 (8 per category, `origin: machine-drafted-t28`, `reviewed: false`; see `UNREVIEWED_T28.md`). Files: `cases.jsonl`, `meta.json`, `REVIEW_FIRST.md`, `UNREVIEWED_T28.md`.
 
