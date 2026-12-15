@@ -53,7 +53,7 @@ const S = vi.hoisted(() => {
     runQueuedSourceIntake: vi.fn(),
     deleteSource: vi.fn(),
     reserveSourceUpload: vi.fn(),
-    markPaymentEventIfNew: vi.fn(),
+    claimPaymentEvent: vi.fn(),
     setUserSubscription: vi.fn(),
     completeSourceUpload: vi.fn(),
     downloadBlob: vi.fn(),
@@ -120,7 +120,7 @@ vi.mock("@/lib/flags", () => ({ flags: { billingEnabled: true } }));
 vi.mock("@/lib/billing/gateways/razorpay", () => ({ createRazorpayOrder: vi.fn(), createRazorpayPortalLink: vi.fn() }));
 vi.mock("@/lib/billing/portal", () => ({ isBillingPortalAvailable: () => true }));
 vi.mock("@/lib/billing/store", () => ({
-  markPaymentEventIfNew: S.markPaymentEventIfNew,
+  claimPaymentEvent: S.claimPaymentEvent,
   markPaymentEventProcessed: vi.fn(),
   setUserSubscription: S.setUserSubscription,
 }));
@@ -407,7 +407,7 @@ const ROUTE_HANDLERS: Record<string, () => Promise<void>> = {
       const res = await razorpayPOST(url("/api/webhooks/razorpay", { method: "POST", headers: sig === null ? {} : { "x-razorpay-signature": sig }, body }));
       expect(res.status).toBe(401);
     }
-    expect(S.markPaymentEventIfNew).not.toHaveBeenCalled();
+    expect(S.claimPaymentEvent).not.toHaveBeenCalled();
     expect(S.setUserSubscription).not.toHaveBeenCalled();
   },
 };

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { razorpayEventId, verifyRazorpaySignature } from "@/lib/billing/webhooks";
 import {
-  markPaymentEventIfNew,
+  claimPaymentEvent,
   markPaymentEventProcessed,
   setUserSubscription,
 } from "@/lib/billing/store";
@@ -36,15 +36,20 @@ export async function POST(req: Request) {
     // bodies and will NOT be incorrectly deduplicated.
     const eventId = razorpayEventId(rawBody);
 
-    const marker = await markPaymentEventIfNew({
+    const claim = await claimPaymentEvent({
       gateway: "razorpay",
       eventId,
       eventType: event.event,
       payload: event,
     });
 
-    if (!marker.isNew) {
+    if (claim.state === "duplicate") {
       return NextResponse.json({ ok: true, deduped: true });
+    }
+    if (claim.state === "in_progress") {
+      // Another delivery of this event is being processed. Do not run the handler twice; a non-2xx answer makes
+      // Razorpay retry later, when the event is either processed (deduped) or its lease has expired (re-processed).
+      return NextResponse.json({ error: "Event is being processed" }, { status: 409 });
     }
 
     const sub = event.payload?.subscription?.entity ?? {};
@@ -70,7 +75,7 @@ export async function POST(req: Request) {
       });
     }
 
-    await markPaymentEventProcessed(marker.id);
+    await markPaymentEventProcessed(claim.id);
 
     return NextResponse.json({ ok: true });
   } catch (error) {
