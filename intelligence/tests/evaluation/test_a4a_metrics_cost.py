@@ -264,3 +264,17 @@ def test_damaged_ledger_blocks_spending(tmp_path):
     led.write_text('{"usd": 1.0}\nnot json\n')
     with pytest.raises(cost.SpendError, match="unreadable"):
         cost.spend_total(led)
+
+
+@pytest.mark.parametrize("line", ['{"usd": NaN}', '{"usd": Infinity}', '{"usd": -5}', '{"usd": "nan"}'])
+def test_ledger_lines_that_would_defeat_the_cap_block_spending(tmp_path, line):
+    led = tmp_path / "l.jsonl"
+    led.write_text(line + "\n")
+    with pytest.raises(cost.SpendError, match="unreadable"):
+        cost.preflight(0.01, path=led)
+
+
+@pytest.mark.parametrize("estimate", [float("nan"), float("inf"), -1.0])
+def test_preflight_refuses_a_nonsense_estimate(tmp_path, estimate):
+    with pytest.raises(cost.SpendError, match="estimate"):
+        cost.preflight(estimate, path=tmp_path / "l.jsonl")

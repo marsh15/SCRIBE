@@ -147,7 +147,11 @@ def read_ledger(path: str | Path | None = None) -> list[dict[str, Any]]:
             continue
         try:
             rec = json.loads(line)
-            float(rec["usd"])
+            usd = float(rec["usd"])
+            # json.loads accepts NaN and Infinity, and a negative amount would shrink the total: both would let the
+            # cap check pass (NaN compares false with everything), so they are damage too
+            if not math.isfinite(usd) or usd < 0:
+                raise ValueError("usd must be a finite amount >= 0")
         except (ValueError, KeyError, TypeError) as exc:
             # never undercount silently: a damaged ledger blocks spending until a person looks at it
             raise SpendError(f"{p}:{n}: unreadable spend-ledger line ({type(exc).__name__}); fix it before spending") from None
@@ -192,6 +196,8 @@ def resolve_cap(requested: float | None) -> float:
 def preflight(estimate_usd: float, *, spend_cap: float | None = None, path: str | Path | None = None,
               what: str = "run") -> tuple[float, float]:
     """Refuse (SpendError) when ledger total + estimate > cap. Returns (ledger_total, cap) when allowed."""
+    if not math.isfinite(estimate_usd) or estimate_usd < 0:
+        raise SpendError(f"refusing to {what}: the pre-run estimate must be a finite amount >= 0, got {estimate_usd}")
     cap = resolve_cap(spend_cap)
     total = spend_total(path)
     if total + estimate_usd > cap + 1e-12:

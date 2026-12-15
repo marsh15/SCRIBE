@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import crypto from "node:crypto";
 import { getUserId, isNotAuthenticatedError } from "@/lib/auth";
+import { flags } from "@/lib/flags";
 import { setUserSubscription } from "@/lib/billing/store";
 import type { PlanCode, BillingGateway } from "@/lib/billing/plans";
 
@@ -28,6 +29,10 @@ function addOneMonth(date: Date): Date {
 
 export async function POST(req: Request) {
     try {
+        // Same gate as checkout: with billing off no order exists, so nothing may activate a plan.
+        if (!flags.billingEnabled) {
+            return NextResponse.json({ error: "Billing is currently disabled" }, { status: 503 });
+        }
         const userId = await getUserId();
         const parsed = verifySchema.safeParse(await req.json());
 

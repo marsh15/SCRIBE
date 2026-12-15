@@ -40,4 +40,10 @@ describe("GET /api/files/[id]/view?version=", () => {
     expect((await get(qs)).status).toBe(404);
     expect(mocks.resolveVersionBlob).not.toHaveBeenCalled();
   });
+
+  it.each(["abc", "0", "-3", "1.5"])("is 404 for a malformed file id (%s) without any lookup", async (id) => {
+    expect((await get("", id)).status).toBe(404);
+    expect((await get("?version=2", id)).status).toBe(404);
+    expect(mocks.resolveVersionBlob).not.toHaveBeenCalled();
+  });
 });

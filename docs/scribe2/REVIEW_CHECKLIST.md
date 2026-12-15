@@ -1,6 +1,6 @@
 # Golden-set review checklist (one page, for the human)
 
-The dataset has 38 reviewed validation cases and 160 cases awaiting human review (80 dev, 80 test). The reviewer checks each case against the source before marking it reviewed. The table and phase 1 notes retain the original review plan.
+All 198 retained cases (80 dev, 38 validation, 80 test) are now marked reviewed; this checklist is kept as the record of the review procedure and for future additions. The reviewer checks each case against the source before marking it reviewed. The table and phase 1 notes retain the original review plan.
 
 ## What each phase unlocks
 

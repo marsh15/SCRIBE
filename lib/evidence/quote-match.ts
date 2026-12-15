@@ -19,8 +19,11 @@ function normalize(text: string): { norm: string; map: number[] } {
       map.push(pendingSpace);
       pendingSpace = -1;
     }
-    norm += (FOLD[ch] ?? ch).toLowerCase();
-    map.push(i);
+    // toLowerCase can expand one character into several (U+0130 becomes "i" + a combining dot): keep one map entry
+    // per output character so every later offset still points at the right original character.
+    const folded = (FOLD[ch] ?? ch).toLowerCase();
+    norm += folded;
+    for (let k = 0; k < folded.length; k++) map.push(i);
   }
   return { norm, map };
 }

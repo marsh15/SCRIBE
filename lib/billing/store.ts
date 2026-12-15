@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull, lt, or } from "drizzle-orm";
 import { db } from "@/lib/db-config";
 import {
   billingCustomers,
@@ -80,21 +80,29 @@ export async function setUserSubscription(input: {
   await db.update(subscriptions).set(payload).where(eq(subscriptions.id, existing.id));
 }
 
-export async function markPaymentEventIfNew(input: {
-  gateway: BillingGateway;
-  eventId: string;
-  eventType?: string;
-  payload?: unknown;
-}) {
-  const existing = await db.query.paymentEvents.findFirst({
-    where: and(
-      eq(paymentEvents.gateway, input.gateway),
-      eq(paymentEvents.eventId, input.eventId)
-    ),
-  });
+// How long one delivery owns an unprocessed event. Longer than any webhook function can run (Vercel caps a function at
+// 300 s on Hobby), so a lease only expires after its holder has finished or died.
+export const PAYMENT_EVENT_LEASE_MS = 10 * 60 * 1000;
 
-  if (existing) return { isNew: false, id: existing.id };
+export type PaymentEventClaim =
+  | { state: "claimed"; id: number } // this delivery must process the event, then call markPaymentEventProcessed
+  | { state: "duplicate" } // already fully processed: acknowledge and do nothing
+  | { state: "in_progress" }; // another delivery holds a live lease: answer non-2xx so the gateway retries later
 
+/**
+ * Atomically claim a webhook event so that at most one delivery processes it at a time.
+ *
+ * - First delivery: INSERT ... ON CONFLICT DO NOTHING on the (gateway, event_id) unique index; only one insert wins.
+ * - Retry of an attempt that recorded the event but never finished (it threw, so the webhook answered 500): it may
+ *   take the event over once the earlier lease has expired, by one conditional UPDATE that only one delivery can win.
+ * - While `processed` is false, `processed_at` holds the time the current attempt claimed the event (rows recorded
+ *   before leases existed have NULL there and are reclaimable at once). markPaymentEventProcessed overwrites it with
+ *   the real processing time. No interactive transaction is needed, which neon-http does not offer.
+ */
+export async function claimPaymentEvent(
+  input: { gateway: BillingGateway; eventId: string; eventType?: string; payload?: unknown },
+  now: Date = new Date(),
+): Promise<PaymentEventClaim> {
   const [created] = await db
     .insert(paymentEvents)
     .values({
@@ -103,10 +111,31 @@ export async function markPaymentEventIfNew(input: {
       eventType: input.eventType,
       payload: (input.payload ?? null) as never,
       processed: false,
+      processedAt: now,
     })
-    .returning();
+    .onConflictDoNothing({ target: [paymentEvents.gateway, paymentEvents.eventId] })
+    .returning({ id: paymentEvents.id });
+  if (created) return { state: "claimed", id: created.id };
 
-  return { isNew: true, id: created.id };
+  const leaseExpiredBefore = new Date(now.getTime() - PAYMENT_EVENT_LEASE_MS);
+  const [reclaimed] = await db
+    .update(paymentEvents)
+    .set({ processedAt: now })
+    .where(
+      and(
+        eq(paymentEvents.gateway, input.gateway),
+        eq(paymentEvents.eventId, input.eventId),
+        eq(paymentEvents.processed, false),
+        or(isNull(paymentEvents.processedAt), lt(paymentEvents.processedAt, leaseExpiredBefore)),
+      ),
+    )
+    .returning({ id: paymentEvents.id });
+  if (reclaimed) return { state: "claimed", id: reclaimed.id };
+
+  const existing = await db.query.paymentEvents.findFirst({
+    where: and(eq(paymentEvents.gateway, input.gateway), eq(paymentEvents.eventId, input.eventId)),
+  });
+  return existing?.processed ? { state: "duplicate" } : { state: "in_progress" };
 }
 
 export async function markPaymentEventProcessed(eventDbId: number) {
