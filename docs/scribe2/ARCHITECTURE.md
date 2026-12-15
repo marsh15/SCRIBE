@@ -83,7 +83,7 @@ Chat uses `RETRIEVAL_ENGINE=python|legacy` (default `legacy`, with no silent fal
 3. `/verify` runs deterministic checks (label exists in this turn's bundle, version, quote hash/span) and, for cited claims, one bounded Gemini Flash call (at most 20 claims, 20 s timeout; extra claims, a timeout, a provider error or a missing key give `UNVERIFIED`).
 4. Statuses: `VERIFIED` (only when deterministic checks pass AND the verdict is `SUPPORTED`, INV-9), `PARTIAL`, `UNSUPPORTED`, `UNCITED`, `INVALID_CITATION`, `UNVERIFIED`. The verifier sees the stored quote only, not the expanded parent text.
 5. Clicking a citation calls `/api/evidence/[id]` → `/evidence/open`, which re-checks workspace and deletion and returns the quote, page and bbox or row; the UI highlights it ("page unavailable" when unknown, "source deleted" when purged).
-6. The answerability gate compares the reranker's top score with `tau`. **`tau` is the uncalibrated placeholder 0.0 (`tau_calibrated=False`), so the gate rejects nothing today.** Calibration belongs to task T17, which has not been done.
+6. The answerability gate compares the reranker's top score with `tau`. For the default profile `hybrid-rrf-rerank`, `tau` is 0.654 (`tau_calibrated=True`), calibrated on the dev split with `scribe-eval calibrate-tau` (`benchmarks/m1-decision.md` section 5). Every other profile keeps the uncalibrated placeholder 0.0, which rejects nothing, and the UI labels it "gate uncalibrated".
 
 ## 7. Tenancy and RLS: current state
 
@@ -120,8 +120,8 @@ For local and CI use there are `docker-compose.yml` (pgvector pg17 on port 54329
 
 - Hobby limits drive the design (Design §A2): resumable steps of at most 300 s, evaluation outside Vercel.
 - Only active versions are searched (D22); no shared workspaces or roles; no OpenTelemetry; lexical search is Postgres FTS, not BM25 (ADR-0005).
-- Retrieval profile choice and `tau` are not tuned (T17 is partial: profiles A-C ran on dev and validation, see `benchmarks/m1-prelim.md`; D and E need a Voyage key), and which profile is best is **not measured**. `benchmarks/final.md` is a placeholder.
-- All 198 retained golden-set cases are marked human-reviewed (`validate --require-reviewed`; 80 dev, 38 validation, 80 test). The retrieval gate has no real cache or baseline and is **not armed** (`release-rules.md`).
-- Claim verification and reranking have only run against fakes or mock transports; Voyage has never been called. Live Gemini was used for the Scribe 1.0 baseline and the preliminary profile A-C run (embeddings and OCR of the scanned PDF), on a local database, not Neon.
+- The default profile (`hybrid-rrf-rerank`) and `tau` were chosen on dev and validation (`benchmarks/m1-decision.md`; small n, not held-out). Held-out test-split results go in `benchmarks/final.md`, which is not measured yet.
+- All 198 retained golden-set cases are marked human-reviewed (`validate --require-reviewed`; 80 dev, 38 validation, 80 test). The retrieval gate has no real cache or baseline yet and is **not armed** (`release-rules.md`).
+- Claim verification has only run against fakes or mock transports. Voyage reranking has run on the dev and validation splits (2026-12-12 to 12-15, free-tier key). Live Gemini was used for the Scribe 1.0 baseline and the preliminary profile A-C run (embeddings and OCR of the scanned PDF), on a local database, not Neon.
 - Performance numbers are synthetic and come from one Mac. 100,000 chunks was not measured (`benchmarks/performance.md`).
 - Security work was an engineering review with tests, not a penetration test. `threat-model.md` §6 lists 15 open or accepted residual risks.

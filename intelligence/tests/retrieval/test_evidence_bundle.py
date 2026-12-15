@@ -30,10 +30,12 @@ PROFILE = "hybrid-rrf-rerank"
 
 # ------------------------------------------------------------------ pure gate / planning (no DB)
 
-def test_gate_placeholder_is_uncalibrated_and_rejects_nothing():
+def test_default_profile_gate_is_calibrated_and_others_keep_the_placeholder():
     g = PROFILE_E.gate
-    assert g.tau_calibrated is False and g.tau == 0.0
-    assert gate_for(PROFILE) == g and gate_for("dense-exact").tau_calibrated is False
+    assert g.tau_calibrated is True and g.tau == 0.654  # m1-decision.md section 5
+    assert gate_for(PROFILE) == g
+    placeholder = gate_for("dense-exact")
+    assert placeholder.tau_calibrated is False and placeholder.tau == 0.0
     # the gate is NOT part of the hashed, immutable profile config (see GateConfig docstring)
     assert "tau" not in PROFILE_E.config_json and "gate" not in PROFILE_E.config_json
 
@@ -238,10 +240,12 @@ async def test_persisted_rows_bundle_trace_and_answerability(client, conn, seede
 
 
 @needs_db
-async def test_default_gate_is_uncalibrated_and_reported(client, seeded):
+async def test_default_gate_is_calibrated_and_reported(client, seeded):
     a = (await post(client, seeded["wa"])).json()["answerability"]
-    assert a["state"] == eb.ANSWERABLE and a["reason"] == "ok"
-    assert a["tau_calibrated"] is False and a["tau"] == 0.0 and a["gate_degraded"] is False
+    assert a["tau_calibrated"] is True and a["tau"] == 0.654 and a["gate_degraded"] is False
+    assert a["top_rerank_score"] is not None
+    expected = (eb.ANSWERABLE, "ok") if a["top_rerank_score"] >= a["tau"] else (eb.INSUFFICIENT_EVIDENCE, "below_tau")
+    assert (a["state"], a["reason"]) == expected
 
 
 @needs_db

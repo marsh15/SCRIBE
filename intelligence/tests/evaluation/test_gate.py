@@ -453,3 +453,44 @@ def test_answerability_change_cannot_hide_regressing_case():
     baseline, current = doc(R, R), doc(R, R)
     current["cases"]["c0"] = {"answerable": False, "missed_abstention": False}
     assert not gate.compare(baseline, current, n_resamples=100).passed
+
+
+@needs_db
+def test_refresh_with_provider_failures_exits_nonzero_keeps_successes_and_completes_on_rerun(env, tmp_path, capsys):
+    """A rate-limited rerank call is not cached, so a baseline written from that cache would fail replay. The refresh
+    must say so (exit 1) while keeping what it recorded, and a second refresh must re-send only what is missing."""
+    from scribe_intel.retrieval.rerank import RerankError
+
+    good = seed.seeded_providers()
+    calls = {"n": 0}
+
+    def flaky(model):
+        inner = good.reranker(model)
+
+        class _Flaky:
+            is_fake = False
+
+            def __init__(self):
+                self.model = model
+
+            async def rerank(self, query, docs, top_n):  # noqa: ANN001
+                calls["n"] += 1
+                if calls["n"] % 2 == 0:
+                    raise RerankError("RATE_LIMITED", "rerank provider rate limited (HTTP 429)", retryable=True)
+                return await inner.rerank(query, docs, top_n)
+
+        return _Flaky()
+
+    cache = tmp_path / "cache.jsonl.gz"
+    common = dict(dataset=str(env["dataset"]), corpus=str(env["corpus"]), cache=str(cache),
+                  database_url=DATABASE_URL_TEST, refresh_cache=True)
+    rc = gate.run_gate(seed.args(**common), providers=gate.Providers(embedder=good.embedder, reranker=flaky, mode="record"))
+    err = capsys.readouterr().err
+    assert rc == 1 and "INCOMPLETE" in err and "--refresh-cache again" in err
+    assert cache.is_file()  # the successes are kept
+
+    rc = gate.run_gate(seed.args(**common), providers=seed.seeded_providers())
+    out = capsys.readouterr().out
+    assert rc == 0 and "loaded" in out and "write-baseline" in out
+    # the completed cache replays with no provider at all and matches the committed seeded baseline
+    assert check(env, cache=cache) == 0
