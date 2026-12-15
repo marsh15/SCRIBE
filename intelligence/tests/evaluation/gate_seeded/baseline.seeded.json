@@ -156,8 +156,8 @@
    "top_score": 0.0
   }
  },
- "code_commit": "4f662306e89194b16755c34777bf5259b9324392",
- "created_at": "2026-12-13T07:49:16.512768+00:00",
+ "code_commit": "94638cf9b4bc343afaea6fc07f401b29fc853590",
+ "created_at": "2026-12-15T02:43:27.766130+00:00",
  "cross_workspace_hits": 0,
  "dataset_review_status": "SEEDED FIXTURE - NOT A MEASUREMENT",
  "dataset_reviewed": false,
@@ -186,5 +186,5 @@
   "unanswerable": 3
  },
  "tau": 0.5,
- "tau_calibrated": false
+ "tau_calibrated": true
 }

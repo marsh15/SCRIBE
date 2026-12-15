@@ -79,14 +79,15 @@ class ProfileConfig(BaseModel):
 class GateConfig(BaseModel):
     """Answerability gate (DESIGN D13): reranker top score vs `tau`; never cosine similarity.
 
-    UNCALIBRATED PLACEHOLDER. `tau=0.0` rejects nothing; `tau_calibrated=False` says so, and the flag is
-    surfaced in the /retrieve response, the chat prompt and the RAG inspector ("gate uncalibrated").
+    The defaults (`tau=0.0`, `tau_calibrated=False`) are the UNCALIBRATED PLACEHOLDER every profile gets unless it
+    sets its own: it rejects nothing, and the flag is surfaced in the /retrieve response, the chat prompt and the
+    RAG inspector ("gate uncalibrated"). Only `hybrid-rrf-rerank` is calibrated (tau=0.654, 2026-12-15; dev
+    false-abstention 3/72, validation 2/36; docs/scribe2/benchmarks/m1-decision.md section 5).
     To calibrate: run `scribe-eval calibrate-tau --rankings <dev rankings of a RERANKING profile, made with the
     reranker applied to every case> --split dev`, then set `tau` (the rounded-down value it prints) and
     `tau_calibrated=True` on that profile only, and report it on validation with `calibrate-tau --tau`. The rule is
-    in scribe_eval/calibrate.py and docs/scribe2/benchmarks/m1-decision.md. NOT DONE YET: the dev rankings made
-    for the M1 decision had the reranker unavailable on about half of the cases (their scores are fusion scores,
-    which `calibrate-tau` refuses), so no value is configured; do not invent one.
+    in scribe_eval/calibrate.py and docs/scribe2/benchmarks/m1-decision.md. Re-calibrate whenever the reranker
+    model, the corpus or the profile's candidate settings change; never take tau from the test split.
 
     Lives on the profile but OUTSIDE `ProfileConfig`: `retrieval_profiles` rows are immutable and pinned by
     `config_hash` (migration 0012 seeds the hashes), so adding a field to `ProfileConfig` would change every
@@ -147,6 +148,8 @@ PROFILE_E = RetrievalProfile(
         dense_top_k=40, lexical_top_k=40, rerank=True, rerank_model="rerank-2.5", rerank_top_n=20,
         expand_parents=True, budget_tokens=6000,
     ),
+    # calibrated on clean dev rankings (no rerank_unavailable rows) with `scribe-eval calibrate-tau --split dev`
+    gate=GateConfig(tau=0.654, tau_calibrated=True),
 )
 
 PROFILE_B_V2 = RetrievalProfile(
