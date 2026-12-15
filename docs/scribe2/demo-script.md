@@ -26,7 +26,7 @@ Nothing in this script has been run against a deployed app or real providers. Wo
 
 Seeded Sources have no stored original (no Blob object), so the Original tab and PDF highlighting do not work for them. For scenes 8 and 10 upload at least one document through the browser instead (for example `fixtures/corpus/onboarding-handbook.pdf` and `hr-leave-policy-2026.pdf`).
 
-Do not make any accuracy, speed or "verified" claim aloud that you have not measured. Say "not yet measured" instead. The golden set is unreviewed and the answerability threshold is uncalibrated.
+Do not make any accuracy, speed or "verified" claim aloud that you have not measured. Say "not yet measured" instead. The golden set is human-reviewed; the answerability threshold is calibrated on dev only (`m1-decision.md` section 5), so do not claim abstention accuracy.
 
 ## The scenes
 

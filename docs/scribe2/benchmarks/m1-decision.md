@@ -1,11 +1,11 @@
 # M1 decision: the default retrieval profile and the answerability threshold
 
-Decision date: 2026-12-13. Decided by the owner. Written from the run records under `benchmarks/runs/m1-decision/` (git-ignored) made by the commands in section 7.
+Decision date: 2026-12-13, confirmed on clean reranked runs 2026-12-15. Decided by the owner. Written from the run records under `benchmarks/runs/m1-decision/` and `benchmarks/runs/m1-decision-clean/` (both git-ignored), made by the commands in section 7.
 
 **Read this first.**
 - These are **dev and validation** results on the reviewed golden set (`golden-v1`, all 198 cases reviewed). The **test split was not touched** and these numbers are **not held-out**. Dev was used to calibrate the threshold; validation was used to apply the default-selection rule.
 - **Small n.** 72 answerable dev cases, 36 answerable validation cases (4 per category), 8 unanswerable dev cases, 2 unanswerable validation cases. Most differences below are inside their 95% intervals.
-- **About half of the reranked rows are degraded.** In the runs behind this decision the reranker was unavailable (`rerank_unavailable`) for 39 of 80 dev rows and 20 of 38 validation rows of `hybrid-rrf-rerank`, and for 42 and 19 rows of `hybrid-rrf-rerank-v2`. Those rows hold the fused (pre-rerank) order and fusion/retriever scores. So the "rerank" numbers below measure a mix of reranked and unreranked rankings, and the latency of the reranked profiles includes the failed attempts. The cause was not investigated (the stage timing of degraded rows is about 7 to 8 seconds, which looks like retries; rate limiting is a guess). See section 4.
+- **Clean re-run (2026-12-15).** The first reranked runs (2026-12-12) had the reranker unavailable on about half of the rows (Voyage free-tier rate limiting). Both reranked profiles were re-run on dev and validation until every row was reranked (0 `rerank_unavailable` rows in 80 dev and 38 validation rows per profile). Successful rerank responses are cached, so the re-run passes only re-sent the failures. The reranked rows in section 2 are from the clean runs; the non-reranked profiles are unchanged from 2026-12-12 (they never call the reranker). Section 4 keeps the record of the degraded runs.
 
 ## 1. Rule used to choose the default
 
@@ -13,108 +13,113 @@ From `docs/scribe2/archive/HUMAN_TODO.md` step 4: if `hybrid-rrf-rerank-v2` is n
 
 ## 2. Results
 
-Answerable cases only; 95% bootstrap intervals over cases. Every number is copied from `scribe-eval score` output (run records in `benchmarks/runs/m1-decision/{dev,validation}/`) and from the `.meta.json` sidecars of the rankings (latency, for all cases of the split, degraded rows included).
+Answerable cases only; 95% bootstrap intervals over cases. Every number is copied from `scribe-eval score` output (run records in `benchmarks/runs/m1-decision{,-clean}/{dev,validation}/`) and from the `.meta.json` sidecars of the rankings.
+
+Latency: the non-reranked profiles' p50 / p95 are from their 2026-12-12 runs. The clean reranked runs are **not** a latency measurement: their final pass served every rerank call from the response cache (stage `rerank` of a few ms). The only reranking latency observed is from the rows of the 2026-12-12 runs where the reranker did run: p50 about 1.1 to 2.4 s per query (section 4). Reranking latency is therefore not measured cleanly; see section 6.
 
 ### Dev (72 answerable cases)
 
-| Profile | n | Recall@5 (95% CI) | MRR (95% CI) | nDCG@10 | Recall@1 | latency p50 / p95 ms | degraded rows |
+| Profile | n | Recall@5 (95% CI) | MRR (95% CI) | nDCG@10 | Recall@1 | latency p50 / p95 ms | rows without reranker |
 |---|---|---|---|---|---|---|---|
-| dense-only | 72 | 0.993 [0.979, 1.000] | 0.924 [0.877, 0.965] | 0.911 | 0.757 | 28 / 60 | 0 of 80 |
-| hybrid-rrf | 72 | 0.993 [0.979, 1.000] | 0.924 [0.877, 0.965] | 0.911 | 0.757 | 33 / 58 | 0 of 80 |
-| hybrid-rrf-v2 | 72 | 0.931 [0.875, 0.979] | 0.880 [0.816, 0.937] | 0.862 | 0.708 | 34 / 59 | 0 of 80 |
-| hybrid-rrf-rerank | 72 | 1.000 [1.000, 1.000] | 0.942 [0.903, 0.979] | 0.929 | 0.785 | 7208 / 9265 | 39 of 80 |
-| hybrid-rrf-rerank-v2 | 72 | 0.972 [0.938, 1.000] | 0.937 [0.890, 0.974] | 0.921 | 0.778 | 6978 / 8836 | 42 of 80 |
+| dense-only | 72 | 0.993 [0.979, 1.000] | 0.924 [0.877, 0.965] | 0.911 | 0.757 | 28 / 60 | not a reranked profile |
+| hybrid-rrf | 72 | 0.993 [0.979, 1.000] | 0.924 [0.877, 0.965] | 0.911 | 0.757 | 33 / 58 | not a reranked profile |
+| hybrid-rrf-v2 | 72 | 0.931 [0.875, 0.979] | 0.880 [0.816, 0.937] | 0.862 | 0.708 | 34 / 59 | not a reranked profile |
+| **hybrid-rrf-rerank** | 72 | **1.000** [1.000, 1.000] | **0.979** [0.951, 1.000] | 0.960 | 0.847 | see above | 0 of 80 |
+| hybrid-rrf-rerank-v2 | 72 | 0.993 [0.979, 1.000] | 0.979 [0.951, 1.000] | 0.957 | 0.847 | see above | 0 of 80 |
 
 ### Validation (36 answerable cases)
 
-| Profile | n | Recall@5 (95% CI) | MRR (95% CI) | nDCG@10 | Recall@1 | latency p50 / p95 ms | degraded rows |
+| Profile | n | Recall@5 (95% CI) | MRR (95% CI) | nDCG@10 | Recall@1 | latency p50 / p95 ms | rows without reranker |
 |---|---|---|---|---|---|---|---|
-| dense-only | 36 | 0.931 [0.847, 1.000] | 0.896 [0.809, 0.972] | 0.889 | 0.736 | 21 / 112 | 0 of 38 |
-| hybrid-rrf | 36 | 0.958 [0.889, 1.000] | 0.934 [0.865, 0.986] | 0.919 | 0.792 | 49 / 247 | 0 of 38 |
-| hybrid-rrf-v2 | 36 | 0.931 [0.847, 0.986] | 0.822 [0.718, 0.914] | 0.825 | 0.653 | 63 / 191 | 0 of 38 |
-| hybrid-rrf-rerank | 36 | 0.986 [0.958, 1.000] | 0.944 [0.889, 0.986] | 0.930 | 0.778 | 7678 / 10495 | 20 of 38 |
-| hybrid-rrf-rerank-v2 | 36 | 0.931 [0.847, 0.986] | 0.875 [0.783, 0.954] | 0.863 | 0.722 | 6703 / 9196 | 19 of 38 |
+| dense-only | 36 | 0.931 [0.847, 1.000] | 0.896 [0.809, 0.972] | 0.889 | 0.736 | 21 / 112 | not a reranked profile |
+| hybrid-rrf | 36 | 0.958 [0.889, 1.000] | 0.934 [0.865, 0.986] | 0.919 | 0.792 | 49 / 247 | not a reranked profile |
+| hybrid-rrf-v2 | 36 | 0.931 [0.847, 0.986] | 0.822 [0.718, 0.914] | 0.825 | 0.653 | 63 / 191 | not a reranked profile |
+| **hybrid-rrf-rerank** | 36 | **1.000** [1.000, 1.000] | **0.958** [0.903, 1.000] | 0.938 | 0.792 | see above | 0 of 38 |
+| hybrid-rrf-rerank-v2 | 36 | 0.986 [0.958, 1.000] | 0.958 [0.903, 1.000] | 0.933 | 0.792 | see above | 0 of 38 |
 
 On dev, `hybrid-rrf` is identical to `dense-only`: with the `and` lexical mode most dev questions get no lexical candidates, so the fusion returns the dense order (the finding in `m1-prelim.md` section 6). On validation the two differ slightly.
 
-### Paired comparisons (B minus A, same case ids, 10,000-resample bootstrap)
+### Paired comparisons (B minus A, same case ids, 10,000-resample bootstrap; `*` = interval excludes 0)
 
-| Comparison | Split | Recall@5 | MRR |
-|---|---|---|---|
-| rerank-v2 minus rerank | validation | -0.0556 [-0.1250, +0.0000] | -0.0692 [-0.1662, +0.0185] |
-| rerank-v2 minus rerank | dev | -0.0278 [-0.0625, +0.0000] | -0.0054 [-0.0417, +0.0278] |
-| rerank minus hybrid-rrf | validation | +0.0278 [+0.0000, +0.0833] | +0.0104 [-0.0417, +0.0729] |
-| rerank minus hybrid-rrf | dev | +0.0069 [+0.0000, +0.0208] | +0.0185 [-0.0093, +0.0509] |
-| rerank minus dense-only | validation | +0.0556 [+0.0000, +0.1389] | +0.0486 [+0.0000, +0.1111] (nDCG@10 +0.0410 [+0.0056, +0.0877], the only validation interval excluding 0) |
+| Comparison | Split | Recall@5 | MRR | nDCG@10 |
+|---|---|---|---|---|
+| rerank-v2 minus rerank | dev | -0.0069 [-0.0208, +0.0000] | +0.0000 [+0.0000, +0.0000] | -0.0037 [-0.0110, +0.0000] |
+| rerank-v2 minus rerank | validation | -0.0139 [-0.0417, +0.0000] | +0.0000 [+0.0000, +0.0000] | -0.0053 [-0.0158, +0.0000] |
+| rerank minus hybrid-rrf | dev | +0.0069 [+0.0000, +0.0208] | +0.0556 [+0.0162, +0.0995] * | +0.0497 [+0.0230, +0.0795] * |
+| rerank minus hybrid-rrf | validation | +0.0417 [+0.0000, +0.1111] | +0.0243 [-0.0278, +0.0938] | +0.0195 [-0.0217, +0.0698] |
+| rerank minus dense-only | dev | +0.0069 [+0.0000, +0.0208] | +0.0556 [+0.0162, +0.0995] * | +0.0497 [+0.0230, +0.0795] * |
+| rerank minus dense-only | validation | +0.0694 [+0.0000, +0.1528] | +0.0625 [+0.0104, +0.1319] * | +0.0487 [+0.0091, +0.0997] * |
 
-No interval for rerank-v2 minus rerank excludes 0 on Recall@5 or MRR; on dev only precision@5 does (-0.0111 [-0.0222, -0.0028]).
+With the reranker applied to every row, the two reranked profiles rank the first relevant chunk identically (Recall@1 and MRR differences are exactly 0 on both splits); `-v2` differs only on Recall@5, on one case per split (dev `cd-17`, validation `nr-07`: 0.5 instead of 1.0). Reranking measurably improves the order over the non-reranked profiles on dev (MRR +0.056, interval excludes 0) and over `dense-only` on validation.
 
 ## 3. Decision
 
-`hybrid-rrf-rerank` is the default. By the section 1 rule, `hybrid-rrf-rerank-v2` is not at least as good on validation (Recall@5 0.931 vs 0.986, MRR 0.875 vs 0.944; the paired MRR difference is -0.069 with an interval that includes 0), and on dev the point estimates also favour `hybrid-rrf-rerank`. The choice is therefore consistent with the rule, but it rests on point estimates that the intervals do not separate.
+`hybrid-rrf-rerank` is the default. By the section 1 rule, `hybrid-rrf-rerank-v2` is not at least as good on validation: its MRR is equal and its Recall@5 is lower (0.986 vs 1.000). Dev points the same way. The rule is met on the clean runs as it was on the degraded ones, but the margin is one case per split, so the two profiles are practically equivalent once the reranker runs; the real difference is the reranker, not the lexical mode.
 
-What changed in the code: `EVIDENCE_PROFILE` in `lib/python-retrieval.ts` and `DEFAULT_PROFILE` in `intelligence/src/scribe_eval/gate.py` now name `hybrid-rrf-rerank`; the Python `DEFAULT_PROFILE` in `profiles.py` already was this profile. `hybrid-rrf-rerank-v2` and the other `*-v2` profiles stay defined and usable (retrieval lab, `run-profile`, direct `/retrieve` calls). No profile configuration changed, so no stored config hash changed.
+What changed in the code: `EVIDENCE_PROFILE` in `lib/python-retrieval.ts` and `DEFAULT_PROFILE` in `intelligence/src/scribe_eval/gate.py` name `hybrid-rrf-rerank` (PR #44); the Python `DEFAULT_PROFILE` in `profiles.py` already was this profile. `hybrid-rrf-rerank-v2` and the other `*-v2` profiles stay defined and usable (retrieval lab, `run-profile`, direct `/retrieve` calls). No profile configuration changed, so no stored config hash changed.
 
-## 4. Caveat: the rerank runs are partly degraded
+## 4. Record: the degraded 2026-12-12 runs
 
-Splitting the same answerable cases by whether the reranker ran for that row (one-off script, section 7):
+The first reranked runs had the reranker unavailable (`rerank_unavailable`) for 39 of 80 dev rows and 20 of 38 validation rows of `hybrid-rrf-rerank`, and 42 and 19 rows of `hybrid-rrf-rerank-v2`. Degraded rows spent about 7 to 8 s in retries before falling back to the fused order, which inflated the reranked profiles' latency to a p50 of about 7 s. On those mixed runs `hybrid-rrf-rerank-v2` looked clearly worse on validation (MRR 0.875 vs 0.944), because its fallback order (`or_rank` fusion, `hybrid-rrf-v2` MRR 0.822) is weaker; the clean runs above show the gap disappears when the reranker runs. Those rankings are kept in `benchmarks/runs/rankings-{dev,validation}/degraded-2026-12-12/` (git-ignored).
 
-| Split | Profile | Reranker applied: n, Recall@5, MRR | Reranker unavailable: n, Recall@5, MRR |
-|---|---|---|---|
-| dev | hybrid-rrf-rerank | 34, 1.000, 0.956 | 38, 1.000, 0.930 |
-| dev | hybrid-rrf-rerank-v2 | 33, 1.000, 0.970 | 39, 0.949, 0.909 |
-| validation | hybrid-rrf-rerank | 17, 1.000, 0.941 | 19, 0.974, 0.947 |
-| validation | hybrid-rrf-rerank-v2 | 18, 1.000, 0.944 | 18, 0.861, 0.806 |
+The only reranking latency observed is from rows of those runs where the reranker ran (median of `latency_ms`, free-tier key):
 
-What this means, and does not mean:
-- Where the reranker ran, the two profiles are about equal on validation (MRR 0.941 vs 0.944, n 17 and 18, different case sets). The validation gap between them comes from rows where the reranker did not run, that is, from the weaker `or_rank` fused order (`hybrid-rrf-v2` has MRR 0.822 on validation).
-- So these runs do not establish that `or_rank` is worse when the reranker works, and they do not establish how much the reranker adds. They are weak evidence for the choice; the choice stands on the owner's decision and the rule.
-- Latency: the p50 of about 7 seconds is dominated by degraded rows (p50 about 7.7 to 8.3 seconds on degraded rows against about 1.1 to 2.4 seconds on rows where the reranker ran). Treat the 7 second figure as an upper bound that includes failed attempts, not as the cost of reranking.
-- A clean re-run of the two reranked profiles (every row reranked) would replace this section. That needs a provider key and was not done here.
+| Split | Profile | reranked rows | p50 ms | p95 ms |
+|---|---|---|---|---|
+| dev | hybrid-rrf-rerank | 41 | 1667 | 9060 |
+| dev | hybrid-rrf-rerank-v2 | 38 | 1111 | 8584 |
+| validation | hybrid-rrf-rerank | 18 | 2112 | 9627 |
+| validation | hybrid-rrf-rerank-v2 | 19 | 2392 | 8577 |
+
+The p95 still includes rows that succeeded only after a rate-limited retry, so it is an upper bound.
 
 ## 5. Threshold `tau` for the answerability gate
 
-The gate compares the reranker's top relevance score with `tau` (`evidence_bundle.evaluate_gate`: below `tau` is INSUFFICIENT_EVIDENCE). In a reranked profile's rankings the per-item `score` is that reranker score (`run_profile.py` stores `rerank_score` when present; the first item has the highest). That holds only for rows where the reranker ran; for degraded rows the stored score is a fusion or retriever score (for example 0.0328 for an RRF value).
+The gate compares the reranker's top relevance score with `tau` (`evidence_bundle.evaluate_gate`: below `tau` is INSUFFICIENT_EVIDENCE). In a reranked profile's rankings the per-item `score` is that reranker score (`run_profile.py` stores `rerank_score` when present; the first item has the highest).
 
 **Rule** (also in `scribe-eval calibrate-tau --help` and `intelligence/src/scribe_eval/calibrate.py`):
 
 > tau = the highest threshold such that the fraction of answerable cases whose top score is < tau is <= max-false-abstain; cases with no ranking count as abstaining.
 
-`max-false-abstain` defaults to 0.05. With N answerable cases and k = floor(0.05 N) allowed false abstentions, tau is the (k+1)-th smallest answerable top score. The value that is configured is tau rounded down to 3 decimals, which cannot add false abstentions. Unanswerable cases do not move tau; they only give the correct-abstention rate. The command is offline, refuses the test split, refuses unreviewed cases, and refuses a rankings file that contains degraded rows unless `--exclude-degraded` is passed.
+`max-false-abstain` defaults to 0.05. With N answerable cases and k = floor(0.05 N) allowed false abstentions, tau is the (k+1)-th smallest answerable top score. The configured value is tau rounded down to 3 decimals, which cannot add false abstentions. Unanswerable cases do not move tau; they only give the correct-abstention rate. The command is offline, refuses the test split, refuses unreviewed cases, and refuses a rankings file with rows where the reranker did not run.
 
-Result on `benchmarks/runs/rankings-dev/hybrid-rrf-rerank.jsonl` (dev), with the 39 degraded rows excluded (the command refuses the file without that flag):
+Result on the clean `benchmarks/runs/rankings-dev/hybrid-rrf-rerank.jsonl` (no rows excluded):
 
 | | Dev (calibrated here) | Validation (tau applied, not re-tuned) |
 |---|---|---|
-| tau (unrounded) | 0.6465914845466614 | not applicable |
-| tau applied (rounded down) | 0.646 | 0.646 |
-| answerable cases scored | 34 (of 72) | 17 (of 36) |
-| answerable false-abstention rate | 1/34 = 2.9% | 1/17 = 5.9% |
-| unanswerable cases scored | 7 (of 8) | 1 (of 2) |
-| unanswerable correct-abstention rate | 5/7 = 71.4% | 1/1 = 100% |
+| tau (unrounded) | 0.6540088057518005 | not applicable |
+| tau applied (rounded down) | 0.654 | 0.654 |
+| answerable cases scored | 72 | 36 |
+| answerable false-abstention rate | 3/72 = 4.2% | 2/36 = 5.6% |
+| unanswerable cases scored | 8 | 2 |
+| unanswerable correct-abstention rate | 6/8 = 75.0% | 2/2 = 100% |
 
-**Status: NOT APPLIED.** `GateConfig` on `hybrid-rrf-rerank` is still the uncalibrated placeholder (`tau=0.0`, `tau_calibrated=False`), and the UI keeps saying "gate uncalibrated". Reasons: (1) half of the cases had to be dropped, so 0.646 comes from 34 answerable and 7 unanswerable dev cases; (2) the validation check has 17 answerable and 1 unanswerable case, which cannot support any claim about abstention quality (the first false abstention already moves the rate by 6 points); (3) the dropped cases were not chosen at random by design, only by when the provider failed. Re-run the two splits with every row reranked, then run `scribe-eval calibrate-tau --split dev` without `--exclude-degraded`, set `GateConfig(tau=<value>, tau_calibrated=True)` on `hybrid-rrf-rerank` in `intelligence/src/scribe_intel/retrieval/profiles.py`, and report it on validation with `--tau`. `GateConfig` is outside `ProfileConfig`, so this changes no stored profile hash and needs no migration. The regression gate's missed-abstention rule R3 stays weak until then.
+**Status: APPLIED (2026-12-15).** `hybrid-rrf-rerank` has `GateConfig(tau=0.654, tau_calibrated=True)` in `intelligence/src/scribe_intel/retrieval/profiles.py`; every other profile keeps the uncalibrated placeholder. `GateConfig` is outside `ProfileConfig`, so no stored profile hash changed and no migration is needed. The two dev unanswerable cases that pass the gate have top scores up to 0.742 (from `scribe-eval score`: "unanswerable max top score"), above tau: the gate catches most, not all, unanswerable questions. With 8 and 2 unanswerable cases these rates are indicative only. Re-calibrate whenever the reranker model, the corpus or the profile's candidate settings change.
 
 ## 6. What this decision does not claim
 
-- No test-split result and no held-out number.
-- No improvement over Scribe 1.0 (the 1.0 comparison is still `baseline-1.0.md`, preliminary).
-- No claim about reranking quality or reranking latency (section 4).
-- No claim about abstention quality (section 5).
-- The CI regression gate is still not armed; production still serves 1.0.
+- No test-split result and no held-out number (that is `final.md`, scored once).
+- No improvement over Scribe 1.0 here (the 1.0 comparison is `baseline-1.0.md`, preliminary until `final.md`).
+- No clean reranking latency figure (section 2 and 4); the 1 to 2 s p50 is from a free-tier key.
+- No strong claim about abstention quality: 10 unanswerable cases in total across dev and validation.
 
 ## 7. Reproduction
 
-From the repository root, with the rankings in `benchmarks/runs/rankings-{dev,validation}/` (made by `run-profile`; not committed):
+From the repository root, with the rankings in `benchmarks/runs/rankings-{dev,validation}/` (made by `run-profile`; not committed). Re-making the reranked rankings needs `VOYAGE_API_KEY` and `GOOGLE_GENERATIVE_AI_API_KEY`; repeat the `run-profile` command until `calibrate-tau` stops refusing the dev file (each pass re-sends only the calls that failed):
 
 ```bash
-for s in dev validation; do for p in dense-only hybrid-rrf hybrid-rrf-v2 hybrid-rrf-rerank hybrid-rrf-rerank-v2; do
+for s in dev validation; do
+  uv run --project intelligence scribe-eval run-profile --split $s \
+    --database-url postgresql://scribe:scribe@localhost:54329/scribe_eval_test \
+    --profiles hybrid-rrf-rerank,hybrid-rrf-rerank-v2 --out benchmarks/runs/rankings-$s
+done
+for s in dev validation; do for p in hybrid-rrf-rerank hybrid-rrf-rerank-v2; do
   uv run --project intelligence scribe-eval score --split $s --rankings benchmarks/runs/rankings-$s/$p.jsonl \
-    --profile $p --corpus fixtures/corpus --out benchmarks/runs/m1-decision/$s
+    --profile $p --corpus fixtures/corpus --out benchmarks/runs/m1-decision-clean/$s
 done; done
-uv run --project intelligence scribe-eval compare <run dir of hybrid-rrf-rerank> <run dir of hybrid-rrf-rerank-v2>   # B minus A
-uv run --project intelligence scribe-eval calibrate-tau --rankings benchmarks/runs/rankings-dev/hybrid-rrf-rerank.jsonl --split dev --exclude-degraded
-uv run --project intelligence scribe-eval calibrate-tau --rankings benchmarks/runs/rankings-validation/hybrid-rrf-rerank.jsonl --split validation --tau 0.646 --exclude-degraded
+uv run --project intelligence scribe-eval compare <run dir of A> <run dir of B>   # B minus A
+uv run --project intelligence scribe-eval calibrate-tau --rankings benchmarks/runs/rankings-dev/hybrid-rrf-rerank.jsonl --split dev
+uv run --project intelligence scribe-eval calibrate-tau --rankings benchmarks/runs/rankings-validation/hybrid-rrf-rerank.jsonl --split validation --tau 0.654
 ```
 
-Section 4 splits each run's `results.jsonl` by its per-case `degraded` field and averages `recall@5` and `mrr` over the answerable rows; the split is a throwaway script and is not part of the repository. Latency is the `latency` block of each `<rankings>.jsonl.meta.json`; the degraded-row latency split in section 4 is the median of `latency_ms` over the rankings rows grouped by `degraded`.
+The non-reranked rows of section 2 are scored the same way into `benchmarks/runs/m1-decision/`. The latency table in section 4 is the median of `latency_ms` over the degraded-run rows with `degraded` false (a throwaway one-liner, not part of the repository).
