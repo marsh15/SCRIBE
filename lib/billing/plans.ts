@@ -92,3 +92,8 @@ export function getGatewayPriceId(
 
   return lookup[`${planCode}_${gateway}_${currency}`] ?? "";
 }
+
+/** The amount, in the currency's minor unit (paise / cents), that a monthly order for `planCode` must carry. */
+export function planAmountMinorUnit(planCode: PlanCode, currency: CurrencyCode): number {
+  return Math.round(PLAN_CATALOG[planCode].monthlyPrice[currency] * 100);
+}

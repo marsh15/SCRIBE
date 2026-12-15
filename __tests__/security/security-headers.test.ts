@@ -1,0 +1,18 @@
+import { describe, expect, it } from "vitest";
+import nextConfig, { SECURITY_HEADERS } from "@/next.config";
+
+describe("security headers", () => {
+  it("are applied to every path", async () => {
+    const rules = await nextConfig.headers!();
+    expect(rules).toEqual([{ source: "/:path*", headers: SECURITY_HEADERS }]);
+    expect(nextConfig.poweredByHeader).toBe(false);
+  });
+
+  it("forbid MIME sniffing and cross-origin framing but allow the same-origin file viewer iframe", () => {
+    const h = Object.fromEntries(SECURITY_HEADERS.map(({ key, value }) => [key, value]));
+    expect(h["X-Content-Type-Options"]).toBe("nosniff");
+    expect(h["X-Frame-Options"]).toBe("SAMEORIGIN");
+    expect(h["Content-Security-Policy"]).toBe("frame-ancestors 'self'");
+    expect(h["Strict-Transport-Security"]).toMatch(/max-age=\d{8,}/);
+  });
+});
