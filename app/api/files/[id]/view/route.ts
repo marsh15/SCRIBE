@@ -16,6 +16,7 @@ export async function GET(
         const { userId, workspaceId } = await resolveWorkspace();
         const { id } = await params;
         const fileId = Number(id);
+        if (!Number.isInteger(fileId) || fileId <= 0) return new Response("File not found", { status: 404 });
 
         // T24: a specific version. A duplicate version (T19) has no blob of its own, so it is served from the version
         // it duplicates; the lookup is scoped to the caller's workspace/user and 404s for foreign or deleted Sources.
