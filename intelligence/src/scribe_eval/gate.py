@@ -641,8 +641,14 @@ def run_gate(args: Any, *, providers: Providers | None = None) -> int:
               f"{result['failed_docs'] or 'none'}")
         if refresh:
             n = export_cache_file(cache, cache_path)
-            print(f"cache refreshed: {n} entries -> {cache_path} ({cache_path.stat().st_size / 1024:.0f} KiB). "
-                  "Next: scribe-eval gate --write-baseline, then commit both files.")
+            print(f"cache refreshed: {n} entries -> {cache_path} ({cache_path.stat().st_size / 1024:.0f} KiB).")
+            if out.degraded_cases:
+                # Provider failures (often a rate limit) are not cached, so a baseline written now would fail replay
+                # with a cache miss. The successes are kept: running the refresh again re-sends only the failures.
+                print(f"INCOMPLETE: {out.degraded_cases} case(s) ran degraded (a provider call failed and was not "
+                      "cached). Run --refresh-cache again; it re-sends only the missing calls.", file=sys.stderr)
+                return 1
+            print("Next: scribe-eval gate --write-baseline, then commit both files.")
             return 0
         if write_baseline:
             if result["seeded"] is False and not result["measurement"]:

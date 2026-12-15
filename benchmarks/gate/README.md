@@ -15,6 +15,8 @@ export GOOGLE_GENERATIVE_AI_API_KEY=... VOYAGE_API_KEY=...        # your keys, s
 uv run --project intelligence scribe-eval gate --refresh-cache --database-url "$DATABASE_URL_TEST"
 ```
 
+If a provider call fails (on Voyage's free tier this is usually a rate limit), the refresh still writes what it recorded but exits 1 with `INCOMPLETE`. Run it again: it loads the existing cache and re-sends only the missing calls. `scripts/arm-gate.sh` stops at that step too; re-run it until it gets past the refresh.
+
 ## Refresh the baseline (only when the new numbers are an intended, reviewed change)
 
 Review every case in the selected split first (`scribe-eval review`); `--write-baseline` refuses cases without `reviewed: true`. The baseline records this review check, profile configuration hash, model IDs and abstention settings. A mismatch or missing/nonfinite case metric fails comparison. Changing the acceptance bar still requires a reviewer to inspect the baseline/cache diff; CI does not grant that approval.
