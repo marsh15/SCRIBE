@@ -1,6 +1,6 @@
 # Retrieval gate data (T31)
 
-This directory holds the two files the CI gate needs. Neither exists yet, so the gate reports `GATE NOT ARMED` (CI passes) until both are committed. Rules and the full procedure: `docs/scribe2/release-rules.md`.
+This directory holds the two files the CI gate needs. Both are committed: the gate is armed on 2026-12-15 on the reviewed validation split (`hybrid-rrf-rerank`, tau 0.654; baseline Recall@5 1.000, MRR 0.958 over 36 answerable cases). The scanned PDF is in the baseline's `failed_docs` because OCR responses are not cached. Rules and the full procedure: `docs/scribe2/release-rules.md`.
 
 | File | What | Produced by | Size |
 |---|---|---|---|

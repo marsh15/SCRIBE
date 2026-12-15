@@ -97,7 +97,7 @@ Answer inspection uses the tool results attached to that message, including ever
 
 The system runs as one Vercel Hobby project (300 s functions, 500 MB Python bundle, once-daily cron, non-commercial so `FEATURE_BILLING_ENABLED` stays off), with Neon Postgres and Vercel Blob. `vercel.json` has the two crons, the `/api/py/*` rewrite and the Python function config (`maxDuration` 300). Python dependencies for Vercel come from the root `requirements.txt`, which is kept in sync by hand with `intelligence/pyproject.toml`. If co-deployment fails, ADR-0002 prescribes a second Vercel project rooted at `intelligence/`. **Not verified on Vercel or Neon.**
 
-For local and CI use there are `docker-compose.yml` (pgvector pg17 on port 54329) and `.github/workflows/ci.yml` (jobs `node`, `python`, `retrieval-gate`; the three jobs pass on GitHub; the gate is not armed).
+For local and CI use there are `docker-compose.yml` (pgvector pg17 on port 54329) and `.github/workflows/ci.yml` (jobs `node`, `python`, `retrieval-gate`; the three jobs pass on GitHub; the gate is armed, see `release-rules.md`).
 
 ## 9. ADR index (`docs/adr/`)
 
@@ -121,7 +121,7 @@ For local and CI use there are `docker-compose.yml` (pgvector pg17 on port 54329
 - Hobby limits drive the design (Design §A2): resumable steps of at most 300 s, evaluation outside Vercel.
 - Only active versions are searched (D22); no shared workspaces or roles; no OpenTelemetry; lexical search is Postgres FTS, not BM25 (ADR-0005).
 - The default profile (`hybrid-rrf-rerank`) and `tau` were chosen on dev and validation (`benchmarks/m1-decision.md`; small n, not held-out). Held-out test-split results go in `benchmarks/final.md`, which is not measured yet.
-- All 198 retained golden-set cases are marked human-reviewed (`validate --require-reviewed`; 80 dev, 38 validation, 80 test). The retrieval gate has no real cache or baseline yet and is **not armed** (`release-rules.md`).
+- All 198 retained golden-set cases are marked human-reviewed (`validate --require-reviewed`; 80 dev, 38 validation, 80 test). The retrieval gate is armed on 2026-12-15 on the reviewed validation split (`hybrid-rrf-rerank`, tau 0.654; baseline Recall@5 1.000, MRR 0.958 over 36 answerable cases) (`release-rules.md`).
 - Claim verification has only run against fakes or mock transports. Voyage reranking has run on the dev and validation splits (2026-12-12 to 12-15, free-tier key). Live Gemini was used for the Scribe 1.0 baseline and the preliminary profile A-C run (embeddings and OCR of the scanned PDF), on a local database, not Neon.
 - Performance numbers are synthetic and come from one Mac. 100,000 chunks was not measured (`benchmarks/performance.md`).
 - Security work was an engineering review with tests, not a penetration test. `threat-model.md` §6 lists 15 open or accepted residual risks.

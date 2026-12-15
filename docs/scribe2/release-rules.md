@@ -41,6 +41,8 @@ Details:
 
 ## Gate not armed
 
+Status: the gate is armed on 2026-12-15 on the reviewed validation split (`hybrid-rrf-rerank`, tau 0.654; baseline Recall@5 1.000, MRR 0.958 over 36 answerable cases). This section describes what happens when no real baseline is present.
+
 With no `benchmarks/gate/baseline.json`, the CI job exits 0 with a warning annotation `GATE NOT ARMED` and a banner in the log. Explicit seeded/fake non-measurement fixtures also remain unarmed. A real baseline must have `measurement: true`, `seeded: false`, `dataset_reviewed: true` and non-fake model metadata; incomplete real metadata fails instead of silently disabling the check. The status step skips heavy setup only for an intentionally unarmed gate.
 
 CI preserves `status.log`, `gate.log` and `gate-result.json` when scoring reaches that point as a `retrieval-gate-<attempt>` artifact for 14 days, even on failure. Cache misses and malformed inputs may produce only logs. Bash pipe failure propagation preserves the nonzero gate exit code while recording those logs.

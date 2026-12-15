@@ -86,6 +86,6 @@ Both are selected by environment variables read in `lib/env.ts` and both default
 
 - **Production** still serves the pre-2.0 build; Vercel production auto-assign is paused after the 2026-10-12 incident, and no migration has been run on Neon. Nothing in this page changes that.
 - **Row-level security** is not forced and the runtime connects as the table owner, which bypasses it, so in production isolation rests on application-level workspace filters. The real-login suites above prove the code is compatible with enforcement, locally only.
-- **The retrieval gate is not armed**: no baseline or provider cache is committed, so it checks nothing yet.
+- **The retrieval gate is armed**: `benchmarks/gate/` holds the baseline and provider cache, so `scribe-eval gate --database-url <test db>` replays it offline with no keys.
 - **Evaluation:** only the 38 validation cases of the 198-case golden set are human-reviewed. No retrieval-quality figure is published or implied, and none of the results above are one.
 - **Unfixed finding, unverified in a browser:** `components/evidence-viewer.tsx` fetches `/api/files/{id}/view` without `?version=`, and nothing in the code updates `files.storage_url` when a new version is uploaded, so a citation to a newer version could be drawn over the first version's bytes. Single-version Sources are not affected.
