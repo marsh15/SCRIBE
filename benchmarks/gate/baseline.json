@@ -1,0 +1,409 @@
+{
+ "cases": {
+  "cd-04": {
+   "answerable": true,
+   "metrics": {
+    "hit@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@10": 1.0,
+    "recall@10": 1.0,
+    "recall@5": 1.0
+   }
+  },
+  "cd-10": {
+   "answerable": true,
+   "metrics": {
+    "hit@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@10": 1.0,
+    "recall@10": 1.0,
+    "recall@5": 1.0
+   }
+  },
+  "cd-18": {
+   "answerable": true,
+   "metrics": {
+    "hit@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@10": 0.877215,
+    "recall@10": 1.0,
+    "recall@5": 1.0
+   }
+  },
+  "cd-19": {
+   "answerable": true,
+   "metrics": {
+    "hit@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@10": 1.0,
+    "recall@10": 1.0,
+    "recall@5": 1.0
+   }
+  },
+  "dm-04": {
+   "answerable": true,
+   "metrics": {
+    "hit@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@10": 1.0,
+    "recall@10": 1.0,
+    "recall@5": 1.0
+   }
+  },
+  "dm-06": {
+   "answerable": true,
+   "metrics": {
+    "hit@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@10": 1.0,
+    "recall@10": 1.0,
+    "recall@5": 1.0
+   }
+  },
+  "dm-14": {
+   "answerable": true,
+   "metrics": {
+    "hit@5": 1.0,
+    "mrr": 0.5,
+    "ndcg@10": 0.63093,
+    "recall@10": 1.0,
+    "recall@5": 1.0
+   }
+  },
+  "dm-19": {
+   "answerable": true,
+   "metrics": {
+    "hit@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@10": 1.0,
+    "recall@10": 1.0,
+    "recall@5": 1.0
+   }
+  },
+  "eq-04": {
+   "answerable": true,
+   "metrics": {
+    "hit@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@10": 0.760188,
+    "recall@10": 1.0,
+    "recall@5": 1.0
+   }
+  },
+  "eq-12": {
+   "answerable": true,
+   "metrics": {
+    "hit@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@10": 1.0,
+    "recall@10": 1.0,
+    "recall@5": 1.0
+   }
+  },
+  "eq-15": {
+   "answerable": true,
+   "metrics": {
+    "hit@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@10": 0.760188,
+    "recall@10": 1.0,
+    "recall@5": 1.0
+   }
+  },
+  "eq-19": {
+   "answerable": true,
+   "metrics": {
+    "hit@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@10": 1.0,
+    "recall@10": 1.0,
+    "recall@5": 1.0
+   }
+  },
+  "id-02": {
+   "answerable": true,
+   "metrics": {
+    "hit@5": 1.0,
+    "mrr": 0.5,
+    "ndcg@10": 0.63093,
+    "recall@10": 1.0,
+    "recall@5": 1.0
+   }
+  },
+  "id-04": {
+   "answerable": true,
+   "metrics": {
+    "hit@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@10": 1.0,
+    "recall@10": 1.0,
+    "recall@5": 1.0
+   }
+  },
+  "id-15": {
+   "answerable": true,
+   "metrics": {
+    "hit@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@10": 1.0,
+    "recall@10": 1.0,
+    "recall@5": 1.0
+   }
+  },
+  "id-17": {
+   "answerable": true,
+   "metrics": {
+    "hit@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@10": 1.0,
+    "recall@10": 1.0,
+    "recall@5": 1.0
+   }
+  },
+  "nr-07": {
+   "answerable": true,
+   "metrics": {
+    "hit@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@10": 0.950234,
+    "recall@10": 1.0,
+    "recall@5": 1.0
+   }
+  },
+  "nr-10": {
+   "answerable": true,
+   "metrics": {
+    "hit@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@10": 1.0,
+    "recall@10": 1.0,
+    "recall@5": 1.0
+   }
+  },
+  "nr-18": {
+   "answerable": true,
+   "metrics": {
+    "hit@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@10": 1.0,
+    "recall@10": 1.0,
+    "recall@5": 1.0
+   }
+  },
+  "nr-19": {
+   "answerable": true,
+   "metrics": {
+    "hit@5": 1.0,
+    "mrr": 0.5,
+    "ndcg@10": 0.63093,
+    "recall@10": 1.0,
+    "recall@5": 1.0
+   }
+  },
+  "ps-04": {
+   "answerable": true,
+   "metrics": {
+    "hit@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@10": 1.0,
+    "recall@10": 1.0,
+    "recall@5": 1.0
+   }
+  },
+  "ps-10": {
+   "answerable": true,
+   "metrics": {
+    "hit@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@10": 1.0,
+    "recall@10": 1.0,
+    "recall@5": 1.0
+   }
+  },
+  "ps-15": {
+   "answerable": true,
+   "metrics": {
+    "hit@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@10": 1.0,
+    "recall@10": 1.0,
+    "recall@5": 1.0
+   }
+  },
+  "ps-18": {
+   "answerable": true,
+   "metrics": {
+    "hit@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@10": 1.0,
+    "recall@10": 1.0,
+    "recall@5": 1.0
+   }
+  },
+  "sf-01": {
+   "answerable": true,
+   "metrics": {
+    "hit@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@10": 1.0,
+    "recall@10": 1.0,
+    "recall@5": 1.0
+   }
+  },
+  "sf-05": {
+   "answerable": true,
+   "metrics": {
+    "hit@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@10": 1.0,
+    "recall@10": 1.0,
+    "recall@5": 1.0
+   }
+  },
+  "sf-15": {
+   "answerable": true,
+   "metrics": {
+    "hit@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@10": 1.0,
+    "recall@10": 1.0,
+    "recall@5": 1.0
+   }
+  },
+  "sf-16": {
+   "answerable": true,
+   "metrics": {
+    "hit@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@10": 1.0,
+    "recall@10": 1.0,
+    "recall@5": 1.0
+   }
+  },
+  "tb-05": {
+   "answerable": true,
+   "metrics": {
+    "hit@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@10": 1.0,
+    "recall@10": 1.0,
+    "recall@5": 1.0
+   }
+  },
+  "tb-06": {
+   "answerable": true,
+   "metrics": {
+    "hit@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@10": 1.0,
+    "recall@10": 1.0,
+    "recall@5": 1.0
+   }
+  },
+  "tb-17": {
+   "answerable": true,
+   "metrics": {
+    "hit@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@10": 1.0,
+    "recall@10": 1.0,
+    "recall@5": 1.0
+   }
+  },
+  "tb-20": {
+   "answerable": true,
+   "metrics": {
+    "hit@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@10": 1.0,
+    "recall@10": 1.0,
+    "recall@5": 1.0
+   }
+  },
+  "ua-07": {
+   "answerable": false,
+   "missed_abstention": false,
+   "top_score": 0.307625
+  },
+  "ua-12": {
+   "answerable": false,
+   "missed_abstention": false,
+   "top_score": 0.450565
+  },
+  "vc-07": {
+   "answerable": true,
+   "metrics": {
+    "hit@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@10": 0.919721,
+    "recall@10": 1.0,
+    "recall@5": 1.0
+   }
+  },
+  "vc-11": {
+   "answerable": true,
+   "metrics": {
+    "hit@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@10": 1.0,
+    "recall@10": 1.0,
+    "recall@5": 1.0
+   }
+  },
+  "vc-13": {
+   "answerable": true,
+   "metrics": {
+    "hit@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@10": 0.613147,
+    "recall@10": 1.0,
+    "recall@5": 1.0
+   }
+  },
+  "vc-14": {
+   "answerable": true,
+   "metrics": {
+    "hit@5": 1.0,
+    "mrr": 1.0,
+    "ndcg@10": 1.0,
+    "recall@10": 1.0,
+    "recall@5": 1.0
+   }
+  }
+ },
+ "code_commit": "a4c5674519ce403351dfddf4ba55a7062731fda4",
+ "created_at": "2026-12-15T03:17:27.106641+00:00",
+ "cross_workspace_hits": 0,
+ "dataset_review_status": "HUMAN-REVIEWED: all 198 retained cases have reviewed=true (review completed 2026-12-13); 2 machine-drafted T28 cases were dropped in review (dropped.jsonl)",
+ "dataset_reviewed": true,
+ "dataset_sha256": "ba04370a8a3024c5afcd08ec56b949ee0cf3a880b5191c6f83dcd3a645342074",
+ "dataset_version": "golden-v1",
+ "degraded_cases": 0,
+ "failed_doc_codes": {
+  "facility-safety-notice-scanned.pdf": "OCR_NOT_AVAILABLE"
+ },
+ "failed_docs": [
+  "facility-safety-notice-scanned.pdf"
+ ],
+ "format": 1,
+ "kind": "retrieval-gate-result",
+ "measurement": true,
+ "models": {
+  "embedding": "gemini-embedding-2",
+  "rerank": "rerank-2.5"
+ },
+ "profile": "hybrid-rrf-rerank",
+ "profile_config_hash": "0117d32b812ec48088c8e0026523a05e7a08fb713853e3eace4f554d67050d12",
+ "seeded": false,
+ "split": "validation",
+ "stamp": null,
+ "summary": {
+  "answerable": 36,
+  "missed_abstentions": 0,
+  "mrr": 0.958333,
+  "recall@5": 1.0,
+  "unanswerable": 2
+ },
+ "tau": 0.654,
+ "tau_calibrated": true
+}

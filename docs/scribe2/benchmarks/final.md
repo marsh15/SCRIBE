@@ -13,7 +13,7 @@ The test split may be scored exactly once, for this report (INV-12). Do not run 
 | 3 | A throwaway Postgres whose name contains `test`, schema applied (`scripts/apply-migrations.sh`) | local container only |
 | 4 | Profiles scored on dev/validation with real providers, a default chosen by a written rule, `tau` calibrated (T17), lexical `or_rank` profiles evaluated against `and` | MET (2026-12-15). Five profiles (dense-only, hybrid-rrf, hybrid-rrf-v2, hybrid-rrf-rerank, hybrid-rrf-rerank-v2) were scored on dev and validation, the reranked ones on clean runs (every row reranked); the default `hybrid-rrf-rerank` was chosen by the written rule and `tau` = 0.654 was calibrated on dev (`m1-decision.md`). Not done: lexical-only and lexical-only-v2 were not scored. |
 | 5 | The same corpus ingested by the 1.0 pipeline and scored (`baseline-1.0-howto.md`), repeated after the review | preliminary run exists (`baseline-1.0.md`, unreviewed labels); repeat after review |
-| 6 | The gate armed (`scripts/arm-gate.sh`) so later changes are guarded | NOT ARMED |
+| 6 | The gate armed (`scripts/arm-gate.sh`) so later changes are guarded | MET (2026-12-15; `benchmarks/gate/baseline.json`). Making the `retrieval-gate` check required in branch protection is a separate owner step |
 | 7 | Spend: the ledger shows total provider spend under the $10 cap | NOT CHECKED |
 
 ## 2. Commands (run by the owner, in this order)

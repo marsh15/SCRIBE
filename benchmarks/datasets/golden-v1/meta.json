@@ -18,10 +18,11 @@
   "disambiguation",
   "unanswerable"
  ],
- "review_status": "NOT YET HUMAN-REVIEWED (120 original cases) and NOT REVIEWED AT ALL (80 machine-drafted T28 cases, reviewed=false)",
- "cases": 200,
+ "review_status": "HUMAN-REVIEWED: all 198 retained cases have reviewed=true (review completed 2026-12-13); 2 machine-drafted T28 cases were dropped in review (dropped.jsonl)",
+ "cases": 198,
  "original_cases": 120,
- "t28_machine_drafted_cases": 80,
+ "t28_machine_drafted_cases": 78,
  "t28_origin": "machine-drafted-t28",
- "t28_split_note": "The 80 T28 cases were split with scribe-eval assign-splits --only-origin machine-drafted-t28 (same seed, stratified per category); the 120 original cases kept their splits."
+ "t28_split_note": "The 80 T28 cases were split with scribe-eval assign-splits --only-origin machine-drafted-t28 (same seed, stratified per category); the 120 original cases kept their splits.",
+ "t28_dropped_in_review": 2
 }
