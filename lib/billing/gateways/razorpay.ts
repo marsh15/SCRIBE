@@ -124,6 +124,38 @@ export async function createRazorpayOrder(input: RazorpayOrderInput) {
   };
 }
 
+export type RazorpayOrder = {
+  id: string;
+  amount: number;
+  currency: string;
+  status: string;
+  notes: Record<string, string>;
+};
+
+/** Razorpay order ids are `order_` followed by alphanumerics; anything else never reaches the URL path. */
+export const RAZORPAY_ORDER_ID = /^order_[A-Za-z0-9]{6,40}$/;
+
+/**
+ * Read an order back from Razorpay with the server key. The checkout route wrote `notes` ({userId, planCode, gateway,
+ * currency}) when it created the order, so they are server-controlled, unlike anything the browser sends to /verify.
+ */
+export async function fetchRazorpayOrder(orderId: string): Promise<RazorpayOrder> {
+  if (!RAZORPAY_ORDER_ID.test(orderId)) throw new Error("Invalid Razorpay order id");
+  const res = await fetch(`${RAZORPAY_API}/orders/${orderId}`, {
+    headers: { Authorization: authHeader() },
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(`Razorpay order lookup failed (HTTP ${res.status})`);
+  const order = (await res.json()) as Partial<RazorpayOrder>;
+  return {
+    id: String(order.id ?? ""),
+    amount: Number(order.amount),
+    currency: String(order.currency ?? ""),
+    status: String(order.status ?? ""),
+    notes: (order.notes && typeof order.notes === "object" ? order.notes : {}) as Record<string, string>,
+  };
+}
+
 export async function createRazorpayPortalLink() {
   return resolveBillingPortalUrl();
 }

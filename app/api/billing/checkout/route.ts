@@ -5,8 +5,8 @@ import { getUserId, isNotAuthenticatedError } from "@/lib/auth";
 import { flags } from "@/lib/flags";
 import {
   PLAN_CATALOG,
-  type CurrencyCode,
   getGatewayPriceId,
+  planAmountMinorUnit,
 } from "@/lib/billing/plans";
 
 import { createRazorpayOrder } from "@/lib/billing/gateways/razorpay";
@@ -18,11 +18,6 @@ const requestSchema = z.object({
   successUrl: z.string().url(),
   cancelUrl: z.string().url(),
 });
-
-function toMinorUnit(currency: CurrencyCode, amount: number) {
-  if (currency === "INR" || currency === "USD") return Math.round(amount * 100);
-  return Math.round(amount * 100);
-}
 
 export async function POST(req: Request) {
   try {
@@ -56,7 +51,6 @@ export async function POST(req: Request) {
     }
 
     const plan = PLAN_CATALOG[planCode];
-    const price = plan.monthlyPrice[currency];
     getGatewayPriceId(planCode, gateway, currency);
 
     const email = user?.primaryEmailAddress?.emailAddress ?? null;
@@ -76,7 +70,7 @@ export async function POST(req: Request) {
       email,
       name: user?.fullName,
       planName: plan.name,
-      amountInMinorUnit: toMinorUnit(currency, price),
+      amountInMinorUnit: planAmountMinorUnit(planCode, currency),
       currency,
       metadata,
     });
@@ -94,7 +88,7 @@ export async function POST(req: Request) {
     const stack = error instanceof Error ? error.stack : undefined;
     console.error("Billing checkout error:", { message, stack });
     return NextResponse.json(
-      { error: "Failed to create checkout order", detail: message },
+      { error: "Failed to create checkout order" },
       { status: 500 }
     );
   }

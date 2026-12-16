@@ -15,6 +15,7 @@ import { searchDocuments } from "@/lib/search";
 import { scoped } from "@/lib/scoped";
 import { resolveWorkspace } from "@/lib/workspace";
 import { isNotAuthenticatedError } from "@/lib/auth";
+import { boundHistory, MAX_USER_MESSAGE_CHARS, messageText } from "@/lib/chat/bound-history";
 import { getUsageSummary, recordUsageEvent } from "@/lib/billing/usage";
 import {
   buildRagToolResult,
@@ -175,9 +176,15 @@ export async function POST(req: Request) {
       }
     }
     const lastUserMessage = messages[messages.length - 1];
+    if (lastUserMessage?.role !== "user") {
+      return new Response("The last chat message must come from the user.", { status: 400 });
+    }
+    if (messageText(lastUserMessage).length > MAX_USER_MESSAGE_CHARS) {
+      return new Response(`Messages are limited to ${MAX_USER_MESSAGE_CHARS} characters.`, { status: 413 });
+    }
     const userMessageId = lastUserMessage.id || nanoid();
 
-    const sanitizedMessages = sanitizeMessages(messages);
+    const sanitizedMessages = boundHistory(sanitizeMessages(messages));
     const baseModel = google(CHAT_MODEL_ID);
     const retrievalEngine = getRetrievalEngine();
     const model = shouldUseSupermemory(retrievalEngine, SUPERMEMORY_ENABLED)
@@ -193,9 +200,10 @@ export async function POST(req: Request) {
         await scoped(workspaceId).batch([dbInstance.insert(chatMessagesTable).values({
           id: userMessageId,
           chatId,
-          role: lastUserMessage.role,
+          role: "user",
           content: extractTextFromMessage(lastUserMessage),
-          parts: (lastUserMessage.parts ?? []) as never,
+          // Text parts only: the client must not be able to store tool or evidence parts in its own history.
+          parts: sanitizeMessages([lastUserMessage])[0].parts as never,
         })]);
       } catch (e) {
         // Non-fatal: message may already exist (idempotent retry)
