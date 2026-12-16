@@ -249,6 +249,8 @@ export function ThreePaneLayout({
             >
               <div className="h-full overflow-hidden">
                 {renderSidebar ? (
+                  // resetLayout reads groupRef only when the reset control is clicked, never during render.
+                  // eslint-disable-next-line react-hooks/refs
                   renderSidebar({ onResetLayout: resetLayout })
                 ) : (
                   <Sidebar onResetLayout={resetLayout} />

@@ -78,6 +78,14 @@ Python tests live in `intelligence/tests/security/` (shared test DB, fake embedd
 4. **`/api/chat` and `/api/files/[id]/view` answered 500 when signed out** (the proxy hides this in production). They now answer 401.
 5. **`/api/evidence/[id]` logged a fragment of a malformed Python response**, because V8 quotes part of the body in its JSON error. The parse failure is now caught, and the route answers 502 without logging the message.
 
+### 5a. Security hardening pass (2026-12-16)
+
+1. **Billing verify trusted the client's `planCode`.** A valid signature for a cheap order could activate a dearer plan, another user's order could be redeemed, and a replayed payment re-activated the plan. `/api/billing/verify` now loads the order from Razorpay and requires the order's `notes.userId`, plan, currency and amount (`planAmountMinorUnit`) to match before activating, and claims `verify:<payment_id>` once (`__tests__/billing-verify-binding.test.ts`).
+2. **Checkout leaked the gateway's raw error text** in the 500 body. The body is now generic.
+3. **Chat accepted a forged transcript of any size.** The client could end the transcript with an assistant turn, inject system turns or send unbounded history. `/api/chat` now requires the last message to be a user turn (400), caps it at 16,000 characters (413), and keeps only user and assistant turns within 40 messages and 60,000 characters (`lib/chat/bound-history.ts`).
+4. **No security headers.** Every response now carries `nosniff`, `X-Frame-Options: SAMEORIGIN`, `frame-ancestors 'self'`, a referrer policy, a permissions policy and HSTS, and `X-Powered-By` is off (`next.config.ts`). `SAMEORIGIN`, not `DENY`, because the file viewer iframes `/api/files/[id]/view`.
+5. **Vulnerable dependencies.** `npm audit --omit=dev` went from 3 critical and 29 high to 0 critical and 3 high: `next` 16.1.6 → 16.5.1 (request smuggling in rewrites, which `/api/py/*` uses), `@clerk/nextjs` → 6.39.12 (middleware bypass), `drizzle-orm` → 0.45.4, `dompurify` → 3.5.1 and the in-range transitive fixes. The unused `ansi-to-react` and the stale `bun.lock` (npm is the installer in CI and on Vercel) were removed.
+
 ## 6. Residual risks (accepted or open)
 
 | # | Risk | Notes / next step |
@@ -97,14 +105,18 @@ Python tests live in `intelligence/tests/security/` (shared test DB, fake embedd
 | R13 | **Indistinguishable-empty instead of 404.** `rag/latest` returns `{trace: null}`, `process-now` returns its normal success body, and read actions return `[]` / `null` for a foreign id. This leaks no existence, but a client cannot tell "not yours" from "none yet" | By design; the sweep pins the behaviour |
 | R14 | **Zero-width / look-alike characters.** Defusing matches the exact ASCII marker (`<<<`, `>>>`, `[E<digits>]`). Visually similar Unicode is not rewritten, so a model could be nudged by it, though it still cannot close the real markers or mint a label | Accepted |
 | R15 | **Eval-run and compare endpoints do not exist yet** (T29/T30). The guard tests will fail until they are added to the tables | By construction |
+| R16 | **The proxy skips `auth.protect()` for any POST with a `next-action` header, `/api/*` included.** Every route handler checks auth itself (the IDOR sweep pins this), so it is a lost layer, not a bypass | Limit the skip to non-API paths (auth change: owner approval) |
+| R17 | **No script-restricting CSP.** Only `frame-ancestors` is set; Clerk and Razorpay load third-party scripts | Roll out `Content-Security-Policy-Report-Only` first, then enforce |
+| R18 | **Deferred dependency advisories (found 2026-12-16, revisit by 2027-03-16).** `@supermemory/tools` 1.x and its nested `openai` and `zod` (high): only reachable on the legacy engine with `ENABLE_SUPERMEMORY=true`, off by default; the fix is a 3.x major with API changes. `csv-parse` (moderate, `columns` path): `lib/ingestion/extract.ts` does not pass `columns`. `drizzle-kit`, `@esbuild-kit/*`, `esbuild` (moderate): dev tooling. `@hono/node-server`, `mermaid`, `katex` (low or moderate, no in-range fix) | Remove with the legacy engine (R9); upgrade the rest when a non-major fix lands |
+| R19 | **CI workflow hardening.** Actions are pinned to tags, not SHAs, and the workflow has no `permissions:` block (default token scope) | Pin to SHAs and set `permissions: contents: read` |
 
 ## 7. Not covered
 
 - **No external penetration test**, no fuzzing campaign, no formal review of the Vercel, Clerk, Neon, Blob or Razorpay configuration.
 - **Hostile file formats that exploit the parsers themselves** (pdfplumber / pdfium, python-docx, decompression bombs): only size, page and row limits and NUL handling are tested, not memory or CPU exhaustion.
 - **Denial of service and cost abuse** beyond the documented limits (rate limits, per-user quotas under attack).
-- **CSRF and session fixation** (left to Next.js server-action origin checks and Clerk), CORS, security headers, cookie flags.
-- **Dependency and image vulnerabilities**, secrets in CI, supply chain.
+- **CSRF and session fixation** (left to Next.js server-action origin checks and Clerk), CORS, cookie flags. Security headers are set and tested since section 5a.
+- **Image vulnerabilities and supply chain beyond known advisories.** `npm audit`, `pip-audit` (0 findings on the Python runtime lock) and a gitleaks history scan (no real secrets) were run on 2026-12-16; see section 5a and R18.
 - **Real providers**: Gemini and Voyage were never called in these tests (fake embedder, fake reranker, `FakeVerifier`), so the behavior of a real model under injection is not measured. The injection tests prove what the *code* does with hostile text, not that a given model obeys the "data, not instructions" rule.
 - **A real Vercel deployment**: the proxy fix for `/api/py/*` and the tick routes is covered by a unit test of `proxy.ts`, not by a deployed preview.
 - Multi-user workspaces, roles and sharing (not in P0), billing fraud, Razorpay replay beyond the existing dedupe.
