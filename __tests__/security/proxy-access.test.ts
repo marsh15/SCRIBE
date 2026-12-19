@@ -17,9 +17,9 @@ vi.mock("@clerk/nextjs/server", () => ({
 import proxy from "@/proxy";
 
 const handler = proxy as unknown as (auth: { protect: () => Promise<void> }, req: unknown) => Promise<unknown>;
-async function isProtected(pathname: string, method = "GET") {
+async function isProtected(pathname: string, method = "GET", headers: Record<string, string> = {}) {
   protect.mockClear();
-  await handler({ protect }, { method, headers: new Headers(), nextUrl: { pathname } });
+  await handler({ protect }, { method, headers: new Headers(headers), nextUrl: { pathname } });
   return protect.mock.calls.length > 0;
 }
 
@@ -39,5 +39,22 @@ describe("proxy.ts public paths", () => {
     "/api/pyx", "/api/internal/ingest/other", "/api/internal", "/api/internal/anything-else",
   ])("%s requires a signed-in user", async (p) => {
     expect(await isProtected(p, "POST")).toBe(true);
+  });
+});
+
+describe("proxy.ts Server Action skip (R16)", () => {
+  const action = { "next-action": "abc123" };
+
+  it("POST + next-action to a protected /api route still calls auth.protect()", async () => {
+    expect(await isProtected("/api/chat", "POST", action)).toBe(true);
+    expect(await isProtected("/api/billing/checkout", "POST", action)).toBe(true);
+  });
+
+  it("POST + next-action to a page path is passed through without auth.protect()", async () => {
+    expect(await isProtected("/chat", "POST", action)).toBe(false);
+  });
+
+  it("POST + next-action to a public API route is still allowed", async () => {
+    expect(await isProtected("/api/health", "POST", action)).toBe(false);
   });
 });
