@@ -17,17 +17,21 @@ const isPublicRoute = createRouteMatcher([
 ]);
 
 export default clerkMiddleware(async (auth, req) => {
+    const pathname = req.nextUrl.pathname;
+
     // Skip auth check for Next.js Server Action POST requests.
     // Server Actions are POST requests to page URLs — Clerk already
     // validates the session via cookie, so intercepting them here
     // causes "Failed to fetch" errors on the client side.
+    // Server Actions never target /api or /trpc, so a `next-action` header there is not a reason to skip auth.
     const isServerAction =
         req.method === "POST" &&
-        req.headers.get("next-action") !== null;
+        req.headers.get("next-action") !== null &&
+        !pathname.startsWith("/api/") &&
+        !pathname.startsWith("/trpc");
 
     if (isServerAction) return NextResponse.next();
 
-    const pathname = req.nextUrl.pathname;
     const isMarketingRoute =
         pathname === "/" ||
         pathname.startsWith("/pricing") ||
