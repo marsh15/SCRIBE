@@ -4,7 +4,7 @@ This directory holds the two files the CI gate needs. Both are committed: the ga
 
 | File | What | Produced by | Size |
 |---|---|---|---|
-| `cache.jsonl.gz` | Cached Gemini embedding + Voyage rerank responses for the corpus, the validation questions and the rerank inputs the default profile produces. Sorted keys, fixed gzip header (stable diffs). | `scribe-eval gate --refresh-cache` (LOCAL ONLY, needs keys, refused in CI) | a few MB expected (vectors rounded to 6 decimals; only keys the run used are kept) |
+| `cache.jsonl.gz` | Cached Gemini embedding + Voyage rerank responses for the corpus, the validation questions and the rerank inputs the default profile produces. Sorted keys, fixed gzip header (stable diffs). | `scribe-eval gate --refresh-cache` (LOCAL ONLY, needs keys, refused in CI) | a few MB expected (new recordings preserve full precision; only keys the run used are kept) |
 | `baseline.json` | Per-case Recall@5/MRR/etc., failed documents, missed abstentions, tau, model ids, dataset sha256, commit. | `scribe-eval gate --write-baseline` (replays the cache, no keys) | tens of KB |
 
 ## Refresh the cache (after changing chunking, parsers, retrieval inputs, or the dataset)
@@ -29,7 +29,7 @@ git diff benchmarks/gate/baseline.json      # the reviewer reads this: it is the
 
 Refreshing the baseline in a PR is how a deliberate trade-off is recorded; the diff is the audit trail. Never edit the baseline by hand, and never write one from fake models (the command refuses). Seeded test fixtures live under `intelligence/tests/evaluation/` and are stamped `SEEDED FIXTURE - NOT A MEASUREMENT`.
 
-GitHub CI retains status, scoring results when available and error logs in its `retrieval-gate-<attempt>` artifact for 14 days. The missing real baseline still leaves the gate explicitly unarmed.
+GitHub CI retains status, scoring results when available and error logs in its `retrieval-gate-<attempt>` artifact for 14 days. A missing baseline would leave the gate unarmed.
 
 ## Run the check yourself
 

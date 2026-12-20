@@ -52,7 +52,8 @@ async def snapshot_on(conn: psycopg.AsyncConnection, workspace_id: str) -> None:
         raise RuntimeError("snapshot transactions need an autocommit connection")
     await conn.execute("begin isolation level repeatable read read only")
     try:
-        await conn.execute("select set_config('app.workspace_id', %s, true)", (str(workspace_id),))
+        await conn.execute("select set_config('app.workspace_id', %s, true), "
+                           "set_config('app.snapshot_statement', statement_timestamp()::text, true)", (str(workspace_id),))
     except BaseException:
         await _end(conn)
         raise

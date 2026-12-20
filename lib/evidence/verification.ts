@@ -9,11 +9,11 @@ import { splitClaims, type Claim } from "@/lib/evidence/claims";
  */
 export type ClaimStatus = "VERIFIED" | "PARTIAL" | "UNSUPPORTED" | "UNCITED" | "UNVERIFIED" | "INVALID_CITATION";
 
-export type VerifiedClaim = { text: string; status: ClaimStatus; labels: string[] };
+export type VerifiedClaim = { text: string; status: ClaimStatus; labels: string[]; conflict?: "CONTRADICTED" | "CONFLICTING_SOURCES" };
 
 export type VerificationData =
   | { state: "verifying" }
-  | { state: "done"; claims: VerifiedClaim[] }
+  | { state: "done"; claims: VerifiedClaim[]; durationMs?: number }
   | { state: "unavailable" };
 
 export const VERIFICATION_PART = "data-verification";
@@ -56,13 +56,23 @@ export function parseVerifiedClaims(raw: unknown): VerifiedClaim[] | null {
   for (const c of raw) {
     if (!c || typeof c !== "object" || typeof (c as { text?: unknown }).text !== "string") return null;
     const { text, status, labels } = c as { text: string; status?: unknown; labels?: unknown };
+    const verdict = (c as { verdict?: unknown }).verdict;
+    const conflict = status === "UNSUPPORTED" && (verdict === "CONTRADICTED" || verdict === "CONFLICTING_SOURCES")
+      ? verdict : undefined;
     out.push({
+      ...(conflict ? { conflict } : {}),
       text,
       status: typeof status === "string" && STATUSES.has(status) ? (status as ClaimStatus) : "UNVERIFIED",
       labels: Array.isArray(labels) ? labels.filter((l): l is string => typeof l === "string") : [],
     });
   }
   return out;
+}
+
+function completed(claims: VerifiedClaim[], duration: unknown): VerificationData {
+  return typeof duration === "number" && Number.isSafeInteger(duration) && duration >= 0
+    ? { state: "done", claims, durationMs: duration }
+    : { state: "done", claims };
 }
 
 /** Verify the finished answer of a Python-engine turn. Never throws; every failure is `unavailable`. */
@@ -88,10 +98,11 @@ export async function requestVerification(
       },
     );
     if (!res.ok) return { state: "unavailable" };
-    const parsed = parseVerifiedClaims(((await res.json()) as { claims?: unknown })?.claims);
+    const data = await res.json();
+    const parsed = parseVerifiedClaims(data?.claims);
     // A different number of claims back than sent means we cannot line them up: do not guess.
     if (!parsed || parsed.length !== claims.length) return { state: "unavailable" };
-    return { state: "done", claims: parsed };
+    return completed(parsed, data.duration_ms);
   } catch {
     return { state: "unavailable" };
   }
@@ -119,7 +130,7 @@ export async function readStoredVerifications(
     const out: Record<string, VerificationData> = {};
     for (const [id, rows] of Object.entries(data.messages ?? {})) {
       const claims = parseVerifiedClaims(rows);
-      if (claims) out[id] = { state: "done", claims };
+      if (claims && Array.isArray(rows)) out[id] = completed(claims, rows[0]?.duration_ms);
     }
     return out;
   } catch {

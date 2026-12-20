@@ -72,6 +72,15 @@ describe("claims lead to the exact passage", () => {
 });
 
 describe("the inspector never invents data that was not stored", () => {
+  it("shows recorded timing and distinguishes conflicting passages from missing support", () => {
+    const el = render(answer({ verification: { state: "done", durationMs: 0, claims: [
+      { text: "Claim", status: "UNSUPPORTED", labels: ["E1", "E2"], conflict: "CONFLICTING_SOURCES" },
+    ] } }));
+    expand(el.querySelector("details")!);
+    expect(claimRow().textContent).toContain("conflicting statements");
+    expect(el.textContent).toContain("Verification time 0 ms");
+    expect(el.textContent).not.toContain("Conflict explanation not recorded");
+  });
   it("lists conflict explanation, verification time and retrieval snapshot cutoff as not recorded, only when expanded", () => {
     const el = render(answer());
     expect(el.textContent).not.toContain("not recorded");

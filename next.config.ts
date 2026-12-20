@@ -1,3 +1,4 @@
+import { CSP_REPORT_ONLY } from "./lib/csp";
 import type { NextConfig } from "next";
 import path from "node:path";
 
@@ -8,24 +9,6 @@ const projectRoot = path.resolve(process.cwd());
 // script-restricting policy ships as Content-Security-Policy-Report-Only first, because Clerk and Razorpay Checkout load
 // third-party scripts and an enforced policy could break sign-in or payments.
 //
-// Report-only rollout: there is deliberately no report-uri / report-to endpoint. Violations show in the browser console
-// during the preview smoke test. Next step: collect them, add nonces so 'unsafe-inline' (Next's inline bootstrap scripts
-// carry no nonce yet) and 'unsafe-eval' (only needed for dev/HMR) can be dropped, then enforce.
-const CSP_REPORT_ONLY = [
-  "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com https://*.clerk.accounts.dev https://clerk.scribe-marsh.vercel.app https://challenges.cloudflare.com https://vercel.live",
-  "connect-src 'self' https://*.clerk.accounts.dev https://clerk.scribe-marsh.vercel.app https://api.razorpay.com https://lumberjack.razorpay.com https://*.blob.vercel-storage.com https://vercel.com https://vercel.live wss://ws-us3.pusher.com",
-  "img-src 'self' data: blob: https://img.clerk.com https://*.blob.vercel-storage.com https://*.razorpay.com",
-  "style-src 'self' 'unsafe-inline'",
-  "font-src 'self' data:",
-  "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com https://challenges.cloudflare.com https://*.clerk.accounts.dev https://vercel.live",
-  "worker-src 'self' blob:",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'self'",
-].join("; ");
-
 export const SECURITY_HEADERS = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "SAMEORIGIN" },

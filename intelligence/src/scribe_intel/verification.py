@@ -46,6 +46,7 @@ import json
 import logging
 import os
 import re
+import time
 import uuid
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Protocol, Sequence
@@ -58,7 +59,7 @@ from .evidence import read_evidence_bundle
 
 log = logging.getLogger("scribe.verify")
 
-PROMPT_VERSION = "claim-verify-v1"
+PROMPT_VERSION = "claim-verify-v2"
 VERIFIER_MODEL = "gemini-2.5-flash"
 MAX_CLAIMS = 20
 VERIFY_TIMEOUT_S = 20.0
@@ -71,7 +72,7 @@ UNCITED = "UNCITED"
 INVALID_CITATION = "INVALID_CITATION"
 UNVERIFIED = "UNVERIFIED"
 STATUSES = (VERIFIED, PARTIAL, UNSUPPORTED, UNCITED, INVALID_CITATION, UNVERIFIED)
-VERDICTS = ("SUPPORTED", "PARTIAL", "UNSUPPORTED")
+VERDICTS = ("SUPPORTED", "PARTIAL", "UNSUPPORTED", "CONTRADICTED", "CONFLICTING_SOURCES")
 
 LABEL_RE = re.compile(r"\[(E\d{1,6})\]")
 ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
@@ -129,13 +130,14 @@ class VerificationOutcome:
     claims: list[ClaimResult]
     verifier_state: str  # ok | skipped | no_provider | timeout | error | partial
     verifier_model: str | None
+    duration_ms: int
     prompt_version: str = PROMPT_VERSION
 
     def as_json(self) -> dict[str, Any]:
         counts: dict[str, int] = {}
         for c in self.claims:
             counts[c.status] = counts.get(c.status, 0) + 1
-        return {"claims": [c.as_json() for c in self.claims], "counts": counts,
+        return {"duration_ms": self.duration_ms, "claims": [c.as_json() for c in self.claims], "counts": counts,
                 "verifier": {"state": self.verifier_state, "model": self.verifier_model,
                              "prompt_version": self.prompt_version}}
 
@@ -263,7 +265,7 @@ class Verifier(Protocol):
     model: str
 
     async def verify(self, system: str, prompt: str) -> Any:
-        """Return the parsed JSON ``{"verdicts": [{"index": int, "verdict": "SUPPORTED|PARTIAL|UNSUPPORTED"}]}``."""
+        """Return the parsed JSON ``{"verdicts": [{"index": int, "verdict": "SUPPORTED|PARTIAL|UNSUPPORTED|CONTRADICTED|CONFLICTING_SOURCES"}]}``."""
 
 
 _SYSTEM = f"""You are a strict fact-checking assistant. You decide whether each CLAIM is supported by the EVIDENCE quotes listed for it.
@@ -273,7 +275,9 @@ Rules:
 - Judge each claim ONLY against the evidence labels listed for that claim. Use no outside knowledge.
 - SUPPORTED: every factual part of the claim (numbers, names, dates, conditions, scope) is stated by the listed evidence.
 - PARTIAL: some parts are stated, others are missing, stronger than the evidence, or differ.
-- UNSUPPORTED: the evidence does not state the claim or contradicts it.
+- CONFLICTING_SOURCES: two or more listed passages disagree on this claim under the same conditions. Use this first.
+- CONTRADICTED: the evidence directly contradicts the claim. Prefer this over PARTIAL when a fact is contradicted.
+- UNSUPPORTED: the evidence does not state the claim.
 - Answer with JSON only, one verdict per claim index. (prompt {PROMPT_VERSION})"""
 
 RESPONSE_SCHEMA = {
@@ -314,7 +318,7 @@ def build_prompt(claims: Sequence[tuple[int, str, list[str]]], quotes: dict[str,
     parts.append("\nCLAIMS:")
     for index, text, labels in claims:
         parts.append(f"CLAIM {index} (evidence: {', '.join(labels)}): {_one_line(strip_labels(text))}")
-    parts.append("\nReturn JSON {\"verdicts\":[{\"index\":<claim number>,\"verdict\":\"SUPPORTED|PARTIAL|UNSUPPORTED\"}]} "
+    parts.append("\nReturn JSON {\"verdicts\":[{\"index\":<claim number>,\"verdict\":\"SUPPORTED|PARTIAL|UNSUPPORTED|CONTRADICTED|CONFLICTING_SOURCES\"}]} "
                  "with exactly one entry per claim.")
     return "\n\n".join(parts)
 
@@ -383,6 +387,13 @@ def parse_verdicts(raw: Any, expected: set[int]) -> dict[int, str]:
     return out
 
 
+def checked_verdict(verdict: str | None, labels: Sequence[str]) -> str | None:
+    """A single citation cannot establish disagreement between passages."""
+    if verdict == "CONFLICTING_SOURCES" and len(set(labels)) < 2:
+        return None
+    return verdict if verdict in VERDICTS else None
+
+
 def _final_status(deterministic_ok: bool, verdict: str | None) -> str:
     """The ONLY place a status is derived from a verdict (INV-9)."""
     if not deterministic_ok:
@@ -391,7 +402,7 @@ def _final_status(deterministic_ok: bool, verdict: str | None) -> str:
         return VERIFIED
     if verdict == "PARTIAL":
         return PARTIAL
-    if verdict == "UNSUPPORTED":
+    if verdict in ("UNSUPPORTED", "CONTRADICTED", "CONFLICTING_SOURCES"):
         return UNSUPPORTED
     return UNVERIFIED
 
@@ -425,6 +436,7 @@ async def verify_claims(
     max_claims: int | None = None,
 ) -> VerificationOutcome:
     """Check, verify, persist. Raises NotFound for a bundle/message outside the caller's workspace."""
+    started = time.monotonic()
     timeout = VERIFY_TIMEOUT_S if timeout is None else timeout
     max_claims = MAX_CLAIMS if max_claims is None else max_claims
     bundle_ids = list(dict.fromkeys(b.bundle_id for b in bundles))
@@ -471,7 +483,9 @@ async def verify_claims(
                 verdicts = parse_verdicts(raw, {r.index for r in to_send})
                 state = "ok" if len(verdicts) == len(to_send) else "partial"
                 for r in to_send:
-                    r.verdict = verdicts.get(r.index)
+                    r.verdict = checked_verdict(verdicts.get(r.index), r.labels)
+                    if r.verdict is None:
+                        state = "partial"
             except asyncio.TimeoutError:
                 state = "timeout"
             except Exception as exc:  # noqa: BLE001 - any provider failure degrades, never leaks text
@@ -482,18 +496,32 @@ async def verify_claims(
     for r in results:
         if r.deterministic_ok:
             r.status = _final_status(True, r.verdict)
-    outcome = VerificationOutcome(results, state, model)
+    outcome = VerificationOutcome(results, state, model, int((time.monotonic() - started) * 1000))
     if message_id is not None:
-        await persist(conn, wid, message_id, bundle_ids, results)
+        await persist(conn, wid, message_id, bundle_ids, outcome)
     log.info("verify claims=%d eligible=%d state=%s", len(results), len(eligible), state)
     return outcome
 
 
 async def persist(conn: psycopg.AsyncConnection, wid: str, message_id: str, bundle_ids: list[uuid.UUID],
-                  results: Sequence[ClaimResult]) -> None:
+                  outcome: VerificationOutcome) -> None:
     """Replace this message's verification rows (re-verifying is idempotent). Rows keep claim order via created_at."""
     async with conn.transaction():
         await _begin(conn, wid)
+        # Update the message before deleting old rows so concurrent retries serialize on the same message.
+        # Keep optional diagnostics with the assistant message. Replace the previous trailing part on retries.
+        results = outcome.claims
+        part = {"type": "data-verification-details", "data": {
+            "duration_ms": outcome.duration_ms,
+            "conflicts": [r.verdict if r.verdict in ("CONTRADICTED", "CONFLICTING_SOURCES") else None for r in results],
+        }}
+        await conn.execute(
+            """update chat_messages m set parts =
+                   (case when m.parts->-1->>'type' = 'data-verification-details' then m.parts - (-1)
+                         else coalesce(m.parts, '[]'::jsonb) end) || %s::jsonb
+               from chats c where m.id = %s and m.chat_id = c.id and c.workspace_id = %s and m.role = 'assistant'
+               and (m.parts is null or jsonb_typeof(m.parts) = 'array')""",
+            (json.dumps([part]), message_id, wid))
         await conn.execute("delete from claim_verifications where workspace_id = %s and message_id = %s", (wid, message_id))
         for i, r in enumerate(results):
             await conn.execute(
@@ -511,12 +539,19 @@ async def read_verifications(conn: psycopg.AsyncConnection, wid: str, message_id
     async with conn.transaction():
         await _begin(conn, wid)
         cur = await conn.execute(
-            "select message_id, claim_text, labels, deterministic_ok, status, verifier_model, prompt_version "
-            "from claim_verifications where workspace_id = %s and message_id = any(%s) order by message_id, created_at, id",
+            """select v.message_id, v.claim_text, v.labels, v.deterministic_ok, v.status, v.verifier_model, v.prompt_version,
+                      case when m.parts->-1->>'type' = 'data-verification-details' then m.parts->-1->'data' end
+               from claim_verifications v join chat_messages m on m.id = v.message_id
+               where v.workspace_id = %s and v.message_id = any(%s) order by v.message_id, v.created_at, v.id""",
             (wid, list(message_ids)))
         rows = await cur.fetchall()
     out: dict[str, list[dict[str, Any]]] = {}
-    for mid, text, labels, det, status, model, pv in rows:
-        out.setdefault(mid, []).append({"text": text, "labels": list(labels or []), "deterministic_ok": det,
+    for mid, text, labels, det, status, model, pv, details in rows:
+        details = details if isinstance(details, dict) else {}
+        conflicts = details.get("conflicts")
+        i = len(out.get(mid, []))
+        verdict = conflicts[i] if isinstance(conflicts, list) and i < len(conflicts) else None
+        out.setdefault(mid, []).append({"text": text, "labels": list(labels or []), "verdict": verdict,
+                                        "duration_ms": details.get("duration_ms"), "deterministic_ok": det,
                                         "status": status, "verifier_model": model, "prompt_version": pv})
     return out

@@ -14,7 +14,7 @@ afterEach(() => { act(() => root?.unmount()); host?.remove(); vi.unstubAllGlobal
 const result = (query: string, traceId?: string): RagToolResult => ({
   type: RAG_TOOL_RESULT_TYPE, query, traceId, status: "retrieved", context: "", topK: 1, threshold: 0,
   timings: { embeddingMs: 0, retrievalMs: 0, totalMs: 0 },
-  retrieval: { engine: "python", profile: "hybrid", degraded: [], stageMs: { lexical_plus_embed_wait: 12 }, counts: {} },
+  retrieval: { engine: "python", profile: "hybrid", snapshotAt: "2026-12-19T10:42:00Z", degraded: [], stageMs: { lexical_plus_embed_wait: 12 }, counts: {} },
   answerability: { state: "ANSWERABLE", reason: "sufficient", topRerankScore: 0.8, tau: 0.3, tauCalibrated: false, gateDegraded: false },
   chunks: [{ rank: 1, documentId: 0, fileId: 1, fileName: "secret.pdf", fileType: "", chunkIndex: 0, similarity: 0,
     metadata: null, contentPreview: "", content: "", stageRanks: { dense: 2, lexical: null, fused: 1, reranked: 3 }, selected: true }],
@@ -31,6 +31,7 @@ describe("answer retrieval diagnostics", () => {
     const details = el.querySelectorAll("details"); expand(details[0]);
     expect(details[0].textContent).toContain("first"); expect(details[0].textContent).toContain("second"); expect(details[0].textContent).not.toContain("other");
     expect(details[0].textContent).toContain("Lexical + embedding wait: 12"); expect(details[0].textContent).toContain("cutoff 0.3 (uncalibrated)");
+    expect(details[0].querySelector("time")?.dateTime).toBe("2026-12-19T10:42:00Z");
     expect(details[0].textContent).toContain("dense 2, lexical unavailable, fused 1, reranked 3");
   });
   it("loads only on request, permits retry, and redacts unavailable sources", async () => {

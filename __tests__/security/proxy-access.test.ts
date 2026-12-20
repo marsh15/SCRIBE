@@ -58,3 +58,28 @@ describe("proxy.ts Server Action skip (R16)", () => {
     expect(await isProtected("/api/health", "POST", action)).toBe(false);
   });
 });
+
+it("forwards a unique report-only nonce for each opt-in preview page", async () => {
+  vi.stubEnv("VERCEL_ENV", "preview");
+  vi.stubEnv("SCRIBE_NONCE_PREVIEW", "true");
+  try {
+    const page = async () => await handler({ protect }, {
+      method: "GET", nextUrl: { pathname: "/" }, headers: new Headers({ "x-nonce": "client-value" }),
+    }) as Response;
+    const a = await page();
+    const b = await page();
+    const nonce = a.headers.get("x-middleware-request-x-nonce");
+    expect(nonce).toMatch(/^[A-Za-z0-9+/]{22}==$/);
+    expect(b.headers.get("x-middleware-request-x-nonce")).not.toBe(nonce);
+    const policy = a.headers.get("content-security-policy-report-only");
+    expect(policy).toBe(a.headers.get("x-middleware-request-content-security-policy-report-only"));
+    const script = policy?.split("; ").find((s) => s.startsWith("script-src"));
+    expect(script).toContain(`'nonce-${nonce}'`);
+    expect(script).not.toMatch(/unsafe-inline|unsafe-eval/);
+    expect(a.headers.get("cache-control")).toContain("no-store");
+    vi.stubEnv("VERCEL_ENV", "production");
+    expect(await page()).toBeUndefined();
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

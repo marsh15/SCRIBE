@@ -8,16 +8,6 @@ import { STATUS_META, type VerificationData } from "@/lib/evidence/verification"
 import type { RagToolResult } from "@/lib/rag-types";
 import { AnswerRetrievalDiagnostics } from "@/components/answer-retrieval-diagnostics";
 
-/**
- * Things a reader might expect to see that the system does not store today. They are listed as such, never inferred from
- * a timestamp or a trace, so the inspector cannot claim more than the database holds.
- */
-const NOT_RECORDED: ReadonlyArray<readonly [string, string]> = [
-  ["Conflict explanation", "Disagreement between sources is stated in the answer text, not saved as structured data."],
-  ["Verification time", "Claim checks are saved without how long they took."],
-  ["Retrieval snapshot cutoff", "The search records when it ran, not a point-in-time cutoff of the index."],
-];
-
 /** Evidence and claim results belong to this answer, not the latest search in the chat. */
 export function AnswerEvidenceInspector({
   evidence,
@@ -75,17 +65,21 @@ export function AnswerEvidenceInspector({
                         );
                       })}
                     </p>
-                    <p className="text-muted-foreground">{STATUS_META[claim.status].description}</p>
+                    <p className="text-muted-foreground">{claim.conflict === "CONTRADICTED"
+                      ? "The verifier found a direct contradiction. Compare the claim with the cited passage."
+                      : claim.conflict === "CONFLICTING_SOURCES"
+                        ? "The verifier found conflicting statements in the cited passages. Check their dates and conditions."
+                        : STATUS_META[claim.status].description}</p>
                   </li>
                 ))}
               </ul>
             ) : <p className="mt-1 text-muted-foreground">No claims were available to verify.</p>)}
           </section>
-          <section>
-            <h3 className="text-xs font-semibold text-muted-foreground">Not recorded</h3>
-            <ul className="mt-1 space-y-1 text-muted-foreground">
-              {NOT_RECORDED.map(([field, why]) => <li key={field}><strong>{field}:</strong> not recorded. {why}</li>)}
-            </ul>
+          <section className="text-muted-foreground">
+            <p>Verification time {verification?.state === "done" && verification.durationMs != null
+              ? `${verification.durationMs} ms before saving` : "not recorded"}</p>
+            {!retrievalResults.some((r) => r.retrieval?.snapshotAt) && <p>Retrieval snapshot cutoff not recorded.</p>}
+            {verification?.state === "done" && !verification.claims.some((c) => c.conflict) && <p>Conflict explanation not recorded.</p>}
           </section>
         </div>
       )}

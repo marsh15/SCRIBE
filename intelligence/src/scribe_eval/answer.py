@@ -252,7 +252,7 @@ class ClaimVerifier(Protocol):
     is_fake: bool
 
     def verify(self, claims: Sequence[tuple[int, str, list[str]]], quotes: dict[str, str]) -> dict[int, str]:
-        """index -> SUPPORTED | PARTIAL | UNSUPPORTED (indexes it cannot judge are simply absent)."""
+        """index -> verifier verdict (indexes it cannot judge are simply absent)."""
 
 
 class FakeGenerator:
@@ -443,7 +443,7 @@ def verify_claims_local(claims: Sequence[str], bundle: Bundle, verifier: ClaimVe
     """Same decision table as scribe_intel.verification.verify_claims, minus the database: a label that is not in this
     turn's bundle is INVALID_CITATION, a claim without labels is UNCITED, everything else gets the verifier's verdict
     mapped by ``_final_status`` (no verdict -> UNVERIFIED). Returns (outcomes, verifier_state)."""
-    from scribe_intel.verification import _final_status
+    from scribe_intel.verification import _final_status, checked_verdict
 
     labels_in_bundle = {i.label: i for i in bundle.items}
     out: list[ClaimOutcome] = []
@@ -474,8 +474,10 @@ def verify_claims_local(claims: Sequence[str], bundle: Bundle, verifier: ClaimVe
                     raise
                 verdicts, state = {}, f"error:{type(exc).__name__}"
             for c in send:
-                c.verdict = verdicts.get(c.index)
-                c.status = _final_status(True, c.verdict if c.verdict in ("SUPPORTED", "PARTIAL", "UNSUPPORTED") else None)
+                c.verdict = checked_verdict(verdicts.get(c.index), c.labels)
+                if c.verdict is None and state == "ok":
+                    state = "partial"
+                c.status = _final_status(True, c.verdict)
     return out, state
 
 
