@@ -14,6 +14,7 @@ import {
   bundlesFromResults,
   matchClaims,
   requestVerification,
+  readStoredVerifications,
   verificationPhase,
   type VerificationData,
 } from "@/lib/evidence/verification";
@@ -81,6 +82,15 @@ function result(): RagToolResult {
 
 describe("requestVerification", () => {
   const input = { userId: "u", workspaceId: "w", messageId: "m1", text: "Leave is 25 days [E1].", results: [result()] };
+
+  it("restores measured time and explicit contradictions without changing support status", async () => {
+    const row = { text: input.text, status: "UNSUPPORTED", labels: ["E1"], verdict: "CONTRADICTED" };
+    const live = await requestVerification(input, async () => Response.json({ claims: [row], duration_ms: 123 }));
+    const saved = await readStoredVerifications({ ...input, messageIds: ["m1"] },
+      async () => Response.json({ messages: { m1: [{ ...row, duration_ms: 123 }] } }));
+    expect(live).toMatchObject({ durationMs: 123, claims: [{ conflict: "CONTRADICTED", status: "UNSUPPORTED" }] });
+    expect(saved.m1).toEqual(live);
+  });
 
   it("sends bundles with versions and the claims, scope verify, and maps statuses", async () => {
     const call = vi.fn(async (_p: string, _t: unknown, init?: RequestInit) => {

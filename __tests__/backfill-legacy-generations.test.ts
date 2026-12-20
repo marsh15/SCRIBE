@@ -151,7 +151,7 @@ describe.skipIf(!enabled)("0010/0011 migrations + legacy backfill (real Postgres
     );
     expect(q("SELECT upload_state FROM source_versions WHERE source_id = 3")).toBe("failed");
     expect(q("SELECT count(*) FROM source_versions WHERE source_id = 5")).toBe("0");
-    expect(q("SELECT created_at::text FROM source_versions WHERE source_id = 1")).toContain("2025-01-02 03:04:05");
+    expect(q("SELECT (created_at AT TIME ZONE 'UTC')::text FROM source_versions WHERE source_id = 1")).toContain("2025-01-02 03:04:05");
     // Pointers: file 3 has no chunks, so desired is set but active stays null.
     expect(q("SELECT (desired_version_id IS NOT NULL) || ',' || (active_version_id IS NOT NULL) FROM files WHERE id = 3")).toBe("true,false");
     expect(q("SELECT count(*) FROM files WHERE id IN (1,2,4) AND active_version_id IS NOT NULL AND desired_version_id = active_version_id")).toBe("3");

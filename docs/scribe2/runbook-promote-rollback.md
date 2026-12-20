@@ -110,7 +110,7 @@ psql "$PROD_URL" -X -f scripts/neon-rehearsal/postcheck.sql                     
 ## Step 7. Engines (separate decisions, days apart)
 
 1. Set `INGEST_ENGINE=python` on the **preview** first and repeat the lifecycle smoke. Only then set it on production. Once it is `python`, a code-only rollback is no longer clean (limit b below).
-2. Set `RETRIEVAL_ENGINE=python` only after the golden-set review and the lexical evaluation in `HUMAN_TODO.md`; the answers change.
+2. Set `RETRIEVAL_ENGINE=python` only after the golden-set review and the lexical evaluation in `benchmarks/m1-decision.md`; the answers change.
 
 **STOP: verify after each flip.** Smoke passes; the Vercel logs show no `ingest step failed`; the daily sweep route answers 200.
 
@@ -140,4 +140,4 @@ If `T0` is outside the retention window, restore from the `pre-scribe2-<date>` b
 
 ## After it is stable
 
-Delete the rehearsal and preview branches you no longer need (`neonctl branches delete`), keep `pre-scribe2-<date>` for the retention window, record the actual deployment SHA, flags, role and migration journal in `completion-plan.md` and `HANDOVER.md`, and fill the results table in neon-rehearsal.md phase 11.
+Delete the rehearsal and preview branches you no longer need (`neonctl branches delete`), keep `pre-scribe2-<date>` for the retention window, record the actual deployment SHA, flags, role and migration journal in the release record linked from `completion-plan.md`, and fill the results table in neon-rehearsal.md phase 11.

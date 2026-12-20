@@ -25,7 +25,7 @@
     "@streamdown/code": "^1.0.2",
     "@streamdown/math": "^1.0.2",
     "@streamdown/mermaid": "^1.0.2",
-    "@supermemory/tools": "^1.4.0",
+    "@supermemory/tools": "^3.3.2",
     "@types/pdf-parse": "^1.1.5",
     "@vercel/blob": "^2.3.1",
     "@xyflow/react": "^12.10.0",

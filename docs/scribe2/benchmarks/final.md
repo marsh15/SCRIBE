@@ -9,11 +9,11 @@ The test split may be scored exactly once, for this report (INV-12). Do not run 
 | # | Precondition | Current release evidence |
 |---|---|---|
 | 1 | All 198 retained golden cases human-reviewed (`docs/scribe2/REVIEW_CHECKLIST.md`); `scribe-eval validate benchmarks/datasets/golden-v1 --require-reviewed` exits 0 | MET as of 2026-12-13 (all 198 cases reviewed; re-run the command before the report) |
-| 2 | `/tmp/scribe-keys.env` (mode 600) holds `GOOGLE_GENERATIVE_AI_API_KEY` and `VOYAGE_API_KEY` | MET locally (the file exists, mode 600, created 2026-12-12; its contents were not read by the assistant). Keep it out of commits and delete it after the final run |
+| 2 | `/tmp/scribe-keys.env` (mode 600) holds `GOOGLE_GENERATIVE_AI_API_KEY` and `VOYAGE_API_KEY` | Owner check at run time. Keep credentials private and remove temporary files after use. |
 | 3 | A throwaway Postgres whose name contains `test`, schema applied (`scripts/apply-migrations.sh`) | local container only |
 | 4 | Profiles scored on dev/validation with real providers, a default chosen by a written rule, `tau` calibrated (T17), lexical `or_rank` profiles evaluated against `and` | MET (2026-12-15). Five profiles (dense-only, hybrid-rrf, hybrid-rrf-v2, hybrid-rrf-rerank, hybrid-rrf-rerank-v2) were scored on dev and validation, the reranked ones on clean runs (every row reranked); the default `hybrid-rrf-rerank` was chosen by the written rule and `tau` = 0.654 was calibrated on dev (`m1-decision.md`). Not done: lexical-only and lexical-only-v2 were not scored. |
 | 5 | The same corpus ingested by the 1.0 pipeline and scored (`baseline-1.0-howto.md`), repeated after the review | preliminary run exists (`baseline-1.0.md`, unreviewed labels); repeat after review |
-| 6 | The gate armed (`scripts/arm-gate.sh`) so later changes are guarded | MET (2026-12-15; `benchmarks/gate/baseline.json`). Making the `retrieval-gate` check required in branch protection is a separate owner step |
+| 6 | The gate armed (`scripts/arm-gate.sh`) so later changes are guarded | MET (2026-12-15; `benchmarks/gate/baseline.json`). Branch protection was configured on 2026-12-19 |
 | 7 | Spend: the ledger shows total provider spend under the $10 cap | NOT CHECKED |
 
 ## 2. Commands (run by the owner, in this order)
@@ -37,13 +37,13 @@ for split in dev validation; do
 done
 # score each rankings file, then `scribe-eval compare <run A> <run B>` for the pairs you report
 
-# 3. the ONE test-split run, for the profile chosen by the written rule (see m1-prelim.md section 9), plus the 1.0 baseline
+# 3. the ONE test-split run, for the profile chosen by the written rule (see m1-decision.md), plus the 1.0 baseline
 uv run --project intelligence scribe-eval run-profile --split test --milestone-report --milestone-id final \
-  --profile <chosen> --database-url "$DATABASE_URL_TEST" --out benchmarks/runs/rankings-test.jsonl
+  --profile hybrid-rrf-rerank --database-url "$DATABASE_URL_TEST" --out benchmarks/runs/rankings-test.jsonl
 uv run --project intelligence scribe-eval score --rankings benchmarks/runs/rankings-test.jsonl --split test \
-  --profile <chosen> --milestone-report --model embedding=gemini-embedding-2 --model rerank=<voyage model id>
+  --profile hybrid-rrf-rerank --milestone-report --model embedding=gemini-embedding-2 --model rerank=rerank-2.5
 uv run --project intelligence scribe-eval answer --rankings benchmarks/runs/rankings-test.jsonl --split test \
-  --profile <chosen> --milestone-report --milestone-id final
+  --profile hybrid-rrf-rerank --milestone-report --milestone-id final
 
 # 4. render the tables from the persisted run directories (this is the only source for section 3)
 uv run --project intelligence scribe-eval report <run dirs...> --dataset benchmarks/datasets/golden-v1 --out docs/scribe2/benchmarks/final-generated.md

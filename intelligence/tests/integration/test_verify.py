@@ -223,7 +223,7 @@ async def test_supported_claim_with_valid_citation_is_verified_and_persisted(cli
         assert r.status_code == 200, r.text
         j = r.json()
         assert statuses(r) == ["VERIFIED", "PARTIAL", "UNSUPPORTED", "UNCITED"]
-        assert j["verifier"] == {"state": "ok", "model": "fake-verifier", "prompt_version": "claim-verify-v1"}
+        assert j["verifier"] == {"state": "ok", "model": "fake-verifier", "prompt_version": "claim-verify-v2"}
         assert j["claims"][0]["deterministic_ok"] is True and j["claims"][3]["deterministic_ok"] is None
         assert "quote" not in r.text
     assert 3 not in fv.claims_sent  # an uncited claim never reaches the verifier
@@ -233,7 +233,7 @@ async def test_supported_claim_with_valid_citation_is_verified_and_persisted(cli
     rows = await cur.fetchall()
     assert [r[3] for r in rows] == ["VERIFIED", "PARTIAL", "UNSUPPORTED", "UNCITED"]
     assert rows[0][:3] == (claims[0], ["E1"], True) and rows[2][1] == ["E1", "E2"]
-    assert rows[0][4:6] == ("fake-verifier", "claim-verify-v1") and rows[3][4:6] == (None, None)
+    assert rows[0][4:6] == ("fake-verifier", "claim-verify-v2") and rows[3][4:6] == (None, None)
     assert [str(x) for x in rows[0][6]] == [b["bundle"]]
     rb = await post(client, wid, {"message_ids": [b["message_id"], "nope"]}, path="/verify/read")
     assert rb.status_code == 200
@@ -312,7 +312,7 @@ async def test_timed_out_verifier_gives_unverified_never_verified(client, env, m
     assert statuses(r) == ["UNVERIFIED", "UNVERIFIED"] and r.json()["verifier"]["state"] == "timeout"
     assert r.json()["claims"][0]["deterministic_ok"] is True
     cur = await conn.execute("select status, verifier_model, prompt_version from claim_verifications where message_id=%s", (b["message_id"],))
-    assert set(await cur.fetchall()) == {("UNVERIFIED", "fake-verifier", "claim-verify-v1")}
+    assert set(await cur.fetchall()) == {("UNVERIFIED", "fake-verifier", "claim-verify-v2")}
 
 
 @pytest.mark.parametrize("raises", [RuntimeError("provider exploded with SECRET text"), vf.VerifierError("HTTP 500")])
@@ -434,3 +434,18 @@ async def test_persistence_is_replaced_on_reverify_and_cascades_with_the_message
     assert (await (await conn.execute("select count(*) from claim_verifications where workspace_id=%s", (wid,))).fetchone())[0] == n0
     await conn.execute("delete from chat_messages where id=%s", (b["message_id"],))
     assert (await (await conn.execute("select count(*) from claim_verifications where workspace_id=%s", (wid,))).fetchone())[0] == 0
+
+
+async def test_conflicts_survive_reverification_without_promoting_claims(client, env, monkeypatch):
+    conn, wid = env
+    b = await build(conn, wid)
+    use_verifier(monkeypatch, FakeVerifier(per_index={0: "CONTRADICTED", 1: "CONFLICTING_SOURCES", 2: "CONFLICTING_SOURCES"}))
+    for _ in range(2):
+        res = await post(client, wid, body(b, ["Leave is unlimited [E1].", "Leave is unlimited [E1][E2].", "Leave is short [E1]."]))
+        assert statuses(res) == ["UNSUPPORTED", "UNSUPPORTED", "UNVERIFIED"]
+    saved = await post(client, wid, {"message_ids": [b["message_id"]]}, path="/verify/read")
+    rows = saved.json()["messages"][b["message_id"]]
+    assert [row["verdict"] for row in rows] == ["CONTRADICTED", "CONFLICTING_SOURCES", None]
+    assert rows[0]["duration_ms"] == res.json()["duration_ms"] >= 0
+    cur = await conn.execute("select jsonb_array_length(parts) from chat_messages where id=%s", (b["message_id"],))
+    assert (await cur.fetchone())[0] == 1

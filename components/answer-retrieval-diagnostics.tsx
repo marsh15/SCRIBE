@@ -32,6 +32,7 @@ function SearchResult({ result, index }: { result: RagToolResult; index: number 
       <p className="break-words"><strong>Search query:</strong> {result.query || "Unavailable"}</p>
       <p>Status: {result.status}{result.message ? ` · ${result.message}` : ""}</p>
       {result.retrieval && <p className="break-words">Profile: {result.retrieval.profile}{result.retrieval.configHash ? ` · configuration ${result.retrieval.configHash}` : ""}{result.retrieval.degraded.length ? ` · degraded: ${result.retrieval.degraded.join(", ")}` : ""}</p>}
+      {result.retrieval?.snapshotAt && <p>Snapshot statement started at <time dateTime={result.retrieval.snapshotAt}>{result.retrieval.snapshotAt}</time></p>}
       {gate ? <p>Answerability: {gate.state} · {gate.reason}{gate.state !== "RETRIEVAL_FAILED" && <> · top rerank score {number(gate.topRerankScore)} · cutoff {number(gate.tau)}{gate.tauCalibrated ? "" : " (uncalibrated)"}{gate.gateDegraded ? " · rerank score unavailable" : ""}</>}</p> : <p className="text-muted-foreground">Answerability unavailable.</p>}
       {stages.length ? <div><p>Recorded stage timings (ms):</p><ul className="ml-3 list-disc">{stages.map(([key, value]) => <li key={key}>{STAGE_NAMES[key] ?? key}: {value}</li>)}</ul></div> : <p className="text-muted-foreground">Stage timings unavailable.</p>}
       {counts.length > 0 && <p>Recorded counts: {counts.map(([key, value]) => `${key}: ${value}`).join(" · ")}</p>}

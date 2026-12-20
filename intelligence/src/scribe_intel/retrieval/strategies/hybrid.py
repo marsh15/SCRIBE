@@ -110,6 +110,9 @@ def make_handler(p: RetrievalProfile) -> Handler:
             embed = asyncio.ensure_future(_first(ctx.embedder_for(1536).embed_queries([ctx.query])))
         try:
             async with snapshot_tx(ctx.pool, ctx.workspace_id) as conn:
+                # Timestamp of the statement that pinned this snapshot, independent of reranking and trace writes.
+                cur = await conn.execute("select current_setting('app.snapshot_statement')::timestamptz")
+                snapshot_at = (await cur.fetchone())[0].isoformat()
                 prof = await resolve_index_profile(conn, STRUCTURAL_INDEX)
                 read = await read_in_snapshot(conn, ctx.workspace_id, ctx.query, p, prof,
                                               source_ids=ctx.source_ids, query_vec=embed)
@@ -118,7 +121,9 @@ def make_handler(p: RetrievalProfile) -> Handler:
                 _release(embed)
 
         reranker = ctx.reranker_for(cfg.rerank_model) if cfg.rerank and cfg.rerank_model else None
-        return await finish_profile(p, ctx.query, read, reranker)
+        result = await finish_profile(p, ctx.query, read, reranker)
+        result.extra["snapshot_at"] = snapshot_at
+        return result
 
     return handler
 

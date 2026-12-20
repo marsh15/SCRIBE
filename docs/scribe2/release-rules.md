@@ -33,13 +33,13 @@ Details:
 
 ## Known limits: what a green gate means
 
-- **Power.** With about 40 validation cases, the interval for a true drop of a few points usually contains 0, so the gate passes with a WARN. R1 catches statistically evident regressions, not small ones. Growing the validation split (T28 added unreviewed cases) tightens it.
-- **Reviewed baseline.** The golden set is not yet human-reviewed (`benchmarks/datasets/golden-v1/REVIEW_FIRST.md`). Baseline creation refuses unreviewed cases in the selected split before replay, and arming requires explicit review and non-fake model metadata. Dataset-level descriptive metadata alone is insufficient: each evaluated case must be marked reviewed. INV-12 still bars the test split, which the gate refuses to score.
+- **Power.** With about 40 validation cases, the interval for a true drop of a few points usually contains 0, so the gate passes with a WARN. R1 catches statistically evident regressions, not small ones. Growing the reviewed validation split would tighten it.
+- **Reviewed baseline.** All 198 retained golden cases are marked reviewed. Baseline creation refuses unreviewed cases in the selected split before replay, and arming requires explicit review and non-fake model metadata. Dataset-level descriptive metadata alone is insufficient: each evaluated case must be marked reviewed. INV-12 still bars the test split, which the gate refuses to score.
 - **Scanned PDF.** OCR responses are not cached, so the scanned PDF fails to index in both the baseline and replay. It is recorded in the baseline's `failed_docs`; cases that need it count as misses on both sides.
 - **Rerank in the path.** A change to fusion changes what is sent to the reranker, so replay raises a cache miss (still a FAIL, with a refresh message). Use `--profile hybrid-rrf` (no rerank) to see a pure metric comparison of fusion changes without keys.
 - **Not a latency or cost gate.** The gate checks retrieval quality only.
 
-## Gate not armed
+## Current baseline and unarmed behavior
 
 Status: the gate is armed on 2026-12-15 on the reviewed validation split (`hybrid-rrf-rerank`, tau 0.654; baseline Recall@5 1.000, MRR 0.958 over 36 answerable cases). This section describes what happens when no real baseline is present.
 
@@ -66,4 +66,4 @@ uv run --project intelligence scribe-eval gate --database-url "$DATABASE_URL_TES
 git add benchmarks/gate/cache.jsonl.gz benchmarks/gate/baseline.json && git commit
 ```
 
-Do this after the golden-set review, so the baseline is built on reviewed data. Expected cost is one pass of corpus embeddings, validation queries and rerank calls. The committed cache should be a few MB (vectors rounded to 6 decimals, gzip).
+Do this after the golden-set review, so the baseline is built on reviewed data. Expected cost is one pass of corpus embeddings, validation queries and rerank calls. The committed cache should be a few MB (gzip, new recordings preserve full precision to avoid reranking changes on replay).

@@ -32,6 +32,7 @@ export type RagRetrievalMeta = {
   profile: string;
   configHash?: string | null;
   degraded: string[];
+  snapshotAt?: string;
   stageMs: Record<string, number>;
   counts: Record<string, number>;
 };

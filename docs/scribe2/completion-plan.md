@@ -1,6 +1,6 @@
 # Scribe 2.0 completion plan
 
-Updated 2026-11-10 (reconciled with the code; the per-item mapping to files, tests and commands is in [FINISH_PLAN.md](archive/FINISH_PLAN.md), the original release checklist in [HUMAN_TODO.md](archive/HUMAN_TODO.md)). Scribe is an evidence-first workspace for private documents: find an answer, open its exact source passage and version, and see which claims the evidence supports. Keep the existing Next.js, Python, Postgres/pgvector, Clerk and Blob architecture.
+See the current [release checklist](release-checklist.md). Original plan dated 2026-11-10 (reconciled with the code; the per-item mapping to files, tests and commands is in [FINISH_PLAN.md](archive/FINISH_PLAN.md), the original release checklist in [HUMAN_TODO.md](archive/HUMAN_TODO.md)). Scribe is an evidence-first workspace for private documents: find an answer, open its exact source passage and version, and see which claims the evidence supports. Keep the existing Next.js, Python, Postgres/pgvector, Clerk and Blob architecture.
 
 The rough plan largely describes mechanisms already implemented. Completion means proving their behavior and closing specific gaps, rather than adding another retrieval engine or provider. Repository tests and a successful build do not establish production readiness.
 
@@ -21,7 +21,7 @@ The rough plan largely describes mechanisms already implemented. Completion mean
 | Isolation of files, ingestion, versions, queue, purge and eval | TypeScript code runs through `scoped()`; the cross-workspace owner connection is import-restricted to an allow-list; the Python endpoints run as a real `scribe_app` login in local tests, which found and fixed an indexer read without workspace context | `scripts/test-chat-rls.py` (14 tests incl. guessed ids, revoked privileges, context reset), `scripts/test-python-rls.py` (154 tests), `__tests__/security/db-boundary.test.ts`. Not run on Neon. |
 | Lexical channel | Chat and the gate serve `hybrid-rrf-rerank` (default since 2026-12-13, `m1-decision.md`); the OR-ranked `*-v2` profiles remain available; candidate order no longer depends on random chunk UUIDs (found while preparing the gate) | `tests/retrieval/test_lexical_default_wiring.py`, `test_rrf.py`. Dev/validation comparison in `m1-decision.md` (small n, partly degraded reranker rows); not held-out. |
 | Lifecycle recovery gaps | Provider timeouts bounded and diagnosable; retry authorization | `tests/integration/test_lifecycle_recovery.py`, `__tests__/source-retry-authz.test.ts` |
-| Gate arming procedure | One preflighted script that never commits | `scripts/arm-gate.sh`, `tests/deployment/test_arm_gate_script.py`. Not run: needs keys and the validation review. |
+| Gate arming procedure | One preflighted script that never commits | `scripts/arm-gate.sh`, `tests/deployment/test_arm_gate_script.py`. The validation gate was armed on 2026-12-15. |
 | Deployment smoke | Update and delete steps added | `scripts/smoke.ts --lifecycle`, `DELETE /api/sources/[id]`. Not run against any deployment. |
 
 ## Remaining milestones, in order
@@ -38,17 +38,13 @@ Code status 2026-11-10: bootstrap, chat, file, ingestion, version, queue and pur
 
 **Completion evidence:** run every API and database cross-workspace test using real non-owner login credentials, verify pooled context resets, revoke access and retry guessed source/evidence IDs, then repeat on the isolated deployment. Existing application predicates remain necessary.
 
-### 3. Arm a defensible retrieval baseline
+### 3. Finish evaluation
 
-The validation labels have been reviewed. Review dev and test labels and supporting passages through `scribe-eval review`, recording reviewer decisions. Reserve test scoring for the final report. Use the existing immutable dense, lexical `or_rank`, hybrid and rerank profiles with controlled ingestion/chunking/embedding inputs. Configure a real reranker before claiming its results.
-
-Use [release-rules.md](release-rules.md) and [the gate procedure](../../benchmarks/gate/README.md) to record the real provider cache and write a reviewed baseline. Review baseline/cache changes as changes to the acceptance bar; repository code cannot substitute for reviewer approval or branch-protection settings. Demonstrate a deliberate retrieval regression is rejected in CI.
-
-**Completion evidence:** reviewed label provenance, pinned dataset/profile/model metadata, reproducible runs and confidence intervals, a committed real baseline/cache and an armed CI run. Ranking quality, real latency and cost remain **NOT MEASURED by this delivery**.
+All 198 retained cases are reviewed and the validation gate is armed. Keep the test split reserved for the owner's [final report](benchmarks/final.md). Repeat the legacy baseline with reviewed labels, preserve the run records and follow the written selection rule. Never tune on test results.
 
 ### 4. Complete advanced evidence diagnostics
 
-The per-answer inspector now covers sources, claim statuses and separate search diagnostics, including queries, candidate stage ranks/scores, answerability/reason/calibration, recorded timings and stored cost/source versions. Python retrieval traces are distinct from legacy `rag_traces`; the exact-trace endpoint never substitutes the chat's latest trace. Advanced details stay collapsed and authorize stored reads again. Explicit structured conflict explanations, verification latency and a retrieval snapshot cutoff are not currently persisted; do not infer them from a source timestamp or trace creation time.
+The per-answer inspector now covers sources, claim statuses and separate search diagnostics, including queries, candidate stage ranks/scores, answerability/reason/calibration, recorded timings and stored cost/source versions. Python retrieval traces are distinct from legacy `rag_traces`; the exact-trace endpoint never substitutes the chat's latest trace. Advanced details stay collapsed and authorize stored reads again. New hybrid searches include the timestamp of the SQL statement that pinned the snapshot. Claim verification v2 distinguishes direct contradictions and conflicting passages from missing support, and records elapsed time before persistence. Older answers may lack these fields.
 
 **Completion evidence:** a user can follow a claim to its exact versioned passage, understand missing or contradictory evidence and inspect the correct answer's retrieval. Exercise keyboard navigation, mobile layout, loading, failure and deleted-source states in the authenticated browser.
 

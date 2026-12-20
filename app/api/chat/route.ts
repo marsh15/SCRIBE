@@ -188,7 +188,7 @@ export async function POST(req: Request) {
     const baseModel = google(CHAT_MODEL_ID);
     const retrievalEngine = getRetrievalEngine();
     const model = shouldUseSupermemory(retrievalEngine, SUPERMEMORY_ENABLED)
-      ? withSupermemory(baseModel, userId, { conversationId: chatId ?? userId })
+      ? withSupermemory(baseModel, { namespace: userId, id: chatId ?? userId })
       : baseModel;
 
     // Save user message to DB immediately — BEFORE starting the stream.

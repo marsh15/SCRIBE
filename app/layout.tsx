@@ -1,3 +1,5 @@
+import { headers } from "next/headers";
+import { previewNonceEnabled } from "@/lib/csp";
 import type { Metadata } from "next";
 import "./globals.css";
 import { ClerkProvider } from "@clerk/nextjs";
@@ -32,13 +34,15 @@ export const metadata: Metadata = {
   robots: { index: true, follow: true },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const nonce = previewNonceEnabled() ? (await headers()).get("x-nonce") ?? undefined : undefined;
   return (
     <ClerkProvider
+      nonce={nonce}
       appearance={{
         variables: {
           colorPrimary: "#16191f",
@@ -52,6 +56,7 @@ export default function RootLayout({
       <html lang="en" suppressHydrationWarning className={`${publicSans.variable} ${jetbrainsMono.variable}`}>
         <body className="font-sans antialiased">
           <ThemeProvider
+            nonce={nonce}
             attribute="class"
             defaultTheme="light"
             enableSystem

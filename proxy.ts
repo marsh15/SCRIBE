@@ -1,3 +1,4 @@
+import { noncePolicy, previewNonceEnabled } from "./lib/csp";
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 
@@ -30,15 +31,25 @@ export default clerkMiddleware(async (auth, req) => {
         !pathname.startsWith("/api/") &&
         !pathname.startsWith("/trpc");
 
-    if (isServerAction) return NextResponse.next();
-
     const isMarketingRoute =
         pathname === "/" ||
         pathname.startsWith("/pricing") ||
         pathname.startsWith("/changelog");
 
-    if (!isPublicRoute(req) && !isMarketingRoute) {
+    if (!isServerAction && !isPublicRoute(req) && !isMarketingRoute) {
         await auth.protect();
+    }
+
+    if (previewNonceEnabled() && !pathname.startsWith("/api/") && !pathname.startsWith("/trpc")) {
+        const { nonce, policy } = noncePolicy();
+        const headers = new Headers(req.headers);
+        headers.delete("content-security-policy");
+        headers.set("content-security-policy-report-only", policy);
+        headers.set("x-nonce", nonce);
+        const response = NextResponse.next({ request: { headers } });
+        response.headers.set("Content-Security-Policy-Report-Only", policy);
+        response.headers.set("Cache-Control", "private, no-store");
+        return response;
     }
 });
 

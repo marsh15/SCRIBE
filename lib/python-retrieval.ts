@@ -293,6 +293,8 @@ export function buildPythonToolResult(query: string, res: PyRetrieveResponse, to
       profile: res.profile,
       configHash: res.config_hash ?? null,
       degraded,
+      ...(typeof res.meta?.snapshot_at === "string" && Number.isFinite(Date.parse(res.meta.snapshot_at))
+        ? { snapshotAt: res.meta.snapshot_at } : {}),
       stageMs,
       counts: res.counts ?? {},
     },

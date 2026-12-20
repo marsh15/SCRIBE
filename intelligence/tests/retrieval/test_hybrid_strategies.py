@@ -104,6 +104,8 @@ async def test_every_profile_is_served(client, seeded, fake_rerank, profile):
     j = r.json()
     assert j["profile"] == profile and j["degraded"] == [] and j["trace_id"] and j["candidates"]
     assert "context" in j and j["context"]["used_tokens"] <= j["context"]["budget_tokens"] == 6000
+    from datetime import datetime
+    assert datetime.fromisoformat(j["meta"]["snapshot_at"]).tzinfo is not None
     assert j["meta"]["profile_config_hash"] and j["meta"]["used_tokens"] == j["context"]["used_tokens"]
     assert {"fusion", "pack", "total", "request_total"} <= set(j["stage_ms"])
     assert all(isinstance(v, int) for v in j["stage_ms"].values())

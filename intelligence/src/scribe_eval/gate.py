@@ -107,13 +107,6 @@ class TrackingCache(DiskCache):
         return out
 
 
-class GateEmbeddingCache(DiskEmbeddingCache):
-    """Rounds recorded vectors to 6 decimals: halves the committed cache; cosine order is unaffected."""
-
-    def put(self, key: str, value: list[float]) -> None:
-        super().put(key, [round(float(x), 6) for x in value])
-
-
 def load_cache_file(path: Path, cache: DiskCache) -> int:
     """Import a ``.jsonl`` / ``.jsonl.gz`` cache file into the working sqlite cache."""
     opener = gzip.open if path.suffix == ".gz" else open
@@ -269,7 +262,8 @@ async def replay_retrieval(
     effective_tau = gate_cfg.tau if tau is None else tau
     rerank_model = profile.config.rerank_model if profile.config.rerank else None
 
-    embedder = providers.embedder(GateEmbeddingCache(cache))
+    # Rounding vectors only on disk can swap close candidates on replay and invalidate rerank keys.
+    embedder = providers.embedder(DiskEmbeddingCache(cache))
     if embedder.dimensions != 1536:  # type: ignore[attr-defined]
         raise GateError("the gate only supports the 1536-dimension structural-v1 index")
 
