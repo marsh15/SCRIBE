@@ -58,6 +58,8 @@ npm ci
 export OUT=~/scribe-rehearsal-$(date +%Y%m%d) && mkdir -p "$OUT"   # outside the repo: outputs describe production data
 ```
 
+In zsh, run `setopt interactivecomments` first: an interactive zsh otherwise treats the `# comments` in these commands as arguments (`U=$(...) # note` then leaves `U` unset). Do phases 1-10 on one day: the restore in phase 10 needs `$T0` to be inside the project's history retention window.
+
 Build the local reference schema for the diff in phase 4 (Docker test DB, name must contain `test`):
 
 ```bash
@@ -182,7 +184,20 @@ Pass: zero rows without a context, only that workspace's rows with it, and `t` f
 
 ## Phase 8: run the 2.0 app against the branch (local, legacy engines)
 
-Point a local dev server at the branch's **pooled** URL (`connection-string … --pooled`), with `INGEST_ENGINE=legacy` and `RETRIEVAL_ENGINE=legacy` (the cutover settings), plus Clerk development keys and the Gemini key. Those live in Vercel's Development environment: `vercel env pull` reads them, so whether to run it is your call. Then:
+Create `~/scribe-rehearsal.env` by hand, outside the repo, with **development** values and **no database URL**: `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY`, `BLOB_READ_WRITE_TOKEN` (not the Production one, so test uploads do not land in production storage), `CRON_SECRET` and `UPLOAD_SIGNING_SECRET` (any random strings; the second is only read by 1.0.1), and the `FEATURE_*` / `ENABLE_SUPERMEMORY` flags as Production has them.
+
+An upload only leaves `uploading` when Vercel Blob can call `POST /api/sources/upload-complete`, and Blob cannot reach `localhost`. So start a tunnel in a second terminal, `cloudflared tunnel --url http://localhost:3000`, and pass its URL as `NEXT_PUBLIC_APP_URL`. The tunnel makes the dev server public while it runs: stop it as soon as the checks are done.
+
+Then start 2.0 against the branch's **pooled** URL with the cutover engines:
+
+```bash
+set -a; source ~/scribe-rehearsal.env; set +a
+export NEON_DATABASE_URL=$(printf '%s' "$BRANCH_URL" | sed -E 's#@(ep-[^.]+)\.#@\1-pooler.#')
+export INGEST_ENGINE=legacy RETRIEVAL_ENGINE=legacy
+NEXT_PUBLIC_APP_URL='<tunnel url>' npm run dev
+```
+
+In the browser, on `http://localhost:3000`:
 
 - sign in, upload a small PDF, wait for `ready`, ask a question that cites it, delete it;
 - check that the request limits count: `psql "$BRANCH_URL" -X -c "SELECT action, window_seconds, count FROM rate_limits ORDER BY 1, 2"` lists `chat` (60 and 86400 seconds) and `upload` (3600 seconds);
@@ -196,21 +211,18 @@ Do **not** test this through a Vercel preview yet: Preview and Production share 
 
 This proves that the 1.0.1 rollback build (branch `rollback/1.0-compat`, commit `baa1634`, which is `0edddb1` plus the one-line upload fix and a test) still works on the migrated schema because of 0020 and that fix. Run it after phases 3-6 (migrated, journal registered, backfilled) and before the restore in phase 10. The branch must exist locally (or be pushed, then use `origin/rollback/1.0-compat`).
 
+Use the shell from phase 8: it already has the development values and the branch's pooled `NEON_DATABASE_URL`. Start a new tunnel to port 3001 (`cloudflared tunnel --url http://localhost:3001`), then:
+
 ```bash
-git worktree add ../scribe-1.0.1 rollback/1.0-compat
+git worktree list                                             # is rollback/1.0-compat already checked out somewhere?
+git worktree add ../scribe-1.0.1 rollback/1.0-compat          # only if it is not; otherwise use the listed folder below
 cd ../scribe-1.0.1 && npm ci
-# 1.0 variable names (.env.example in that checkout). Values: Clerk DEVELOPMENT keys, the Gemini key, a Blob token from the
-# Vercel Development environment (not the Production one, so test uploads do not land in production storage), and the
-# FEATURE_* / ENABLE_SUPERMEMORY flags as Production has them. Use the branch's POOLED url, as production does.
-NEON_DATABASE_URL="<branch pooled url>" GOOGLE_GENERATIVE_AI_API_KEY=... BLOB_READ_WRITE_TOKEN=... UPLOAD_SIGNING_SECRET=... \
-CRON_SECRET=... NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=... CLERK_SECRET_KEY=... NEXT_PUBLIC_APP_URL=http://localhost:3001 \
-FEATURE_ASYNC_INGESTION_ENABLED=... FEATURE_BILLING_ENABLED=... FEATURE_PUBLIC_LANDING_ENABLED=... ENABLE_SUPERMEMORY=... \
-npm run dev -- -p 3001
+NEXT_PUBLIC_APP_URL='<tunnel url>' npm run dev -- -p 3001
 ```
 
 In the browser on `http://localhost:3001`: sign in, create a chat, ask a question that makes it search your documents, and upload a small file. In 1.0 the browser calls `POST /api/sources/reserve` (creates the `files` row as `uploading` and returns a client token), uploads straight to Vercel Blob, and then Vercel Blob calls `POST /api/sources/upload-complete` (`onUploadCompleted` -> `completeSourceUpload` in `lib/ingestion/source-intake.ts`), which flips the file to `queued` and inserts the `ingestion_jobs` row, the statement 1.0.1 changed. The browser then calls `POST /api/sources/process-now`, which only claims jobs that already exist. Blob cannot reach `localhost`, so trigger the completion one of two ways:
 
-- **Tunnel (closest to production).** Start a tunnel to port 3001 (for example `cloudflared tunnel --url http://localhost:3001`) and start the dev server with `NEXT_PUBLIC_APP_URL=<tunnel url>`. The callback URL is built from it at reservation time, so set it before you upload.
+- **Tunnel (closest to production).** The commands above do this. The callback URL is built from `NEXT_PUBLIC_APP_URL` at reservation time, so set it before you upload.
 - **Replay the callback yourself.** Upload from the browser as above (the file stays `uploading`), then post the callback body signed the way Blob signs it: header `x-vercel-signature` = hex HMAC-SHA256 of the exact JSON body string, keyed with `BLOB_READ_WRITE_TOKEN`. The body is `{"type":"blob.upload-completed","payload":{"blob":{"url":"<blob url>","pathname":"<uploadPath from the reserve response>"},"tokenPayload":"{\"sourceId\":<files.id>,\"userId\":\"<$U>\"}"}}`. The blob must really exist (the handler reads its metadata), so the browser upload has to have finished. Get the blob url and `uploadPath` from the browser network tab.
 
 Then check where those rows landed (`$U` = the Clerk user id of the user you signed in with):
@@ -227,15 +239,15 @@ UNION ALL SELECT 'rag_traces', count(*), count(*) FILTER (WHERE workspace_id IN 
 SQL
 ```
 
-Then check the upload completion (`$F` = the uploaded file's id, `files.id`):
+Then check the upload completion (the newest file on the branch is the one you just uploaded):
 
 ```bash
-psql "$BRANCH_URL" -X -v f="$F" -c "SELECT (SELECT status FROM files WHERE id = :f) AS file_status, (SELECT count(*) FROM ingestion_jobs WHERE file_id = :f) AS job_rows"
+psql "$BRANCH_URL" -X -c "SELECT f.id, f.status AS file_status, (SELECT count(*) FROM ingestion_jobs j WHERE j.file_id = f.id) AS job_rows FROM files f ORDER BY f.id DESC LIMIT 1"
 ```
 
 Then start the 2.0 dev server as in phase 8 with the same Clerk development keys, sign in as the same user, and check that the chat and the uploaded file are listed.
 
-Clean up: stop the 1.0.1 dev server and any tunnel, then `cd - && git worktree remove --force ../scribe-1.0.1`.
+Clean up: stop the dev servers and any tunnel and go back to the 2.0 checkout. Run `git worktree remove ../scribe-1.0.1` only if you added that worktree in this phase.
 
 Pass, all of:
 1. Sign-in, creating a chat and asking a question work in 1.0.1 with no database error in the dev server log, and the upload reservation returns a source id.
@@ -247,12 +259,12 @@ Pass, all of:
 
 ## Phase 10: rehearse the Neon restore
 
-The Neon point-in-time restore stays the fallback rollback: it is the only option if a migration fails or corrupts data, or if phase 9 fails. Practise it here. Check the flags with `npx neonctl@latest branches restore --help` first:
+The Neon point-in-time restore stays the fallback rollback: it is the only option if a migration fails or corrupts data, or if phase 9 fails. Practise it here, with every dev server stopped. Check the flags with `npx neonctl@latest branches restore --help` first:
 
 ```bash
 npx neonctl@latest branches restore "$BRANCH" "^self@$T0" --project-id "$NEON_PROJECT" --preserve-under-name "$BRANCH-migrated"
 psql "$BRANCH_URL" -X -f scripts/neon-rehearsal/precheck.sql | tee "$OUT/precheck-after-restore.txt"
-diff <(grep -v -i 'size\|kB\|MB\|bytes' "$OUT/precheck.txt") <(grep -v -i 'size\|kB\|MB\|bytes' "$OUT/precheck-after-restore.txt")
+diff <(grep -viE 'size|kB|MB|bytes' "$OUT/precheck.txt") <(grep -viE 'size|kB|MB|bytes' "$OUT/precheck-after-restore.txt")
 ```
 
 Pass: precheck section 4 shows no 2.0 objects again, and section 5 matches the first precheck. Record how long the restore took. Also write down the project's **history retention window** (Neon project settings). A production rollback is only possible within it, so the go/no-go decision after cutover must fall inside that window.
@@ -260,8 +272,8 @@ Pass: precheck section 4 shows no 2.0 objects again, and section 5 matches the f
 ## Phase 11: record and clean up
 
 1. Fill the results table below and keep `$OUT` (it holds row counts, not document content).
-2. Delete both branches: `npx neonctl@latest branches delete "$BRANCH" --project-id "$NEON_PROJECT"`, and the same for `"$BRANCH-migrated"`.
-3. Locally: `PGPASSWORD=scribe psql -h localhost -p 54329 -U scribe -d postgres -c 'DROP DATABASE scribe_ref_test'`.
+2. Delete both branches: list them first (`branches list`) and check the names, then `npx neonctl@latest branches delete "$BRANCH" --project-id "$NEON_PROJECT"`, and after it the same for `"$BRANCH-migrated"`.
+3. Locally: `PGPASSWORD=scribe psql -h localhost -p 54329 -U scribe -d postgres -c 'DROP DATABASE scribe_ref_test'`, delete `~/scribe-rehearsal.env`, and `unset BRANCH_URL APP_URL PW NEON_DATABASE_URL`.
 
 | Check | Result |
 |---|---|
