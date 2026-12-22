@@ -1,6 +1,7 @@
 "use client";
 
-import { ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { useCallback, type ReactNode } from "react";
 import { Group, Panel, Separator, useGroupRef } from "react-resizable-panels";
 import type { UIMessage } from "@ai-sdk/react";
 import { Sidebar } from "@/components/sidebar";
@@ -106,9 +107,23 @@ export function ThreePaneLayout({
   const [mobilePane, setMobilePane] = useState<"sources" | "chat" | "evidence">(
     "chat",
   );
-  // Exactly one layout tree is mounted: rendering both and hiding one with CSS would mount the page (and its
-  // chat stream) twice.
+  // Exactly one layout tree is mounted. The page itself (`children`: the chat stream and its unsent draft) is
+  // rendered once, through a portal into `chatHost`, and that element is moved into whichever slot is current.
+  // Switching mobile panes or crossing the desktop breakpoint therefore never remounts it.
   const [isDesktop, setIsDesktop] = useState(false);
+  const [chatHost] = useState<HTMLDivElement | null>(() => {
+    if (typeof document === "undefined") return null;
+    const host = document.createElement("div");
+    host.className = "flex h-full min-h-0 min-w-0 flex-col";
+    host.dataset.chatHost = "";
+    return host;
+  });
+  const attachChatHost = useCallback(
+    (slot: HTMLElement | null) => {
+      if (slot && chatHost && chatHost.parentElement !== slot) slot.appendChild(chatHost);
+    },
+    [chatHost],
+  );
   useEffect(() => {
     const query = window.matchMedia("(min-width: 1024px)");
     const sync = () => setIsDesktop(query.matches);
@@ -178,20 +193,29 @@ export function ThreePaneLayout({
     <div className="h-dvh w-full overflow-hidden bg-background text-foreground">
       {!isDesktop ? (
         <div className="flex h-full flex-col">
-          <main className="min-h-0 flex-1">
-            {mobilePane === "sources" &&
-              (renderSidebar ? (
-                renderSidebar({ onResetLayout: () => {} })
-              ) : (
-                <Sidebar />
-              ))}
-            {mobilePane === "chat" && children}
+          <main className="relative min-h-0 flex-1">
+            {mobilePane === "sources" && (
+              <div className="absolute inset-0">
+                {renderSidebar ? renderSidebar({ onResetLayout: () => {} }) : <Sidebar />}
+              </div>
+            )}
+            {/* Kept mounted while another pane is shown. `invisible` + `inert` hide it from sight, focus and
+                assistive technology but keep its scroll position, draft and any answer still streaming. */}
+            <div
+              ref={attachChatHost}
+              data-pane="chat"
+              inert={mobilePane !== "chat"}
+              aria-hidden={mobilePane !== "chat" ? true : undefined}
+              className={cn("absolute inset-0 bg-background", mobilePane !== "chat" && "invisible")}
+            />
             {mobilePane === "evidence" && (
-              <RAGInspector
-                messages={messages}
-                status={status}
-                chatId={chatId}
-              />
+              <div className="absolute inset-0 bg-background">
+                <RAGInspector
+                  messages={messages}
+                  status={status}
+                  chatId={chatId}
+                />
+              </div>
             )}
           </main>
           <nav
@@ -261,9 +285,7 @@ export function ThreePaneLayout({
             <ResizeHandle />
 
             <Panel id="main" defaultSize={`${layout.main}%`} minSize="40%">
-              <div className="flex h-full min-w-0 flex-col overflow-hidden bg-background">
-                {children}
-              </div>
+              <div ref={attachChatHost} className="flex h-full min-w-0 flex-col overflow-hidden bg-background" />
             </Panel>
 
             <ResizeHandle />
@@ -285,6 +307,7 @@ export function ThreePaneLayout({
           </Group>
         </div>
       )}
+      {chatHost && createPortal(children, chatHost)}
     </div>
   );
 }
