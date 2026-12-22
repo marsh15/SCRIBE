@@ -204,7 +204,10 @@ async def run_step(
         stage, ver_id, gen_id, attempts = j
         out["attempts"] = attempts
         if f is None or f[4] is not None:
-            await _terminal(conn, wid, fence, "cancelled", "CANCELLED", "SOURCE_DELETED", "source was deleted")
+            async with conn.transaction():
+                await _terminal(conn, wid, fence, "cancelled", "CANCELLED", "SOURCE_DELETED", "source was deleted")
+                if gen_id:
+                    await fail_generation(conn, wid, file_id, gen_id, "SOURCE_DELETED", "source was deleted", cancelled=True)
             return {**out, "outcome": "cancelled", "stage": "CANCELLED", "more": await more_work(conn)}
         name, mime, storage_url, storage_key, _, user_id = f
         async with conn.transaction():  # fenced: show "processing" only while we really hold the lease
@@ -293,11 +296,14 @@ async def run_step(
     except ActivationRefused as exc:
         status = "cancelled" if exc.code == "SOURCE_DELETED" else "superseded"
         try:
-            await _terminal(conn, wid, fence, status, status.upper(), exc.code, exc.message)
+            async with conn.transaction():
+                await _terminal(conn, wid, fence, status, status.upper(), exc.code, exc.message)
+                if gen_id:
+                    await fail_generation(conn, wid, file_id, gen_id, exc.code, exc.message, cancelled=True)
+        except psycopg.Error:
+            return {**out, "outcome": "lease_held_until_sweep"}
         except LeaseLost:
             return {**out, "outcome": "lease_lost"}
-        if gen_id:
-            await _safe(fail_generation(conn, wid, file_id, gen_id, exc.code, exc.message, cancelled=True))
         return {**out, "outcome": status, "error_code": exc.code, "more": await more_work(conn)}
     except IndexerError as exc:
         if exc.code in ("TIME_BUDGET", "OCR_PENDING"):
@@ -312,13 +318,6 @@ async def run_step(
         return await _handle_failure(conn, wid, fence, file_id, gen_id, out, attempts, exc, rng)
 
 
-async def _safe(coro) -> None:
-    try:
-        await coro
-    except psycopg.Error:
-        pass
-
-
 async def _handle_failure(conn, wid, fence, file_id, gen_id, out, attempts, exc, rng) -> dict[str, Any]:
     code, message = error_from_exception(exc)
     d = decide(code, attempts, rng)
@@ -328,15 +327,16 @@ async def _handle_failure(conn, wid, fence, file_id, gen_id, out, attempts, exc,
             await _schedule_retry(conn, wid, fence, code, message, d.delay_minutes)
             return {**out, "outcome": "retry_scheduled", "retry_in_minutes": d.delay_minutes,
                     "more": await more_work(conn)}
-        await _terminal(conn, wid, fence, "failed", "FAILED", code, message)
+        async with conn.transaction():
+            await _terminal(conn, wid, fence, "failed", "FAILED", code, message)
+            if gen_id:
+                await fail_generation(conn, wid, file_id, gen_id, code, message)
+            else:
+                await _fail_file(conn, wid, file_id, message)
     except LeaseLost:
         return {**out, "outcome": "lease_lost"}
     except psycopg.Error:
         return {**out, "outcome": "lease_held_until_sweep"}  # database down: the sweep will requeue the job
-    if gen_id:
-        await _safe(fail_generation(conn, wid, file_id, gen_id, code, message))
-    else:
-        await _safe(_fail_file(conn, wid, file_id, message))
     return {**out, "outcome": "failed", "stage": "FAILED", "more": await more_work(conn)}
 
 

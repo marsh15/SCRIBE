@@ -14,7 +14,7 @@ This runbook is the sequencing layer over [neon-rehearsal.md](neon-rehearsal.md)
 | Rollback build (1.0.1) | branch `rollback/1.0-compat`, commit `baa1634`. Works on the migrated schema only because migration 0020 is applied. |
 | Migrations to run on production | 0008 through 0020, in journal order, by `scripts/neon-rehearsal/apply.sh` (never `scripts/apply-migrations.sh`, which starts with `DROP SCHEMA public CASCADE`). |
 | Crons to avoid | 00:00 and 01:00 UTC (05:30 and 06:30 IST). |
-| Flags at cutover | `INGEST_ENGINE=legacy`, `RETRIEVAL_ENGINE=legacy`, `FEATURE_BILLING_ENABLED` off. Flip to `python` later, preview first. |
+| Flags at cutover | `INGEST_ENGINE=legacy`, `RETRIEVAL_ENGINE=legacy`, `FEATURE_BILLING_ENABLED` off. Flip both to `python` together later, preview first (step 7). |
 
 ## Gate: do not start until all are true
 
@@ -107,12 +107,26 @@ psql "$PROD_URL" -X -f scripts/neon-rehearsal/postcheck.sql                     
 
 **STOP: verify.** The second backfill run reports `filesSeen 0`; postcheck section 7 shows 0 `without_version` and 0 `without_active_legacy_index` for ready files. Run the legacy-engine parts of the smoke (`scripts/smoke.ts` without `--lifecycle`) against production with a real account.
 
-## Step 7. Engines (separate decisions, days apart)
+## Step 7. Engines (one switch, both flags together)
 
-1. Set `INGEST_ENGINE=python` on the **preview** first and repeat the lifecycle smoke. Only then set it on production. Once it is `python`, a code-only rollback is no longer clean (limit b below).
-2. Set `RETRIEVAL_ENGINE=python` only after the golden-set review and the lexical evaluation in `benchmarks/m1-decision.md`; the answers change.
+Each engine writes an index only its own search reads: legacy ingestion fills `documents`, Python ingestion fills `structural-v1`. A mixed pair would mark uploads ready and never find them in chat, so the app refuses to start unless `INGEST_ENGINE` equals `RETRIEVAL_ENGINE` (and, for `python`, `INTERNAL_SERVICE_SECRET` is set). Existing Sources have no `structural-v1` index until part 3 builds it. **Between parts 2 and 3 they cannot be searched**, so use a quiet window and run the parts back to back.
 
-**STOP: verify after each flip.** Smoke passes; the Vercel logs show no `ingest step failed`; the daily sweep route answers 200.
+Prerequisites: the golden-set review and the lexical evaluation in `benchmarks/m1-decision.md` are done (the answers change), and `VOYAGE_API_KEY` is set.
+
+1. **Preview.** Set both flags to `python`, repeat the lifecycle smoke, then run part 3 against the preview database and note how long it takes. That is the length of the production window.
+2. **Production.** Set both flags to `python` and redeploy once. From here a code-only rollback is no longer clean (limit b below).
+3. **Build the new index for existing Sources, immediately.** Do not queue these jobs while the flags are still `legacy`: the legacy worker would claim them.
+
+   ```bash
+   (cd intelligence && uv run python -m scribe_ingest.upgrade --database-url "$PROD_URL" backfill --dry-run)
+   (cd intelligence && uv run python -m scribe_ingest.upgrade --database-url "$PROD_URL" backfill)
+   curl -fsS -X POST -H "Authorization: Bearer $CRON_SECRET" https://<host>/api/internal/ingest/tick   # starts the chain
+   (cd intelligence && uv run python -m scribe_ingest.upgrade --database-url "$PROD_URL" progress)     # repeat until nothing is building
+   ```
+
+**STOP: verify.** `progress` shows no `pending`, `building` or `stalled`; Sources listed as `no_blob` or `reupload` stay unsearchable until their owner uploads the file again. Smoke passes; the Vercel logs show no `ingest step failed`; the daily sweep route answers 200.
+
+To go back, set both flags to `legacy` together. Sources uploaded while on `python` have no `documents` rows and will not be found until re-uploaded.
 
 ## Rollback
 

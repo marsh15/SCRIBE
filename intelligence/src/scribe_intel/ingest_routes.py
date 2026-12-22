@@ -78,13 +78,14 @@ async def ingest_source(body: IngestSourceBody, principal: Principal = Depends(r
             except BlobDownloadError as exc:
                 raise _fail(503 if exc.retryable else 422, "STORAGE_UNAVAILABLE" if exc.retryable else "INVALID_DOCUMENT",
                             str(exc), exc.retryable) from None
-            ver = await register_version(conn, wid, body.source_id, data, mime,
-                                         created_by=principal.sub, storage_key=storage_key)
-            if body.version_id is not None and body.version_id != ver.id:
-                raise _fail(409, "VERSION_MISMATCH", "stored bytes do not match the requested version", False)
+            async with conn.transaction():
+                ver = await register_version(conn, wid, body.source_id, data, mime,
+                                             created_by=principal.sub, storage_key=storage_key)
+                if body.version_id is not None and body.version_id != ver.id:
+                    raise _fail(409, "VERSION_MISMATCH", "stored bytes do not match the requested version", False)
             profile = await load_index_profile(conn)
             res = await build_generation(conn, wid, body.source_id, ver, data, mime, embedder, name=name,
-                                         profile=profile, deadline=time.monotonic() + TIME_BUDGET_S, ocr=ocr,
+                                         profile=profile, deadline=started + TIME_BUDGET_S, ocr=ocr,
                                          usage_user_id=principal.sub)
     except HTTPException:
         raise

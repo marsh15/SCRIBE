@@ -7,7 +7,6 @@ vi.mock("@/lib/db-config", () => ({
   db: {},
 }));
 vi.mock("@/lib/workspace", () => ({ resolveWorkspace: mocks.resolveWorkspace }));
-vi.mock("@/lib/db-compat", () => ({ ensureDocumentsChunkIndexSchema: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ isNotAuthenticatedError: (e: unknown) => e instanceof Error && e.message === "NOT_AUTH" }));
 
 import {

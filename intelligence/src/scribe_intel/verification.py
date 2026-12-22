@@ -445,9 +445,13 @@ async def verify_claims(
     await _assert_bundles(conn, wid, bundle_ids)
     stored = await _load_items(conn, wid, bundle_ids) if bundle_ids else {}
     declared: dict[str, tuple[uuid.UUID, DeclaredItem]] = {}
+    duplicates: set[str] = set()
     for b in bundles:
         for it in b.items:
-            declared.setdefault(it.label, (b.bundle_id, it))
+            if it.label in declared:
+                duplicates.add(it.label)
+            else:
+                declared[it.label] = (b.bundle_id, it)
 
     results: list[ClaimResult] = []
     eligible: list[ClaimResult] = []
@@ -459,7 +463,8 @@ async def verify_claims(
         failures = []
         for label in labels:
             bid_decl = declared.get(label)
-            code = check_item(stored.get((bid_decl[0], label)) if bid_decl else None, bid_decl[1] if bid_decl else None)
+            code = ("duplicate_label" if label in duplicates else
+                    check_item(stored.get((bid_decl[0], label)) if bid_decl else None, bid_decl[1] if bid_decl else None))
             if code:
                 failures.append({"label": label, "code": code})
         r = ClaimResult(c.index, c.text, INVALID_CITATION if failures else UNVERIFIED, labels, not failures, failures)
@@ -474,7 +479,8 @@ async def verify_claims(
             state = "no_provider"
         else:
             model = verifier.model
-            quotes = {it.label: it.quote for it in stored.values() if it.quote is not None}
+            quotes = {label: stored[(bid, label)].quote for label, (bid, _) in declared.items()
+                      if (bid, label) in stored and stored[(bid, label)].quote is not None}
             prompt = build_prompt([(r.index, r.text, r.labels) for r in to_send], quotes)
             for r in to_send:
                 r.verifier_model, r.prompt_version = model, PROMPT_VERSION

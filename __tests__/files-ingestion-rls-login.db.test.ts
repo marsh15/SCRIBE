@@ -48,7 +48,6 @@ vi.mock("@/lib/billing/usage", () => ({
 vi.mock("@/lib/uploads/limits", () => ({ getUserMaxUploadBytes: async () => ({ maxBytes: 1e9, maxMb: 1000, planCode: "free" }) }));
 vi.mock("@vercel/blob/client", () => ({ generateClientTokenFromReadWriteToken: async () => "client-token" }));
 vi.mock("@/lib/ingestion/tick", () => ({ fireTick: vi.fn() }));
-vi.mock("@/lib/db-compat", () => ({ ensureDocumentsChunkIndexSchema: vi.fn() }));
 vi.mock("@/lib/ingestion/extract", () => ({ extractTextFromBuffer: async () => ({ extractedText: "hello", numPages: 1 }) }));
 vi.mock("@/lib/chunking", () => ({ chunkContent: async () => [{ content: "hello", metadata: { chunkIndex: 0 } }] }));
 vi.mock("@/lib/embeddings", () => ({ generateEmbeddings: async () => [Array(3072).fill(0.1)] }));
@@ -197,6 +196,23 @@ describe.skipIf(!enabled)("files and ingestion under RLS with a non-owner login"
     expect(summary.purged).toBeGreaterThanOrEqual(1);
     expect(admin("select count(*) from files where id = $1", [fileB])[0][0]).toBe(0);
     expect(h.contextAfter).toBe("");
+  });
+
+  it("requeues a timed-out legacy job until the attempt limit, then fails it", async () => {
+    as("user_a", WA);
+    const stuck = (attempts: number) => {
+      const id = Number(admin("insert into files(name,type,size,user_id,workspace_id,status,storage_url) values ('slow.pdf','application/pdf',2,'user_a',$1,'processing','https://blob.example/slow.pdf') returning id", [WA])[0][0]);
+      admin("insert into ingestion_jobs(file_id,status,attempts,started_at) values ($1,'processing',$2,now() - interval '1 hour')", [id, attempts]);
+      return id;
+    };
+    const state = (id: number) => admin("select f.status, j.status, j.attempts from files f join ingestion_jobs j on j.file_id = f.id where f.id = $1", [id])[0];
+    const exhausted = stuck(5);
+    await runQueuedSourceIntake(1, { userId: "user_a", workspaceId: WA, sourceId: exhausted });
+    expect(state(exhausted)).toEqual(["failed", "failed", 5]);
+    const retryable = stuck(4);
+    await runQueuedSourceIntake(1, { userId: "user_a", workspaceId: WA, sourceId: retryable });
+    expect(state(retryable)).toEqual(["ready", "completed", 5]);
+    admin("delete from files where id in ($1,$2)", [exhausted, retryable]);
   });
 
   it("revoked privileges fail closed", async () => {

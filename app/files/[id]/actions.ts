@@ -6,7 +6,6 @@ import { files, documents } from "@/lib/db-schema";
 import { eq, and, sql, isNull } from "drizzle-orm";
 import { isNotAuthenticatedError } from "@/lib/auth";
 import { resolveWorkspace } from "@/lib/workspace";
-import { ensureDocumentsChunkIndexSchema } from "@/lib/db-compat";
 import {
     getOcrSummary,
     getSourceHeader,
@@ -71,8 +70,6 @@ export async function getFileWithChunks(fileId: number) {
                 hasStorageUrl: file.hasStorageUrl,
             };
         }
-
-        await ensureDocumentsChunkIndexSchema();
 
         const [chunks] = await ws.batch([db
             .select({
