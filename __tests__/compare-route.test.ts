@@ -9,6 +9,9 @@ vi.mock("@/lib/workspace", () => ({ resolveWorkspace: mocks.resolveWorkspace }))
 vi.mock("@/lib/auth", () => ({
   isNotAuthenticatedError: (e: unknown) => e instanceof Error && e.message === "not_authenticated",
 }));
+const takeRateLimit = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/rate-limit", async (original) => ({ ...(await original<typeof import("@/lib/rate-limit")>()), takeRateLimit }));
+vi.mock("@/lib/db-config", () => ({ db: {} }));
 vi.mock("@/lib/intelligence-client", () => ({ callIntelligence: mocks.callIntelligence }));
 
 import { POST } from "@/app/api/compare/route";
@@ -20,6 +23,7 @@ const OK = { compare_id: "c1", profiles: ["dense-only", "hybrid-rrf"], profile_r
 
 beforeEach(() => {
   vi.clearAllMocks();
+  takeRateLimit.mockResolvedValue(null);
   mocks.resolveWorkspace.mockResolvedValue({ userId: "user_1", workspaceId: "w-1" });
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
@@ -36,6 +40,15 @@ describe("POST /api/compare", () => {
   it("is 400 for a body that is not a JSON object", async () => {
     expect((await post(null, "not json")).status).toBe(400);
     expect((await post([1, 2])).status).toBe(400);
+    expect(mocks.callIntelligence).not.toHaveBeenCalled();
+  });
+
+  it("is 429 with a wait time over the limit and never calls the service", async () => {
+    takeRateLimit.mockResolvedValue(42);
+    const res = await post({ query: "q", profiles: ["dense-only", "hybrid-rrf"] });
+    expect(res.status).toBe(429);
+    expect((await res.json()).error).toEqual({ code: "RATE_LIMITED", message: "Too many requests. Try again in 42 seconds.", retryAfter: 42 });
+    expect(takeRateLimit).toHaveBeenCalledWith("user_1", "compare");
     expect(mocks.callIntelligence).not.toHaveBeenCalled();
   });
 

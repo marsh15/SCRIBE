@@ -120,6 +120,7 @@ vi.mock("@vercel/blob/client", async () => ({
 vi.mock("@/lib/flags", () => ({ flags: { billingEnabled: true } }));
 vi.mock("@/lib/billing/gateways/razorpay", () => ({ createRazorpayOrder: vi.fn(), createRazorpayPortalLink: vi.fn(), fetchRazorpayOrder: vi.fn(), RAZORPAY_ORDER_ID: /^order_[A-Za-z0-9]{6,40}$/ }));
 vi.mock("@/lib/billing/portal", () => ({ isBillingPortalAvailable: () => true }));
+vi.mock("@/lib/rate-limit", () => ({ takeRateLimit: async () => null, rateLimitMessage: () => "" }));
 vi.mock("@/lib/billing/store", () => ({
   claimPaymentEvent: S.claimPaymentEvent,
   markPaymentEventProcessed: vi.fn(),
