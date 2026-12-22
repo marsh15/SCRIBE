@@ -221,7 +221,7 @@ class GeminiEmbedder:
     def _classify(resp: httpx.Response) -> EmbeddingError:
         code = resp.status_code
         if code == 429:
-            return EmbeddingError("RATE_LIMITED", f"embedding provider rate limited (HTTP 429)", retryable=True)
+            return EmbeddingError("RATE_LIMITED", "embedding provider rate limited (HTTP 429)", retryable=True)
         if code in (401, 403):
             return EmbeddingError("AUTH", f"embedding provider rejected credentials (HTTP {code})", retryable=False)
         if code in (408, 409) or code >= 500:

@@ -305,3 +305,19 @@ async def test_provider_call_yields_before_reserved_persistence_time(env):
     result = await run_step(conn, SlowEmbedder(), download=dl(doc(1)), budget_s=21)
     assert result["outcome"] == "yielded"
     assert (await job(conn, jid))[0] == "queued"
+
+
+async def test_embedding_that_hangs_for_a_fair_share_of_time_counts_as_an_attempt(env, monkeypatch):
+    from scribe_ingest import indexer
+
+    monkeypatch.setattr(indexer, "FAIR_CALL_S", 0.0)
+    monkeypatch.setattr(indexer, "PERSIST_RESERVE_S", 0.0)
+    conn, wid = env
+    _, jid = await make_job(conn, wid)
+
+    class Hangs(FakeEmbedder):
+        async def embed_documents(self, *args, **kwargs):
+            await asyncio.sleep(30)
+
+    r = await run_step(conn, Hangs(), download=dl(doc(1)), budget_s=5)
+    assert r["outcome"] == "retry_scheduled" and r["attempts"] == 1

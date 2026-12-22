@@ -22,8 +22,9 @@ import asyncio
 import hashlib
 import time
 import uuid
+from collections.abc import Awaitable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, TypeVar
 
 import psycopg
 from psycopg.types.json import Jsonb
@@ -35,7 +36,11 @@ from .errors import IngestError
 from .model import ParsedDocument
 from .ocr import OCR_PAGES_PER_STEP, OcrClient, OcrError, apply_ocr, check_ocr_limit, clean_ocr_text, render_page_png
 
+T = TypeVar("T")
+
 INDEX_PROFILE_NAME = "structural-v1"
+PERSIST_RESERVE_S = 20.0  # kept free at the end of a step for the final writes
+FAIR_CALL_S = 90.0  # one full provider HTTP timeout; see _within_budget
 OCR_UNAVAILABLE_MESSAGE = "Text recognition for scanned pages is not available on this server."
 PERMANENT_CODES = {
     "INVALID_DOCUMENT", "UNSUPPORTED_FORMAT", "RESOURCE_LIMIT", "EMPTY_EXTRACTION",
@@ -373,6 +378,21 @@ async def _save_ocr_page(
                 (usage_user_id, str(source_id), f"gen:{generation_id}:ocr:{page}"))
 
 
+async def _within_budget(call: Awaitable[T], deadline: float | None, *, pending: IndexerError, slow: Exception) -> T:
+    """Await a provider call inside the time left before `deadline`, minus the persistence reserve.
+
+    Out of time raises `pending`: the job yields, and a yield gives the attempt back. A call that had at least FAIR_CALL_S
+    and still did not finish is the provider's failure, so it raises `slow` and uses up an attempt. Without that split, one
+    page that always hangs would yield and be paid for again forever."""
+    if deadline is None:
+        return await call
+    budget = max(0.0, deadline - time.monotonic() - PERSIST_RESERVE_S)
+    try:
+        return await asyncio.wait_for(call, timeout=budget)
+    except TimeoutError:
+        raise (slow if budget >= FAIR_CALL_S else pending) from None
+
+
 async def resolve_ocr(
     conn: psycopg.AsyncConnection, workspace_id: str, source_id: int, version_id: uuid.UUID,
     generation_id: uuid.UUID, data: bytes, doc: ParsedDocument, ocr: OcrClient | None, *,
@@ -395,14 +415,13 @@ async def resolve_ocr(
         raise IndexerError("OCR_NOT_AVAILABLE", OCR_UNAVAILABLE_MESSAGE)
     processed = 0
     for page in todo:
-        if (max_pages is not None and processed >= max_pages) or (deadline is not None and time.monotonic() >= deadline - 20):
+        if (max_pages is not None and processed >= max_pages) or (deadline is not None and time.monotonic() >= deadline - PERSIST_RESERVE_S):
             raise IndexerError("OCR_PENDING", "text recognition continues in the next step", retryable=True)
         png = await asyncio.to_thread(render_page_png, data, page)
-        try:
-            budget = None if deadline is None else max(0, deadline - time.monotonic() - 20)
-            res = await asyncio.wait_for(ocr.transcribe(png, page=page), timeout=budget)  # type: ignore[union-attr]
-        except TimeoutError:
-            raise IndexerError("OCR_PENDING", "text recognition continues in the next step", retryable=True) from None
+        res = await _within_budget(
+            ocr.transcribe(png, page=page), deadline,  # type: ignore[union-attr]
+            pending=IndexerError("OCR_PENDING", "text recognition continues in the next step", retryable=True),
+            slow=OcrError("TRANSIENT_PROVIDER", "text recognition timed out", retryable=True))
         text = clean_ocr_text(res.text)
         await _save_ocr_page(conn, workspace_id, source_id, version_id, generation_id, page, text, ocr.model,  # type: ignore[union-attr]
                              fence=fence, usage_user_id=usage_user_id)
@@ -503,14 +522,13 @@ async def embed_generation(
             "where c.generation_id = %s and c.workspace_id = %s", (generation_id, workspace_id))
         already = (await cur.fetchone())[0]  # batches are committed in order, so this keeps batch numbers stable on resume
     for i in range(0, len(todo), batch_size):
-        if deadline is not None and time.monotonic() >= deadline - 20:
+        if deadline is not None and time.monotonic() >= deadline - PERSIST_RESERVE_S:
             raise IndexerError("TIME_BUDGET", "time budget exhausted; retry to resume", retryable=True)
         batch = todo[i : i + batch_size]
-        try:
-            budget = None if deadline is None else max(0, deadline - time.monotonic() - 20)
-            vectors = await asyncio.wait_for(embedder.embed_documents([r[1] for r in batch], [r[2] for r in batch]), timeout=budget)
-        except TimeoutError:
-            raise IndexerError("TIME_BUDGET", "time budget exhausted; retry to resume", retryable=True) from None
+        vectors = await _within_budget(
+            embedder.embed_documents([r[1] for r in batch], [r[2] for r in batch]), deadline,
+            pending=IndexerError("TIME_BUDGET", "time budget exhausted; retry to resume", retryable=True),
+            slow=EmbeddingError("TRANSIENT_PROVIDER", "embedding request timed out", retryable=True))
         if len(vectors) != len(batch):
             raise EmbeddingError("INVALID_REQUEST", "embedder returned the wrong number of vectors", retryable=False)
         async with conn.transaction():

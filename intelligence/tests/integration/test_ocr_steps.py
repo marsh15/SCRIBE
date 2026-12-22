@@ -346,3 +346,25 @@ async def test_slow_ocr_yields_within_step_budget(env):
     assert result["outcome"] == "yielded"
     assert (await job(conn, jid))[:2] == ("queued", "OCR")
     assert await ocr_rows(conn, fid) == []
+
+
+async def test_page_that_always_hangs_uses_up_attempts_instead_of_yielding_forever(env, monkeypatch):
+    import asyncio
+
+    from scribe_ingest import indexer
+
+    monkeypatch.setattr(indexer, "FAIR_CALL_S", 0.0)  # any time at all counts as a fair share
+    monkeypatch.setattr(indexer, "PERSIST_RESERVE_S", 0.0)
+    conn, wid = env
+    fid, jid = await make_job(conn, wid)
+
+    class HangingOcr(FakeOcrClient):
+        async def transcribe(self, png, *, page):
+            await asyncio.sleep(30)
+
+    for attempt in range(1, ingest_steps.MAX_ATTEMPTS + 1):
+        await conn.execute("update ingestion_jobs set next_retry_at = null where id = %s", (jid,))
+        r = await run_step(conn, FakeEmbedder(), download=dl(pdf(1, {1})), ocr=HangingOcr({1: "x"}), budget_s=5)
+        assert r["attempts"] == attempt
+    assert r["outcome"] == "failed"
+    assert (await job(conn, jid))[3] == "TRANSIENT_PROVIDER"
