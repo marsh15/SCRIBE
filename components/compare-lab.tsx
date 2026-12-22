@@ -22,6 +22,13 @@ const label = (name: string) => COMPARE_PROFILES.find((p) => p.name === name)?.l
 
 type Failure = { message: string };
 
+/** One run of the comparison. While `busy`, the previous result stays on screen until the new one arrives. */
+type RunState =
+  | { status: "idle" }
+  | { status: "busy"; data: CompareResponse | null }
+  | { status: "done"; data: CompareResponse }
+  | { status: "failed"; failure: Failure };
+
 async function readFailure(res: Response): Promise<Failure> {
   const j = (await res.json().catch(() => null)) as { error?: { code?: string; message?: string } } | null;
   if (res.status === 401) return { message: "Sign in to compare profiles." };
@@ -153,9 +160,10 @@ export function CompareLab() {
   const [selected, setSelected] = useState<string[]>(DEFAULT_SELECTION);
   const [baseline, setBaseline] = useState<string>(DEFAULT_SELECTION[0]);
   const [showScores, setShowScores] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<Failure | null>(null);
-  const [data, setData] = useState<CompareResponse | null>(null);
+  const [run, setRun] = useState<RunState>({ status: "idle" });
+  const busy = run.status === "busy";
+  const failure = run.status === "failed" ? run.failure : null;
+  const data = run.status === "busy" || run.status === "done" ? run.data : null;
   const requestRef = useRef(0);
 
   const ordered = COMPARE_PROFILES.map((p) => p.name).filter((n) => selected.includes(n));
@@ -166,12 +174,11 @@ export function CompareLab() {
   const toggle = (name: string) =>
     setSelected((cur) => (cur.includes(name) ? cur.filter((n) => n !== name) : [...cur, name]));
 
-  async function run(e: React.FormEvent) {
+  async function runComparison(e: React.FormEvent) {
     e.preventDefault();
     if (!canRun) return;
     const mine = ++requestRef.current;
-    setBusy(true);
-    setFailure(null);
+    setRun((current) => ({ status: "busy", data: current.status === "busy" || current.status === "done" ? current.data : null }));
     const profiles = [baselineName, ...ordered.filter((n) => n !== baselineName)];
     try {
       const res = await fetch("/api/compare", {
@@ -181,18 +188,19 @@ export function CompareLab() {
       });
       if (mine !== requestRef.current) return;
       if (!res.ok) {
-        setData(null);
-        setFailure(await readFailure(res));
+        const failed = await readFailure(res);
+        if (mine === requestRef.current) setRun({ status: "failed", failure: failed });
       } else {
-        setData((await res.json()) as CompareResponse);
+        const body = (await res.json()) as CompareResponse;
+        if (mine === requestRef.current) setRun({ status: "done", data: body });
       }
     } catch {
       if (mine === requestRef.current) {
-        setData(null);
-        setFailure({ message: "The comparison could not be completed. Check your connection and retry." });
+        setRun({
+          status: "failed",
+          failure: { message: "The comparison could not be completed. Check your connection and retry." },
+        });
       }
-    } finally {
-      if (mine === requestRef.current) setBusy(false);
     }
   }
 
@@ -209,7 +217,7 @@ export function CompareLab() {
         </p>
       </header>
 
-      <form onSubmit={run} className="space-y-4" aria-describedby="compare-help">
+      <form onSubmit={runComparison} className="space-y-4" aria-describedby="compare-help">
         <div>
           <label htmlFor={queryId} className="mb-1 block text-sm font-medium">
             Query
@@ -283,7 +291,7 @@ export function CompareLab() {
             Show raw scores
           </label>
           <Button type="submit" disabled={!canRun} className="h-11 px-6">
-            {busy ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
+            {busy ? <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : null}
             {busy ? "Comparing" : "Compare profiles"}
           </Button>
         </div>

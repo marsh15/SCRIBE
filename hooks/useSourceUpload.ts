@@ -10,8 +10,38 @@ type UploadStatus =
   | "uploading"
   | "queued"
   | "processing"
+  | "retrying"
   | "ready"
+  | "failed"
   | "error";
+
+export type IntakeCounts = {
+  claimed?: number;
+  ready?: number;
+  retrying?: number;
+  failed?: number;
+  ticked?: boolean;
+};
+
+export type IntakeOutcome = "ready" | "processing" | "retrying" | "failed" | "queued";
+
+/**
+ * Reads a process-now response honestly. Failures and retries are checked before "claimed": a claimed job that
+ * errored is counted under `failed` or `retrying`, and must not be reported as "indexing started".
+ */
+export function describeIntake(counts: IntakeCounts): { status: IntakeOutcome; message: string } {
+  if ((counts.ready ?? 0) > 0) return { status: "ready", message: "Source indexed and ready to cite." };
+  if ((counts.failed ?? 0) > 0) {
+    return { status: "failed", message: "Indexing failed. Open the source and use Retry, or check the error shown on it." };
+  }
+  if ((counts.retrying ?? 0) > 0) {
+    return { status: "retrying", message: "Indexing hit an error and will be retried. The source list will refresh while it does." };
+  }
+  if ((counts.claimed ?? 0) > 0 || counts.ticked) {
+    return { status: "processing", message: "Indexing started. This page will refresh while it finishes." };
+  }
+  return { status: "queued", message: "Source is queued. Use Process now if it does not start shortly." };
+}
 
 interface SourceUploadState {
   status: UploadStatus;
@@ -138,26 +168,21 @@ export function useSourceUpload() {
       } catch {
         intake = { ok: true, claimed: 0, ready: 0, retrying: 0, failed: 0 };
       }
-      const nextStatus =
-        (intake.ready ?? 0) > 0
-          ? "ready"
-          : (intake.claimed ?? 0) > 0 || intake.ticked
-            ? "processing"
-            : "queued";
+      const outcome = describeIntake(intake);
 
       setState({
-        status: nextStatus,
+        status: outcome.status,
         progress: 100,
         sourceId: reservation.source.id,
-        error: null,
-        intakeSummary:
-          nextStatus === "ready"
-            ? "Source indexed and ready to cite."
-            : nextStatus === "processing"
-              ? "Indexing started. This page will refresh while it finishes."
-              : "Source is queued. Use Process now if it does not start shortly.",
+        error: outcome.status === "failed" ? outcome.message : null,
+        intakeSummary: outcome.message,
       });
-      return { success: true as const, sourceId: reservation.source.id, status: nextStatus };
+      return {
+        success: true as const,
+        sourceId: reservation.source.id,
+        status: outcome.status,
+        message: outcome.message,
+      };
     } catch (error) {
       const message = error instanceof Error ? error.message : "Source upload failed";
       setState((current) => ({ ...current, status: "error", error: message }));

@@ -12,8 +12,10 @@ import { fireTick } from "@/lib/ingestion/tick";
 import { resolveWorkspace } from "@/lib/workspace";
 import { deleteSource } from "@/lib/ingestion/source-intake";
 import { MAX_PAGE_SIZE } from "@/lib/files/source-detail-paging";
+import { ok, fail } from "@/lib/result";
 import { listSourceVersions } from "@/lib/ingestion/source-versions";
 
+/** A failed load is `{ ok: false }`, never an empty list: the client must not mistake an error for "no sources". */
 export async function getFiles() {
     try {
         const { userId, workspaceId } = await resolveWorkspace();
@@ -24,7 +26,7 @@ export async function getFiles() {
                 orderBy: [desc(files.createdAt)],
             }),
         ]);
-        if (allFiles.length === 0) return allFiles;
+        if (allFiles.length === 0) return ok([]);
         // T18: show stage / attempts / last error code next to each Source.
         const [jobs] = await ws.batch([db
             .select({
@@ -44,7 +46,7 @@ export async function getFiles() {
             .orderBy(desc(ingestionJobs.updatedAt))]);
         const latest = new Map<number, (typeof jobs)[number]>();
         for (const job of jobs) if (!latest.has(job.fileId)) latest.set(job.fileId, job);
-        return allFiles.map((file) => {
+        const withJobs = allFiles.map((file) => {
             const job = latest.get(file.id);
             return {
                 ...file,
@@ -57,9 +59,10 @@ export async function getFiles() {
                 jobExpectedChunks: job?.sourceVersionId === file.desiredVersionId ? job.expectedChunks : null,
             };
         });
+        return ok(withJobs);
     } catch (error) {
         console.error("Failed to fetch files:", error);
-        return [];
+        return fail("Could not load your sources.");
     }
 }
 
@@ -92,14 +95,14 @@ export async function retrySource(fileId: number) {
     }
 }
 
-/** Version history for one Source (states, duplicates). Empty for a Source the caller does not own. */
+/** Version history for one Source (states, duplicates). `ok` with no items for a Source the caller does not own. */
 export async function getSourceVersions(sourceId: number) {
     try {
         const { userId, workspaceId } = await resolveWorkspace();
-        if (!Number.isInteger(sourceId) || sourceId <= 0) return [];
-        return (await listSourceVersions(workspaceId, userId, sourceId, { limit: MAX_PAGE_SIZE })).items;
+        if (!Number.isInteger(sourceId) || sourceId <= 0) return ok([]);
+        return ok((await listSourceVersions(workspaceId, userId, sourceId, { limit: MAX_PAGE_SIZE })).items);
     } catch (error) {
         console.error("Failed to fetch Source versions:", error);
-        return [];
+        return fail("Could not load the version history.");
     }
 }

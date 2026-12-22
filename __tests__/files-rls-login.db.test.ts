@@ -172,15 +172,21 @@ describe.skipIf(!enabled)("files, source reads and version completion under RLS 
     expect(h.contextAfter).toBe("");
   }, 60_000);
 
+  async function fileNames() {
+    const result = await getFiles();
+    if (!result.ok) throw new Error(result.error);
+    return result.data.map((f) => f.name);
+  }
+
   it("getFiles lists only the signed-in caller's Sources in the active workspace", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     h.user = "user_a"; h.workspace = workspaceA;
-    expect((await getFiles()).map((f) => f.name)).toEqual(["a-source.txt"]);
+    expect(await fileNames()).toEqual(["a-source.txt"]);
     h.user = "user_b"; h.workspace = workspaceB;
-    expect((await getFiles()).map((f) => f.name)).toEqual(["b-source.txt"]);
+    expect(await fileNames()).toEqual(["b-source.txt"]);
     h.user = "user_a"; h.workspace = workspaceB;
-    expect(await getFiles()).toEqual([]);
-    // getFiles swallows errors, so an empty array alone would not prove the scoped query ran.
+    expect(await fileNames()).toEqual([]);
+    // getFiles reports errors as { ok: false } and logs them, so an empty list alone would not prove the scoped query ran.
     expect(consoleError).not.toHaveBeenCalled();
     consoleError.mockRestore();
     expect(h.contextAfter).toBe("");

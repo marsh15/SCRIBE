@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
     getFileWithChunks,
@@ -134,15 +134,24 @@ function getNoticeClass(tone: "success" | "error" | "muted") {
     return "text-muted-foreground";
 }
 
+/** `error: null` with no data means the file does not exist; a string is a load failure that can be retried. */
+type LoadState =
+    | { status: "loading" }
+    | { status: "ready"; data: any }
+    | { status: "error"; error: string | null };
+
 type TabId = "original" | "structure" | "chunks" | "versions" | "history";
 
 export default function FileViewer({ sourceId }: { sourceId: number }) {
     const router = useRouter();
     const fileId = sourceId;
 
-    const [data, setData] = useState<any>(null);
-    const [loading, setLoading] = useState(true);
-    const [loadError, setLoadError] = useState<string | null>(null);
+    const [load, setLoad] = useState<LoadState>({ status: "loading" });
+    const data = load.status === "ready" ? load.data : null;
+    const loading = load.status === "loading";
+    const loadError = load.status === "error" ? load.error : null;
+    // Request generation: a slow response from an earlier poll (or an earlier file) must not overwrite a newer one.
+    const loadRequest = useRef(0);
     const [statusNotice, setStatusNotice] = useState<{
         text: string;
         tone: "success" | "error" | "muted";
@@ -152,27 +161,25 @@ export default function FileViewer({ sourceId }: { sourceId: number }) {
     const [overview, setOverview] = useState<SourceOverview | null>(null);
 
     const loadFile = useCallback(async (options?: { silent?: boolean }) => {
+        const generation = ++loadRequest.current;
         if (!Number.isInteger(fileId) || fileId <= 0) {
-            setData(null);
-            setLoadError("Invalid file id.");
-            setLoading(false);
+            setLoad({ status: "error", error: "Invalid file id." });
             return null;
         }
 
         if (!options?.silent) {
-            setLoading(true);
+            setLoad({ status: "loading" });
         }
 
         try {
             const result = await getFileWithChunks(fileId);
+            if (generation !== loadRequest.current) return null;
             if (result && "error" in result) {
-                setData(null);
-                setLoadError(result.error ?? "Could not load this document.");
+                setLoad({ status: "error", error: result.error ?? "Could not load this document." });
                 return null;
             }
 
-            setData(result);
-            setLoadError(null);
+            setLoad(result ? { status: "ready", data: result } : { status: "error", error: null });
 
             if (
                 result?.file &&
@@ -184,19 +191,20 @@ export default function FileViewer({ sourceId }: { sourceId: number }) {
 
             return result;
         } catch (error) {
+            if (generation !== loadRequest.current) return null;
             const message = error instanceof Error
                 ? error.message
                 : "Could not load this document.";
-            setLoadError(message);
-            setData(null);
+            setLoad({ status: "error", error: message });
             return null;
-        } finally {
-            setLoading(false);
         }
     }, [fileId]);
 
     useEffect(() => {
         void loadFile();
+        return () => {
+            loadRequest.current += 1;
+        };
     }, [loadFile]);
 
     const fileStatusForOverview = data?.file?.status;

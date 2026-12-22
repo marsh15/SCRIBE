@@ -69,7 +69,7 @@ describe.skipIf(!enabled)("chat lifecycle under RLS with a non-owner login", () 
     expect(run("select id from chats")).toEqual([]);
     expect(() => run("insert into chats(id,title,user_id,workspace_id) values ('unscoped','x','user_a',$1)", [workspaceA])).toThrow();
     expect(await getChats()).toEqual([]);
-    expect(await getChatMessages("foreign-chat")).toEqual([]);
+    expect(await getChatMessages("foreign-chat")).toEqual({ ok: true, data: [] });
     expect(await deleteChat("foreign-chat")).toBe(false);
     const chat = await createChat("Mine");
     expect(h.contextAfter).toBe("");
@@ -98,10 +98,10 @@ describe.skipIf(!enabled)("chat lifecycle under RLS with a non-owner login", () 
     expect(trace?.evaluation?.status).toBe("completed");
     expect(trace?.chunks).toHaveLength(1);
     expect(trace?.chunks[0].contentPreview).toBe("Stored passage");
-    expect((await getChatMessages(chat.id)).map((message) => message.id)).toEqual(["trace-message"]);
+    expect(await getChatMessages(chat.id)).toMatchObject({ ok: true, data: [{ id: "trace-message" }] });
     h.user = "user_b"; h.workspace = workspaceB;
     expect(await getLatestRagTraceView({ userId: h.user, workspaceId: workspaceB, chatId: chat.id })).toBeNull();
-    expect(await getChatMessages(chat.id)).toEqual([]);
+    expect(await getChatMessages(chat.id)).toEqual({ ok: true, data: [] });
     await expect(recordRagEvaluation({ traceId: result.traceId!, status: "completed", judgeModel: "test" }, workspaceB)).rejects.toThrow();
     await completeRagTrace({ traceId: result.traceId!, workspaceId: workspaceB, assistantMessageId: "trace-message", generationMs: 99, totalMs: 99 });
     h.user = "user_a"; h.workspace = workspaceA;
