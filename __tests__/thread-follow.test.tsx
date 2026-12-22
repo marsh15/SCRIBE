@@ -58,6 +58,7 @@ it("follows the stream while the reader is at the bottom", async () => {
 
 it("stops following once the reader scrolls up, and offers 'Jump to latest'", async () => {
   await render([msg("1", "user", "q"), msg("2", "assistant", "a")]);
+  await scrollTo(0);
   await scrollTo(600);
   scrollIntoView.mockClear();
   await render([msg("1", "user", "q"), msg("2", "assistant", "a longer answer")]);
@@ -78,9 +79,20 @@ it("does not smooth-scroll under prefers-reduced-motion", async () => {
 
 it("returns to the bottom when the reader sends a new question", async () => {
   await render([msg("1", "user", "q"), msg("2", "assistant", "a")], "ready");
+  await scrollTo(0);
   await scrollTo(600);
   scrollIntoView.mockClear();
   await render([msg("1", "user", "q"), msg("2", "assistant", "a"), msg("3", "user", "follow-up")], "submitted");
+  expect(scrollIntoView).toHaveBeenCalledTimes(1);
+  expect(jump()).toBeUndefined();
+});
+
+it("keeps following while its own smooth scroll is still on the way down", async () => {
+  await render([msg("1", "user", "q"), msg("2", "assistant", "a")]);
+  await scrollTo(900); // the animation has only covered part of the distance
+  await scrollTo(400);
+  scrollIntoView.mockClear();
+  await render([msg("1", "user", "q"), msg("2", "assistant", "a longer answer")]);
   expect(scrollIntoView).toHaveBeenCalledTimes(1);
   expect(jump()).toBeUndefined();
 });

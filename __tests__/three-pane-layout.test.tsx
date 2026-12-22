@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
 import { act, useEffect, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot, hydrateRoot, type Root } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 vi.mock("@/components/sidebar", () => ({ Sidebar: () => <div data-testid="sidebar">Sources pane</div> }));
@@ -118,4 +119,24 @@ it("does not remount the chat when the viewport crosses the desktop breakpoint",
   expect(host.querySelector('[data-testid="desktop-group"]')).toBeNull();
   expect(draft().value).toBe("draft across breakpoints");
   expect(lifecycle).toEqual({ mounts: 1, unmounts: 0 });
+});
+
+it("hydrates server HTML without errors and then shows the page", async () => {
+  const doc = globalThis.document;
+  vi.stubGlobal("document", undefined); // the server has no DOM
+  const html = renderToString(<ThreePaneLayout><ChatStub /></ThreePaneLayout>);
+  vi.stubGlobal("document", doc);
+  const container = doc.createElement("div");
+  container.innerHTML = html;
+  doc.body.appendChild(container);
+  const errors: unknown[] = [];
+  let hydrated!: Root;
+  await act(async () => {
+    hydrated = hydrateRoot(container, <ThreePaneLayout><ChatStub /></ThreePaneLayout>, { onRecoverableError: (e) => errors.push(e) });
+  });
+  expect(errors).toEqual([]);
+  expect(container.querySelector("textarea")).not.toBeNull();
+  expect(lifecycle).toEqual({ mounts: 1, unmounts: 0 });
+  await act(async () => hydrated.unmount());
+  container.remove();
 });

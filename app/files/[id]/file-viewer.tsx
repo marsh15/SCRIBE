@@ -170,12 +170,15 @@ export default function FileViewer({ sourceId }: { sourceId: number }) {
         if (!options?.silent) {
             setLoad({ status: "loading" });
         }
+        // A failed background refresh keeps the document that is already on screen; the next poll tries again.
+        const failLoad = (error: string) =>
+            setLoad((current) => (options?.silent && current.status === "ready" ? current : { status: "error", error }));
 
         try {
             const result = await getFileWithChunks(fileId);
             if (generation !== loadRequest.current) return null;
             if (result && "error" in result) {
-                setLoad({ status: "error", error: result.error ?? "Could not load this document." });
+                failLoad(result.error ?? "Could not load this document.");
                 return null;
             }
 
@@ -195,7 +198,7 @@ export default function FileViewer({ sourceId }: { sourceId: number }) {
             const message = error instanceof Error
                 ? error.message
                 : "Could not load this document.";
-            setLoad({ status: "error", error: message });
+            failLoad(message);
             return null;
         }
     }, [fileId]);

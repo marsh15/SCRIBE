@@ -125,8 +125,10 @@ export function Thread({
 }) {
   const endRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
-  // Following = the reader is within FOLLOW_THRESHOLD_PX of the bottom. Updated by their own scrolling only.
+  // Following stops when the reader scrolls up and resumes within FOLLOW_THRESHOLD_PX of the bottom. Our own smooth scroll
+  // fires scroll events too, but only ever downwards, so being far from the bottom is not enough to stop.
   const followingRef = useRef(true);
+  const lastTopRef = useRef(0);
   const [away, setAway] = useState(false);
   const firstRef = useRef<HTMLDivElement>(null);
   const hasQuestion = messages.some((m) => m.role === "user");
@@ -157,9 +159,10 @@ export function Thread({
   const onScroll = useCallback(() => {
     const el = scrollerRef.current;
     if (!el) return;
-    const following = el.scrollHeight - el.scrollTop - el.clientHeight <= FOLLOW_THRESHOLD_PX;
-    followingRef.current = following;
-    setAway(!following);
+    if (el.scrollHeight - el.scrollTop - el.clientHeight <= FOLLOW_THRESHOLD_PX) followingRef.current = true;
+    else if (el.scrollTop < lastTopRef.current) followingRef.current = false;
+    lastTopRef.current = el.scrollTop;
+    setAway(!followingRef.current);
   }, []);
 
   useEffect(() => {
