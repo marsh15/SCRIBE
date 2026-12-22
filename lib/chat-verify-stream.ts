@@ -23,17 +23,10 @@ export function streamWithVerification(opts: {
 }) {
   return createUIMessageStream({
     execute: async ({ writer }) => {
-      let modelDone!: () => void;
-      const ended = new Promise<void>((r) => (modelDone = r));
-      writer.merge(
-        opts.modelStream.pipeThrough(
-          new TransformStream<UIMessageChunk, UIMessageChunk>({
-            transform: (chunk, c) => c.enqueue(chunk),
-            flush: () => modelDone(),
-          }),
-        ),
-      );
-      await ended;
+      // Read it here rather than writer.merge(): if the model stream errors, read() rejects and the response ends with an
+      // error chunk. A merged stream gives no such signal, and waiting for its end would hang until maxDuration.
+      const reader = opts.modelStream.getReader();
+      for (let next = await reader.read(); !next.done; next = await reader.read()) writer.write(next.value);
       const turn = await Promise.race([
         opts.finished,
         new Promise<null>((r) => setTimeout(() => r(null), opts.graceMs ?? 10_000)),

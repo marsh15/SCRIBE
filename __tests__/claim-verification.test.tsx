@@ -245,6 +245,23 @@ describe("streamWithVerification", () => {
     expect(out[out.length - 1].type).toBe("finish");
   });
 
+  it("ends with an error chunk when the model stream errors, instead of waiting forever", async () => {
+    const verify = vi.fn();
+    let sent = false;
+    const broken = new ReadableStream({
+      pull(c) {
+        if (sent) return c.error(new Error("provider reset"));
+        sent = true;
+        c.enqueue({ type: "text-start", id: "t" });
+      },
+    }) as never;
+    const out = (await drain(streamWithVerification({
+      modelStream: broken, finished: new Promise(() => {}), verify, onError: () => "failed",
+    }))) as Array<{ type: string; errorText?: string }>;
+    expect(out).toEqual([{ type: "text-start", id: "t" }, { type: "error", errorText: "failed" }]);
+    expect(verify).not.toHaveBeenCalled();
+  });
+
   it("skips verification for unavailable-search turns and for turns that never finish", async () => {
     const verify = vi.fn();
     const a = (await drain(streamWithVerification({ modelStream: model(textChunks), finished: Promise.resolve({ text: "x y z", skip: true }), verify }))) as Array<{ type: string }>;

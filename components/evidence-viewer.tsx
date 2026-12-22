@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, FileWarning, Loader2 } from "lucide-react";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { bboxToViewportRect, type ViewportRect } from "@/lib/evidence/geometry";
-import { citationAccessibleName, planOpen, type OpenPlan } from "@/lib/evidence/open-plan";
+import { citationAccessibleName, citedFileUrl, planOpen, type OpenPlan } from "@/lib/evidence/open-plan";
 import { findCsvRowRange, findQuoteInTextItems, splitAroundQuote, type TextRange } from "@/lib/evidence/quote-match";
 import type { EvidenceAvailable, EvidenceOpen } from "@/lib/evidence/types";
 
@@ -169,6 +169,7 @@ function EvidenceContent({ evidence }: { evidence: EvidenceAvailable }) {
 const WINDOW = 1500;
 
 function TextPassage({ evidence, plan }: { evidence: EvidenceAvailable; plan: OpenPlan }) {
+  const url = citedFileUrl(evidence);
   const [text, setText] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const markRef = useRef<HTMLElement>(null);
@@ -177,12 +178,12 @@ function TextPassage({ evidence, plan }: { evidence: EvidenceAvailable; plan: Op
   useEffect(() => {
     if (!previewable) return;
     const ctl = new AbortController();
-    fetch(`/api/files/${evidence.sourceId}/view`, { signal: ctl.signal })
+    fetch(url, { signal: ctl.signal })
       .then((r) => (r.ok ? r.text() : Promise.reject(new Error("view"))))
       .then(setText)
       .catch((e) => e?.name !== "AbortError" && setFailed(true));
     return () => ctl.abort();
-  }, [evidence.sourceId, previewable]);
+  }, [url, previewable]);
 
   useEffect(() => {
     markRef.current?.scrollIntoView({ block: "center", behavior: scrollBehavior() });
@@ -225,6 +226,7 @@ type PdfState =
   | { state: "ready"; width: number; height: number; rects: ViewportRect[]; located: boolean };
 
 function PdfPassage({ evidence, plan, page }: { evidence: EvidenceAvailable; plan: OpenPlan; page: number }) {
+  const url = citedFileUrl(evidence);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const firstRect = useRef<HTMLDivElement>(null);
@@ -233,7 +235,7 @@ function PdfPassage({ evidence, plan, page }: { evidence: EvidenceAvailable; pla
   const draw = useCallback(async () => {
     const pdfjs = await import("pdfjs-dist");
     pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
-    const task = pdfjs.getDocument({ url: `/api/files/${evidence.sourceId}/view` });
+    const task = pdfjs.getDocument({ url });
     const doc = await task.promise;
     try {
       if (page > doc.numPages) return setPdf({ state: "error" });
@@ -269,7 +271,7 @@ function PdfPassage({ evidence, plan, page }: { evidence: EvidenceAvailable; pla
     } finally {
       void doc.destroy();
     }
-  }, [evidence.quote, evidence.sourceId, page, plan.highlight]);
+  }, [evidence.quote, url, page, plan.highlight]);
 
   useEffect(() => {
     let live = true;

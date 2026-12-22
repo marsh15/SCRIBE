@@ -111,7 +111,7 @@ END $$;
 -- ---------------------------------------------------------------------------------------------------- SECTION 2
 -- !!! DO NOT UNCOMMENT while any of these is true. At the time T22 was written ALL of them were true:
 --   * lib/search.ts (RETRIEVAL_ENGINE=legacy, the default until T17 flips it) reads `documents` for chat retrieval.
---   * app/files/[id]/actions.ts (file detail page), lib/ingestion/source-intake.ts and lib/db-compat.ts use `documents`.
+--   * app/files/[id]/actions.ts (file detail page), lib/ingestion/source-intake.ts use `documents`.
 --   * scripts/backfill-legacy-generations.ts and scripts/eval-baseline.ts read/write `documents`.
 --   * `documents.embeddings` is a SECOND copy of the 3072-dim vectors (section 1 only removed the copy in
 --     chunk_embeddings_3072). Until this section runs, retiring does not shrink the DB as much as it looks.

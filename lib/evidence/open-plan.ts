@@ -71,3 +71,8 @@ export function planOpen(ev: EvidenceAvailable): OpenPlan {
     accessibleName: citationAccessibleName(ev.sourceName, page, ev.label),
   };
 }
+
+/** The version that was cited: without it the route serves the current one, and quotes and highlight boxes stop matching. */
+export function citedFileUrl({ sourceId, versionNumber }: Pick<EvidenceAvailable, "sourceId" | "versionNumber">) {
+  return `/api/files/${sourceId}/view${versionNumber === null ? "" : `?version=${versionNumber}`}`;
+}

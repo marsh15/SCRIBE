@@ -13,12 +13,12 @@ import { env, requireEnv } from "@/lib/env";
 import { ingestSourceViaPython, PermanentIngestError } from "@/lib/ingestion/python-engine";
 import { ensurePersonalWorkspace } from "@/lib/workspace";
 import { hardDeleteSource, pythonEngineConfigured } from "@/lib/ingestion/source-delete";
-import { ensureDocumentsChunkIndexSchema } from "@/lib/db-compat";
 import {
   completeReservedSourceUpload,
   parseSourceUploadMetadata,
   isRetryableSourceError,
   retryDelayMinutes,
+  MAX_SOURCE_ATTEMPTS,
   shouldRetrySource,
   sourceUploadPath,
   validateSourceUploadAllowance,
@@ -275,7 +275,6 @@ async function processClaimedSource(job: {
       fileName: source.name,
       numPages: extraction.numPages,
     });
-    await ensureDocumentsChunkIndexSchema();
     const embeddings = await generateEmbeddings(chunks.map((chunk) => chunk.content));
 
     const queries: any[] = [
@@ -426,13 +425,17 @@ export async function runQueuedSourceIntake(
     RETURNING source."id"
   `;
 
+  // A job whose worker died never reached the catch block that counts attempts, so the limit is applied here as well.
+  // Otherwise a file that always exceeds the function limit is requeued on every run forever.
   const recovered = await query`
     WITH recovered_jobs AS (
       UPDATE "ingestion_jobs" AS jobs
       SET
-        "status" = 'queued',
-        "next_retry_at" = now(),
-        "last_error" = 'Recovered after worker timeout',
+        "status" = CASE WHEN jobs."attempts" < ${MAX_SOURCE_ATTEMPTS}::int THEN 'queued' ELSE 'failed' END,
+        "next_retry_at" = CASE WHEN jobs."attempts" < ${MAX_SOURCE_ATTEMPTS}::int THEN now() END,
+        "finished_at" = CASE WHEN jobs."attempts" < ${MAX_SOURCE_ATTEMPTS}::int THEN NULL ELSE now() END,
+        "last_error" = CASE WHEN jobs."attempts" < ${MAX_SOURCE_ATTEMPTS}::int
+          THEN 'Recovered after worker timeout' ELSE 'Processing timed out repeatedly' END,
         "updated_at" = now()
       FROM "files" AS source
       WHERE jobs."file_id" = source."id"
@@ -441,15 +444,16 @@ export async function runQueuedSourceIntake(
         AND (${scopedUserId}::text IS NULL OR source."user_id" = ${scopedUserId})
         AND (${scopedWorkspaceId}::uuid IS NULL OR source."workspace_id" = ${scopedWorkspaceId})
         AND (${scopedSourceId}::int IS NULL OR source."id" = ${scopedSourceId})
-      RETURNING jobs."file_id"
+      RETURNING jobs."file_id", jobs."status", jobs."last_error"
     )
     UPDATE "files"
     SET
-      "status" = 'retrying',
-      "processing_error" = 'Recovered after worker timeout',
+      "status" = CASE WHEN recovered_jobs."status" = 'failed' THEN 'failed' ELSE 'retrying' END,
+      "processing_error" = recovered_jobs."last_error",
       "updated_at" = now()
-    WHERE "id" IN (SELECT "file_id" FROM recovered_jobs)
-    RETURNING "id"
+    FROM recovered_jobs
+    WHERE "files"."id" = recovered_jobs."file_id"
+    RETURNING "files"."id"
   `;
 
   const claimed = await query<{ id: number; file_id: number; workspace_id: string; attempts: number }>`

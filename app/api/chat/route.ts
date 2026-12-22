@@ -11,6 +11,9 @@ import { google } from "@ai-sdk/google";
 import { withSupermemory } from "@supermemory/tools/ai-sdk";
 import { z } from "zod";
 import { nanoid } from "nanoid";
+import { and, eq } from "drizzle-orm";
+import { db } from "@/lib/db-config";
+import { chatMessages, chats } from "@/lib/db-schema";
 import { searchDocuments } from "@/lib/search";
 import { scoped } from "@/lib/scoped";
 import { resolveWorkspace } from "@/lib/workspace";
@@ -158,23 +161,14 @@ export async function POST(req: Request) {
     }
 
     const url = new URL(req.url);
-    const chatId = url.searchParams.get("chatId") || undefined;
-    if (chatId) {
-      const { db: ownershipDb } = await import("@/lib/db-config");
-      const { chats: chatsTable } = await import("@/lib/db-schema");
-      const { and, eq } = await import("drizzle-orm");
-      const [ownedChat] = await scoped(workspaceId).batch([ownershipDb.query.chats.findFirst({
-        where: and(
-          eq(chatsTable.id, chatId),
-          eq(chatsTable.userId, userId),
-          eq(chatsTable.workspaceId, workspaceId)
-        ),
-        columns: { id: true },
-      })]);
-      if (!ownedChat) {
-        return new Response("Chat not found.", { status: 404 });
-      }
-    }
+    // Required: persistence and usage metering are both keyed by the chat, so a turn without one would be unmetered.
+    const chatId = url.searchParams.get("chatId");
+    if (!chatId) return new Response("A chatId is required.", { status: 400 });
+    const [ownedChat] = await scoped(workspaceId).batch([db.query.chats.findFirst({
+      where: and(eq(chats.id, chatId), eq(chats.userId, userId), eq(chats.workspaceId, workspaceId)),
+      columns: { id: true },
+    })]);
+    if (!ownedChat) return new Response("Chat not found.", { status: 404 });
     const lastUserMessage = messages[messages.length - 1];
     if (lastUserMessage?.role !== "user") {
       return new Response("The last chat message must come from the user.", { status: 400 });
@@ -188,27 +182,23 @@ export async function POST(req: Request) {
     const baseModel = google(CHAT_MODEL_ID);
     const retrievalEngine = getRetrievalEngine();
     const model = shouldUseSupermemory(retrievalEngine, SUPERMEMORY_ENABLED)
-      ? withSupermemory(baseModel, { namespace: userId, id: chatId ?? userId })
+      ? withSupermemory(baseModel, { namespace: userId, id: chatId })
       : baseModel;
 
     // Save user message to DB immediately — BEFORE starting the stream.
     // If we save only in onFinish and Gemini crashes mid-stream, the message is lost forever.
-    if (chatId) {
-      const { db: dbInstance } = await import("@/lib/db-config");
-      const { chatMessages: chatMessagesTable } = await import("@/lib/db-schema");
-      try {
-        await scoped(workspaceId).batch([dbInstance.insert(chatMessagesTable).values({
-          id: userMessageId,
-          chatId,
-          role: "user",
-          content: extractTextFromMessage(lastUserMessage),
-          // Text parts only: the client must not be able to store tool or evidence parts in its own history.
-          parts: sanitizeMessages([lastUserMessage])[0].parts as never,
-        })]);
-      } catch (e) {
-        // Non-fatal: message may already exist (idempotent retry)
-        console.error("[Chat] Failed to pre-save user message:", e);
-      }
+    try {
+      await scoped(workspaceId).batch([db.insert(chatMessages).values({
+        id: userMessageId,
+        chatId,
+        role: "user",
+        content: extractTextFromMessage(lastUserMessage),
+        // Text parts only: the client must not be able to store tool or evidence parts in its own history.
+        parts: sanitizeMessages([lastUserMessage])[0].parts as never,
+      })]);
+    } catch (e) {
+      // Non-fatal: message may already exist (idempotent retry)
+      console.error("[Chat] Failed to pre-save user message:", e);
     }
 
     const ragToolResults: RagToolResult[] = [];
@@ -235,18 +225,10 @@ export async function POST(req: Request) {
             const search = await searchDocuments(query, userId, workspaceId, 10, 0.3);
             let toolResult = buildRagToolResult(search);
 
-            if (chatId) {
-              try {
-                toolResult = await recordRagTrace({
-                  chatId,
-                  userId,
-                  workspaceId,
-                  userMessageId,
-                  search,
-                });
-              } catch (traceError) {
-                console.error("[RAG] Failed to record retrieval trace:", traceError);
-              }
+            try {
+              toolResult = await recordRagTrace({ chatId, userId, workspaceId, userMessageId, search });
+            } catch (traceError) {
+              console.error("[RAG] Failed to record retrieval trace:", traceError);
             }
 
             ragToolResults.push(toolResult);
@@ -283,12 +265,6 @@ export async function POST(req: Request) {
       onFinish: async ({ response, text, usage }: { response?: ResponseLike; text?: string; usage?: UsageLike }) => {
         turn.text = text ?? "";
         try {
-        await (async () => {
-        if (!chatId) return;
-
-        const { db } = await import("@/lib/db-config");
-        const { chatMessages } = await import("@/lib/db-schema");
-
         try {
           // User message was already saved before the stream started — only save assistant response here
           const assistantParts: Array<{
@@ -420,7 +396,6 @@ export async function POST(req: Request) {
         } catch (error) {
           console.error("Failed to save assistant message or usage in onFinish", error);
         }
-        })();
         } finally {
           turnDone({ ...turn });
         }
