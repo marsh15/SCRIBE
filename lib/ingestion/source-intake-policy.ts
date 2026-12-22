@@ -170,8 +170,10 @@ export function retryDelayMinutes(attempts: number) {
   return Math.min(16, 2 ** Math.max(1, attempts));
 }
 
+export const MAX_SOURCE_ATTEMPTS = 5;
+
 export function shouldRetrySource(attempts: number) {
-  return attempts < 5;
+  return attempts < MAX_SOURCE_ATTEMPTS;
 }
 
 export function isRetryableSourceError(message: string) {

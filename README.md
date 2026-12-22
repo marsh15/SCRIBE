@@ -139,8 +139,8 @@ Values are never committed. `.env.example` lists the web app's names; Python-onl
 | `INTERNAL_SERVICE_SECRET` | for the Python engine | Signs and verifies the 60-second internal token |
 | `INTELLIGENCE_BASE_URL` | no | Base URL for `/api/py` calls; defaults to `https://$VERCEL_URL`, then `http://localhost:3000` |
 | `VERCEL_AUTOMATION_BYPASS_SECRET` | previews | Lets internal calls pass Vercel deployment protection |
-| `INGEST_ENGINE` | no | `legacy` (default) or `python` |
-| `RETRIEVAL_ENGINE` | no | `legacy` (default) or `python` |
+| `INGEST_ENGINE` | no | `legacy` (default) or `python`; must equal `RETRIEVAL_ENGINE` |
+| `RETRIEVAL_ENGINE` | no | `legacy` (default) or `python`; must equal `INGEST_ENGINE` |
 | `GOOGLE_CHAT_MODEL` | no | Overrides `gemini-2.5-flash` |
 | `NEXT_PUBLIC_APP_URL` | no | Absolute URL for upload callbacks and metadata; falls back to the request origin and a hardcoded default |
 | `FEATURE_BILLING_ENABLED` | no | Default `false`. Gates Razorpay checkout, usage metering and plan limits |
@@ -257,7 +257,7 @@ Hobby limits drive the design: functions run at most 300 seconds and cron runs o
 Not verified: that the Python function co-deploys with Next.js on Hobby (checklist in [`T02-verification.md`](docs/scribe2/T02-verification.md); the fallback is a second Vercel project rooted at `intelligence/`, ADR-0002). Before any production promotion:
 
 1. Rehearse migrations `0008`-`0020` on a Neon branch copy of production. Check `drizzle.__drizzle_migrations`, the Postgres version, `pgvector` 0.8 or newer for iterative HNSW scans, and whether the app's database role has `BYPASSRLS`.
-2. Deploy with `INGEST_ENGINE=legacy` and `RETRIEVAL_ENGINE=legacy` first, then switch to `python` on a preview.
+2. Deploy with `INGEST_ENGINE=legacy` and `RETRIEVAL_ENGINE=legacy` first, then switch both to `python` together on a preview. The app refuses to start with a mixed pair.
 3. Verify the full authenticated source lifecycle on Preview before following the [production cutover runbook](docs/scribe2/runbook-promote-rollback.md). The [optional non-owner RLS rollout](docs/scribe2/archive/HUMAN_TODO.md#12-split-the-database-credentials-then-force-rls-remote-optional-hardening) follows a stable Python rollout.
 
 ## Design decisions and trade-offs

@@ -13,7 +13,6 @@ const ROOT = join(__dirname, "..", "..");
 const ADMIN_ALLOW_LIST: Record<string, string> = {
   "app/admin/analytics/page.tsx": "platform-wide counts across every workspace (admin only)",
   "app/api/admin/migration/route.ts": "migration dashboard scan across every user's Sources (admin only)",
-  "lib/db-compat.ts": "runtime schema repair (ALTER TABLE) needs the owner role",
   "lib/eval/queries.ts": "global eval tables and the viewer's eval-workspace membership across workspaces",
   "lib/ingestion/python-queue.ts": "requeueFailedBackfillJob is the admin dashboard's cross-workspace retry",
   "lib/ingestion/source-intake.ts": "legacy-engine cron worker: claims queued jobs across workspaces (scope-less run only)",

@@ -36,7 +36,6 @@ vi.mock("@/lib/chunking", () => ({ chunkContent: mocks.chunk }));
 vi.mock("@/lib/embeddings", () => ({ generateEmbeddings: mocks.embed }));
 vi.mock("@/lib/storage/blob", () => ({ deleteBlob: vi.fn(), downloadBlobToBuffer: mocks.download }));
 vi.mock("@/lib/workspace", () => ({ ensurePersonalWorkspace: vi.fn() }));
-vi.mock("@/lib/db-compat", () => ({ ensureDocumentsChunkIndexSchema: vi.fn() }));
 vi.mock("@/lib/db-config", () => {
   const chain = (tag: string) => {
     const node: Record<string, unknown> = { tag };

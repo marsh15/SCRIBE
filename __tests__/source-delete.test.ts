@@ -24,7 +24,6 @@ vi.mock("@/lib/ingestion/python-engine", () => ({ ingestSourceViaPython: vi.fn()
 vi.mock("@/lib/ingestion/extract", () => ({ extractTextFromBuffer: vi.fn() }));
 vi.mock("@/lib/chunking", () => ({ chunkContent: vi.fn() }));
 vi.mock("@/lib/embeddings", () => ({ generateEmbeddings: vi.fn() }));
-vi.mock("@/lib/db-compat", () => ({ ensureDocumentsChunkIndexSchema: vi.fn() }));
 vi.mock("@vercel/blob/client", () => ({ generateClientTokenFromReadWriteToken: vi.fn() }));
 
 import { deleteSource } from "@/lib/ingestion/source-intake";

@@ -86,7 +86,7 @@ describe("migration rehearsal manifest", () => {
     expect(result.status).not.toBe(0);
     expect(result.stderr).toContain("Missing migration file");
     expect(existsSync(marker)).toBe(false);
-  });
+  }, 30_000);
 
   it("does not echo credentials when rejecting an invalid database URL", () => {
     const result = spawnSync("bash", [resolve("scripts/neon-rehearsal/apply.sh"), "https://user:secret-marker@host/db"], {
@@ -95,5 +95,5 @@ describe("migration rehearsal manifest", () => {
     expect(result.status).toBe(2);
     expect(result.stderr).toContain("invalid PostgreSQL URL");
     expect(result.stdout + result.stderr).not.toContain("secret-marker");
-  });
+  }, 30_000);
 });

@@ -35,5 +35,8 @@ brag-output/
 # gov-v1 corpus: downloaded PDFs (scribe-eval fetch-corpus); not committed
 fixtures/corpus-gov/
 
+# hypothesis example database
+.hypothesis/
+
 # clerk configuration (can include secrets)
 /.clerk/
