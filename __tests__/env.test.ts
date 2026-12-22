@@ -14,6 +14,11 @@ describe("engine flags", () => {
     expect(() => parseEnv({ INGEST_ENGINE: ingest, RETRIEVAL_ENGINE: retrieval, INTERNAL_SERVICE_SECRET: "s" })).toThrow("must match");
   });
 
+  it("treats a blank value as not set, as in .env.example", () => {
+    expect(parseEnv({ GOOGLE_CHAT_MODEL: "", INTERNAL_SERVICE_SECRET: " " })).toMatchObject({ INGEST_ENGINE: "legacy" });
+    expect(() => parseEnv({ INGEST_ENGINE: "python", RETRIEVAL_ENGINE: "python", INTERNAL_SERVICE_SECRET: "" })).toThrow("INTERNAL_SERVICE_SECRET");
+  });
+
   it("refuses python without the internal secret", () => {
     expect(() => parseEnv({ INGEST_ENGINE: "python", RETRIEVAL_ENGINE: "python" })).toThrow("INTERNAL_SERVICE_SECRET");
   });

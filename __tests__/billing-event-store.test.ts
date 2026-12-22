@@ -70,18 +70,19 @@ describe("claimPaymentEvent", () => {
   });
 });
 
-const r = vi.hoisted(() => ({ claim: vi.fn(), setSub: vi.fn(), processed: vi.fn() }));
+const r = vi.hoisted(() => ({ claim: vi.fn(), superseded: vi.fn(), setSub: vi.fn(), processed: vi.fn() }));
 vi.mock("@/lib/billing/webhooks", () => ({ verifyRazorpaySignature: () => true, razorpayEventId: () => "evt" }));
 vi.mock("@/lib/billing/mapper", () => ({ planFromProviderId: () => "pro" }));
 
 describe("Razorpay webhook with overlapping deliveries", async () => {
   vi.doMock("@/lib/billing/store", () => ({
     claimPaymentEvent: r.claim,
+    isSupersededSubscriptionEvent: r.superseded,
     setUserSubscription: r.setSub,
     markPaymentEventProcessed: r.processed,
   }));
   const { POST } = await import("@/app/api/webhooks/razorpay/route");
-  const body = JSON.stringify({ event: "subscription.activated", payload: { subscription: { entity: { notes: { userId: "u1" }, plan_id: "p" } } } });
+  const body = JSON.stringify({ event: "subscription.activated", created_at: 100, payload: { subscription: { entity: { id: "sub_1", notes: { userId: "u1" }, plan_id: "p" } } } });
   const post = () => POST(new Request("http://x/api/webhooks/razorpay", { method: "POST", body, headers: { "x-razorpay-signature": "s" } }));
 
   beforeEach(() => {
@@ -94,6 +95,15 @@ describe("Razorpay webhook with overlapping deliveries", async () => {
     expect(res.status).toBe(409);
     expect(r.setSub).not.toHaveBeenCalled();
     expect(r.processed).not.toHaveBeenCalled();
+  });
+
+  it("acknowledges an event older than one already applied without touching the subscription", async () => {
+    r.claim.mockResolvedValue({ state: "claimed", id: 1 });
+    r.superseded.mockResolvedValue(true);
+    expect((await post()).status).toBe(200);
+    expect(r.superseded).toHaveBeenCalledWith({ subscriptionId: "sub_1", createdAt: 100 });
+    expect(r.setSub).not.toHaveBeenCalled();
+    expect(r.processed).toHaveBeenCalledWith(1);
   });
 
   it("acknowledges a processed duplicate without running the handler", async () => {

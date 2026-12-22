@@ -1,4 +1,4 @@
-import { and, eq, isNull, lt, or } from "drizzle-orm";
+import { and, eq, isNull, lt, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db-config";
 import {
   billingCustomers,
@@ -136,6 +136,26 @@ export async function claimPaymentEvent(
     where: and(eq(paymentEvents.gateway, input.gateway), eq(paymentEvents.eventId, input.eventId)),
   });
   return existing?.processed ? { state: "duplicate" } : { state: "in_progress" };
+}
+
+/**
+ * Razorpay does not deliver events in order. True when a newer event of the same subscription was already applied, so a
+ * late `charged` cannot reactivate a subscription that was cancelled after it. `createdAt` is Razorpay's own clock.
+ */
+export async function isSupersededSubscriptionEvent(input: { subscriptionId: string; createdAt: number }) {
+  const [newer] = await db
+    .select({ id: paymentEvents.id })
+    .from(paymentEvents)
+    .where(
+      and(
+        eq(paymentEvents.gateway, "razorpay"),
+        eq(paymentEvents.processed, true),
+        sql`${paymentEvents.payload} #>> '{payload,subscription,entity,id}' = ${input.subscriptionId}`,
+        sql`(${paymentEvents.payload} ->> 'created_at')::bigint > ${input.createdAt}`,
+      ),
+    )
+    .limit(1);
+  return newer !== undefined;
 }
 
 export async function markPaymentEventProcessed(eventDbId: number) {

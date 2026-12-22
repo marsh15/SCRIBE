@@ -15,6 +15,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db-config";
 import { chatMessages, chats } from "@/lib/db-schema";
 import { searchDocuments } from "@/lib/search";
+import { env } from "@/lib/env";
 import { scoped } from "@/lib/scoped";
 import { resolveWorkspace } from "@/lib/workspace";
 import { isNotAuthenticatedError } from "@/lib/auth";
@@ -35,6 +36,7 @@ import {
   SEARCH_UNAVAILABLE_MESSAGE,
 } from "@/lib/python-retrieval";
 import { ensureStructuredAnswer } from "@/lib/chat-answer";
+import { saveUserTurn } from "@/lib/chat/save-turn";
 import { buildSystemPrompt } from "@/lib/chat-prompt";
 import { extractRagToolResult, type RagToolResult } from "@/lib/rag-types";
 import { streamWithVerification, type TurnFinish } from "@/lib/chat-verify-stream";
@@ -42,18 +44,8 @@ import { requestVerification } from "@/lib/evidence/verification";
 
 export type ChatMessage = UIMessage;
 
-const CHAT_MODEL_ID = process.env.GOOGLE_CHAT_MODEL || "gemini-2.5-flash";
-const SUPERMEMORY_ENABLED = process.env.ENABLE_SUPERMEMORY === "true";
-
-type TextPart = {
-  type: "text";
-  text: string;
-};
-
-type GenericPart = {
-  type?: string;
-  text?: string;
-};
+const CHAT_MODEL_ID = env.GOOGLE_CHAT_MODEL ?? "gemini-2.5-flash";
+const SUPERMEMORY_ENABLED = env.ENABLE_SUPERMEMORY === "true";
 
 type UsageLike = {
   inputTokens?: number;
@@ -79,30 +71,6 @@ type ResponseLike = {
     content?: unknown;
   }>;
 };
-
-function sanitizeMessages(messages: ChatMessage[]) {
-  return messages.map((message) => {
-    const cleanedParts = (message.parts ?? []).filter(
-      (part): part is TextPart => (part as GenericPart).type === "text"
-    );
-
-    return {
-      ...message,
-      parts: cleanedParts,
-    };
-  });
-}
-
-function extractTextFromMessage(message: ChatMessage) {
-  const parts = (message.parts ?? []) as GenericPart[];
-  const textFromParts = parts
-    .filter((part) => part.type === "text")
-    .map((part) => part.text ?? "")
-    .join("");
-
-  if (textFromParts.trim().length > 0) return textFromParts;
-  return "";
-}
 
 function getErrorMessage(error: unknown) {
   if (error instanceof Error) return error.message;
@@ -178,28 +146,15 @@ export async function POST(req: Request) {
     }
     const userMessageId = lastUserMessage.id || nanoid();
 
-    const sanitizedMessages = boundHistory(sanitizeMessages(messages));
     const baseModel = google(CHAT_MODEL_ID);
     const retrievalEngine = getRetrievalEngine();
     const model = shouldUseSupermemory(retrievalEngine, SUPERMEMORY_ENABLED)
       ? withSupermemory(baseModel, { namespace: userId, id: chatId })
       : baseModel;
 
-    // Save user message to DB immediately — BEFORE starting the stream.
-    // If we save only in onFinish and Gemini crashes mid-stream, the message is lost forever.
-    try {
-      await scoped(workspaceId).batch([db.insert(chatMessages).values({
-        id: userMessageId,
-        chatId,
-        role: "user",
-        content: extractTextFromMessage(lastUserMessage),
-        // Text parts only: the client must not be able to store tool or evidence parts in its own history.
-        parts: sanitizeMessages([lastUserMessage])[0].parts as never,
-      })]);
-    } catch (e) {
-      // Non-fatal: message may already exist (idempotent retry)
-      console.error("[Chat] Failed to pre-save user message:", e);
-    }
+    // Only the new message is taken from the request; the rest of the conversation is what the server stored.
+    const history = await saveUserTurn({ workspaceId, chatId, messageId: userMessageId, text: messageText(lastUserMessage) });
+    if (!history) return new Response("This message could not be added to the chat.", { status: 409 });
 
     const ragToolResults: RagToolResult[] = [];
     // One retriever per turn: E-labels are unique across every search of this turn (D14).
@@ -258,7 +213,7 @@ export async function POST(req: Request) {
 
     const result = streamText({
       model,
-      messages: await convertToModelMessages(sanitizedMessages),
+      messages: await convertToModelMessages(boundHistory(history)),
       tools: userTools,
       system: buildSystemPrompt(retrievalEngine),
       stopWhen: stepCountIs(3),

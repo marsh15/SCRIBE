@@ -8,6 +8,17 @@ import { downloadBlobToBuffer } from "@/lib/storage/blob";
 import { resolveVersionBlob } from "@/lib/files/source-detail";
 import { inlineDisposition } from "@/lib/files/content-disposition";
 
+/** Uploaded content shares the app's origin, so it is sandboxed: no scripts, no access to the session. PDFs are the
+ *  exception because browsers refuse to show their built-in PDF viewer inside a sandbox. */
+function fileHeaders(contentType: string, name: string): Record<string, string> {
+    return {
+        "Content-Type": contentType,
+        "Content-Disposition": inlineDisposition(name),
+        "Cache-Control": "private, max-age=3600",
+        ...(contentType === "application/pdf" ? {} : { "Content-Security-Policy": "sandbox; frame-ancestors 'self'" }),
+    };
+}
+
 export async function GET(
     req: Request,
     { params }: { params: Promise<{ id: string }> }
@@ -30,11 +41,7 @@ export async function GET(
             if (!blob) return new Response("File not found", { status: 404 });
             const bytes = await downloadBlobToBuffer(blob.url);
             return new Response(bytes, {
-                headers: {
-                    "Content-Type": blob.mimeType,
-                    "Content-Disposition": inlineDisposition(blob.fileName),
-                    "Cache-Control": "private, max-age=3600",
-                },
+                headers: fileHeaders(blob.mimeType, blob.fileName),
             });
         }
 
@@ -57,11 +64,7 @@ export async function GET(
         if (file.storageUrl) {
             const blobBuffer = await downloadBlobToBuffer(file.storageUrl);
             return new Response(blobBuffer, {
-                headers: {
-                    "Content-Type": file.type || "application/octet-stream",
-                    "Content-Disposition": inlineDisposition(file.name),
-                    "Cache-Control": "private, max-age=3600",
-                },
+                headers: fileHeaders(file.type || "application/octet-stream", file.name),
             });
         }
 
@@ -80,11 +83,7 @@ export async function GET(
         const binaryData = Buffer.from(base64Data, "base64");
 
         return new Response(binaryData, {
-            headers: {
-                "Content-Type": mimeType,
-                "Content-Disposition": inlineDisposition(file.name),
-                "Cache-Control": "private, max-age=3600",
-            },
+            headers: fileHeaders(mimeType, file.name),
         });
     } catch (error) {
         if (isNotAuthenticatedError(error)) return new Response("Not authenticated", { status: 401 });

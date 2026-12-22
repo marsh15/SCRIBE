@@ -27,7 +27,14 @@ describe("GET /api/files/[id]/view?version=", () => {
     expect(mocks.resolveVersionBlob).toHaveBeenCalledWith("w-1", "user_1", 7, 3);
     expect(mocks.download).toHaveBeenCalledWith("https://blob.example/v2.md");
     expect(res.headers.get("Content-Type")).toBe("text/markdown");
+    expect(res.headers.get("Content-Security-Policy")).toContain("sandbox");
     expect(await res.text()).toBe("hi");
+  });
+
+  it("does not sandbox PDFs: the browser's viewer would not open", async () => {
+    mocks.resolveVersionBlob.mockResolvedValue({ url: "https://blob.example/a.pdf", mimeType: "application/pdf", fileName: "a.pdf" });
+    mocks.download.mockResolvedValue(new Uint8Array([1]));
+    expect((await get("?version=1")).headers.get("Content-Security-Policy")).toBeNull();
   });
 
   it("is 404 when the version cannot be resolved (foreign, deleted or unknown)", async () => {

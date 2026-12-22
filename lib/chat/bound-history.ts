@@ -1,7 +1,6 @@
 /**
- * Bounds on the chat history the browser sends to /api/chat. The client owns the transcript it posts, so without these
- * one request could push megabytes of text into the model (cost; OWASP LLM10) or add turns with roles it should not
- * have. The newest turns are kept; older ones are dropped rather than the request refused, so long chats keep working.
+ * Bounds on the chat history sent to the model, so one long chat cannot push megabytes of text into a request (cost;
+ * OWASP LLM10). The newest turns are kept; older ones are dropped rather than the request refused, so long chats keep working.
  */
 export const MAX_HISTORY_MESSAGES = 40;
 export const MAX_HISTORY_CHARS = 60_000;
