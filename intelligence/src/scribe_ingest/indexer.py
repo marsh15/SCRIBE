@@ -395,11 +395,14 @@ async def resolve_ocr(
         raise IndexerError("OCR_NOT_AVAILABLE", OCR_UNAVAILABLE_MESSAGE)
     processed = 0
     for page in todo:
-        if processed and ((max_pages is not None and processed >= max_pages)
-                          or (deadline is not None and time.monotonic() > deadline)):
+        if (max_pages is not None and processed >= max_pages) or (deadline is not None and time.monotonic() >= deadline - 20):
             raise IndexerError("OCR_PENDING", "text recognition continues in the next step", retryable=True)
         png = await asyncio.to_thread(render_page_png, data, page)
-        res = await ocr.transcribe(png, page=page)  # type: ignore[union-attr]
+        try:
+            budget = None if deadline is None else max(0, deadline - time.monotonic() - 20)
+            res = await asyncio.wait_for(ocr.transcribe(png, page=page), timeout=budget)  # type: ignore[union-attr]
+        except TimeoutError:
+            raise IndexerError("OCR_PENDING", "text recognition continues in the next step", retryable=True) from None
         text = clean_ocr_text(res.text)
         await _save_ocr_page(conn, workspace_id, source_id, version_id, generation_id, page, text, ocr.model,  # type: ignore[union-attr]
                              fence=fence, usage_user_id=usage_user_id)
@@ -500,10 +503,14 @@ async def embed_generation(
             "where c.generation_id = %s and c.workspace_id = %s", (generation_id, workspace_id))
         already = (await cur.fetchone())[0]  # batches are committed in order, so this keeps batch numbers stable on resume
     for i in range(0, len(todo), batch_size):
-        if deadline is not None and time.monotonic() > deadline:
+        if deadline is not None and time.monotonic() >= deadline - 20:
             raise IndexerError("TIME_BUDGET", "time budget exhausted; retry to resume", retryable=True)
         batch = todo[i : i + batch_size]
-        vectors = await embedder.embed_documents([r[1] for r in batch], [r[2] for r in batch])
+        try:
+            budget = None if deadline is None else max(0, deadline - time.monotonic() - 20)
+            vectors = await asyncio.wait_for(embedder.embed_documents([r[1] for r in batch], [r[2] for r in batch]), timeout=budget)
+        except TimeoutError:
+            raise IndexerError("TIME_BUDGET", "time budget exhausted; retry to resume", retryable=True) from None
         if len(vectors) != len(batch):
             raise EmbeddingError("INVALID_REQUEST", "embedder returned the wrong number of vectors", retryable=False)
         async with conn.transaction():
@@ -621,11 +628,8 @@ async def fail_generation(conn: psycopg.AsyncConnection, workspace_id: str, sour
                 "update files set status = 'failed', processing_error = %s, updated_at = now() "
                 "where id = %s and workspace_id = %s and active_version_id is null and deleted_at is null",
                 (message[:500], source_id, workspace_id))
-        # No lease predicate on purpose (P2e). Every caller reaches this line only AFTER the fenced terminal write of the
-        # job (`_terminal`, `lease_token = mine`) succeeded, so the job is already failed/cancelled/superseded and is never
-        # claimed again; a worker that lost its lease gets LeaseLost from `_terminal` and returns before calling this.
-        # Fencing here could not work either: `_terminal` clears lease_token. The update only annotates that terminal
-        # job with generation_id and error_code. Direct (fence-less) callers have no job lease to hold.
+        # Leased callers perform the fenced terminal update and this annotation in one transaction.
+        # Direct callers do not hold a job lease.
         # only the job that built THIS generation (a Source has one job per version)
         await conn.execute(
             "update ingestion_jobs set generation_id = %s, error_code = %s where file_id = %s and "

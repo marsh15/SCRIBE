@@ -220,18 +220,13 @@ class GeminiEmbedder:
     @staticmethod
     def _classify(resp: httpx.Response) -> EmbeddingError:
         code = resp.status_code
-        try:
-            msg = str(resp.json().get("error", {}).get("message", ""))[:200]
-        except Exception:  # noqa: BLE001
-            msg = ""
-        suffix = f": {msg}" if msg else ""
         if code == 429:
-            return EmbeddingError("RATE_LIMITED", f"embedding provider rate limited (HTTP 429){suffix}", retryable=True)
+            return EmbeddingError("RATE_LIMITED", f"embedding provider rate limited (HTTP 429)", retryable=True)
         if code in (401, 403):
             return EmbeddingError("AUTH", f"embedding provider rejected credentials (HTTP {code})", retryable=False)
         if code in (408, 409) or code >= 500:
-            return EmbeddingError("TRANSIENT_PROVIDER", f"embedding provider error (HTTP {code}){suffix}", retryable=True)
-        return EmbeddingError("INVALID_REQUEST", f"embedding request rejected (HTTP {code}){suffix}", retryable=False)
+            return EmbeddingError("TRANSIENT_PROVIDER", f"embedding provider error (HTTP {code})", retryable=True)
+        return EmbeddingError("INVALID_REQUEST", f"embedding request rejected (HTTP {code})", retryable=False)
 
     def _parse(self, resp: httpx.Response, expected: int) -> list[list[float]]:
         try:

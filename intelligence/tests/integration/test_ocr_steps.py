@@ -198,21 +198,18 @@ async def test_pages_per_step_is_bounded_and_progress_resumes(env):
     assert await ocr_rows(conn, fid) == [1, 2, 3, 4, 5, 6]
 
 
-async def test_time_budget_still_makes_progress_on_every_step(env):
+async def test_exhausted_budget_yields_then_resumes_with_time(env):
     conn, wid = env
     fid, jid = await make_job(conn, wid)
     data = pdf(3, {1, 2, 3})
     ocr = ocr_for({1, 2, 3})
-    seen = 0
-    for _ in range(5):
-        r = await run_step(conn, FakeEmbedder(), budget_s=0, download=dl(data), ocr=ocr)
-        if r["outcome"] == "completed":
-            break
-        assert r["outcome"] == "yielded"
-        if r["stage"] == "OCR":
-            assert len(ocr.calls) > seen  # at least one page per OCR step, never a live-lock
-        seen = len(ocr.calls)
+    r = await run_step(conn, FakeEmbedder(), budget_s=0, download=dl(data), ocr=ocr)
+    assert r["outcome"] == "yielded" and r["stage"] == "OCR"
+    assert ocr.calls == []
+    r = await run_step(conn, FakeEmbedder(), budget_s=240, download=dl(data), ocr=ocr)
+    assert r["outcome"] == "completed"
     assert ocr.calls == [1, 2, 3]
+    assert await ocr_rows(conn, fid) == [1, 2, 3]
 
 
 async def test_step_killed_mid_ocr_resumes_without_redoing_finished_pages(env):
@@ -332,3 +329,20 @@ async def test_evidence_view_marks_ocr_quotes(env):
         "values (%s,%s,'E2',%s,%s,'Plain text layer','h2',1) returning id", (bundle, wid, cid2, vid2))
     [view2] = await read_evidence_items(conn, wid, [(await cur.fetchone())[0]])
     assert not view2.ocr and view2.ocr_notice is None
+
+async def test_slow_ocr_yields_within_step_budget(env):
+    import asyncio
+
+    conn, wid = env
+    fid, jid = await make_job(conn, wid)
+
+    class SlowOcr(FakeOcrClient):
+        async def transcribe(self, png, *, page):
+            await asyncio.sleep(10)
+            return await super().transcribe(png, page=page)
+
+    result = await run_step(conn, FakeEmbedder(), download=dl(pdf(1, {1})),
+                            ocr=SlowOcr({1: "text"}), budget_s=21)
+    assert result["outcome"] == "yielded"
+    assert (await job(conn, jid))[:2] == ("queued", "OCR")
+    assert await ocr_rows(conn, fid) == []
