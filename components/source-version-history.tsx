@@ -51,17 +51,36 @@ function detail(version: SourceVersionView): string | null {
 export interface SourceVersionHistoryProps {
   versions: SourceVersionView[];
   loading?: boolean;
+  /** A failed load: shown instead of "No version history yet", which would look like an empty history. */
+  error?: string | null;
+  onRetry?: () => void;
   /** Optional per-version action (T24: "Open original"). */
   renderAction?: (version: SourceVersionView) => ReactNode;
 }
 
 /** Version history of one Source: newest first, with each version's state and duplicates called out. */
-export function SourceVersionHistory({ versions, loading, renderAction }: SourceVersionHistoryProps) {
+export function SourceVersionHistory({ versions, loading, error, onRetry, renderAction }: SourceVersionHistoryProps) {
   if (loading && versions.length === 0) {
     return (
       <p className="mt-2 flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground" data-testid="versions-loading">
-        <Loader2 className="h-3 w-3 animate-spin" /> Loading versions
+        <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" aria-hidden="true" /> Loading versions
       </p>
+    );
+  }
+  if (error && versions.length === 0) {
+    return (
+      <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-bad" role="alert" data-testid="versions-error">
+        <span>{error}</span>
+        {onRetry && (
+          <button
+            type="button"
+            onClick={onRetry}
+            className="relative font-mono underline underline-offset-2 before:absolute before:-inset-x-2 before:-inset-y-3 before:content-['']"
+          >
+            Try again
+          </button>
+        )}
+      </div>
     );
   }
   if (versions.length === 0) {
@@ -122,11 +141,11 @@ export function UploadNewVersionButton({ onFile, busy, disabled }: UploadNewVers
       <Button
         variant="outline"
         size="sm"
-        className="h-8 shrink-0 rounded-sm px-2 text-[11px] font-mono"
+        className="relative h-8 shrink-0 rounded-sm px-2 text-[11px] font-mono before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-['']"
         onClick={() => input.current?.click()}
         disabled={busy || disabled}
       >
-        {busy ? <Loader2 className="mr-1.5 h-3 w-3 animate-spin" /> : <Upload className="mr-1.5 h-3 w-3" />}
+        {busy ? <Loader2 className="mr-1.5 h-3 w-3 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Upload className="mr-1.5 h-3 w-3" />}
         Upload new version
       </Button>
     </>

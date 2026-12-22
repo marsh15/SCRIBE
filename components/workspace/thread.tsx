@@ -1,8 +1,8 @@
 "use client";
 
-import { forwardRef, useEffect, useImperativeHandle, useRef, type FormEvent, type ReactNode } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { UIMessage } from "@ai-sdk/react";
-import { ArrowUp, CornerDownLeft, FileUp } from "lucide-react";
+import { ArrowDown, ArrowUp, CornerDownLeft, FileUp } from "lucide-react";
 import Link from "next/link";
 import { CitedMarkdown } from "@/components/cited-markdown";
 import { collectEvidenceByLabel } from "@/lib/evidence/citations";
@@ -106,6 +106,9 @@ export function RetrievingEntry() {
   );
 }
 
+/** How close to the bottom (px) the reader must be for the thread to keep following the stream. */
+const FOLLOW_THRESHOLD_PX = 80;
+
 export function Thread({
   messages,
   status,
@@ -121,6 +124,12 @@ export function Thread({
   onFirstQuestionVisible?: (visible: boolean) => void;
 }) {
   const endRef = useRef<HTMLDivElement>(null);
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  // Following stops when the reader scrolls up and resumes within FOLLOW_THRESHOLD_PX of the bottom. Our own smooth scroll
+  // fires scroll events too, but only ever downwards, so being far from the bottom is not enough to stop.
+  const followingRef = useRef(true);
+  const lastTopRef = useRef(0);
+  const [away, setAway] = useState(false);
   const firstRef = useRef<HTMLDivElement>(null);
   const hasQuestion = messages.some((m) => m.role === "user");
 
@@ -139,34 +148,68 @@ export function Thread({
   }, [hasQuestion, onFirstQuestionVisible]);
   const isLoading = status === "submitted" || status === "streaming";
 
-  useEffect(() => {
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    endRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "end" });
-  }, [messages]);
-
   const visible = messages.filter((m) => m.role === "user" || m.role === "assistant");
   const last = visible[visible.length - 1];
 
+  const scrollToEnd = useCallback(() => {
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    endRef.current?.scrollIntoView?.({ behavior: reduce ? "auto" : "smooth", block: "end" });
+  }, []);
+
+  const onScroll = useCallback(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight <= FOLLOW_THRESHOLD_PX) followingRef.current = true;
+    else if (el.scrollTop < lastTopRef.current) followingRef.current = false;
+    lastTopRef.current = el.scrollTop;
+    setAway(!followingRef.current);
+  }, []);
+
+  useEffect(() => {
+    // Sending a question always returns to the bottom; streamed updates follow only a reader who is already there.
+    if (last?.role === "user") {
+      followingRef.current = true;
+      setAway(false);
+    }
+    if (followingRef.current) scrollToEnd();
+  }, [messages, last?.role, scrollToEnd]);
+
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto w-full max-w-[44rem] px-5 pb-10 pt-10 sm:px-8">
-        {visible.length === 0
-          ? emptyState
-          : visible.map((m, index) =>
-              m.role === "user" ? (
-                <QuestionEntry key={m.id} ref={index === 0 ? firstRef : undefined} text={messageText(m)} first={index === 0} />
-              ) : (
-                <AnswerEntry
-                  key={m.id}
-                  message={m}
-                  storedVerification={stored?.[m.id]}
-                  streaming={status === "streaming" && m.id === last?.id}
-                />
-              ),
-            )}
-        {isLoading && last?.role === "user" && <RetrievingEntry />}
-        <div ref={endRef} className="h-px" />
+    <div className="relative min-h-0 flex-1">
+      <div ref={scrollerRef} onScroll={onScroll} className="h-full overflow-y-auto">
+        <div className="mx-auto w-full max-w-[44rem] px-5 pb-10 pt-10 sm:px-8">
+          {visible.length === 0
+            ? emptyState
+            : visible.map((m, index) =>
+                m.role === "user" ? (
+                  <QuestionEntry key={m.id} ref={index === 0 ? firstRef : undefined} text={messageText(m)} first={index === 0} />
+                ) : (
+                  <AnswerEntry
+                    key={m.id}
+                    message={m}
+                    storedVerification={stored?.[m.id]}
+                    streaming={status === "streaming" && m.id === last?.id}
+                  />
+                ),
+              )}
+          {isLoading && last?.role === "user" && <RetrievingEntry />}
+          <div ref={endRef} className="h-px" />
+        </div>
       </div>
+      {away && visible.length > 0 && (
+        <button
+          type="button"
+          onClick={() => {
+            followingRef.current = true;
+            setAway(false);
+            scrollToEnd();
+          }}
+          className="absolute bottom-3 left-1/2 flex min-h-11 -translate-x-1/2 items-center gap-2 rounded-md border border-rule bg-paper px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground motion-reduce:transition-none"
+        >
+          <ArrowDown className="size-4" aria-hidden="true" />
+          Jump to latest
+        </button>
+      )}
     </div>
   );
 }

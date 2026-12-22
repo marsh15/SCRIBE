@@ -134,6 +134,12 @@ export type SidebarViewProps = {
   chats: SidebarChat[];
   activeChatId: string | null;
   loaded: boolean;
+  /** The last Source refresh failed. The rows shown are the last good ones. */
+  loadError?: string | null;
+  onRetryLoad?: () => void;
+  /** A one-off message, e.g. a failed delete. */
+  notice?: string | null;
+  onDismissNotice?: () => void;
   deletingFileId?: number | null;
   deletingChatId?: string | null;
   /** Sources whose status changed since the user last looked. Cleared when the row is visited. */
@@ -155,6 +161,10 @@ export function SidebarView({
   chats,
   activeChatId,
   loaded,
+  loadError,
+  onRetryLoad,
+  notice,
+  onDismissNotice,
   deletingFileId,
   deletingChatId,
   changedFileIds,
@@ -212,6 +222,35 @@ export function SidebarView({
             Sources
           </SectionHeading>
 
+          {notice && (
+            <div role="alert" className="mx-2 mb-2 flex items-start justify-between gap-2 rounded-md border border-rail-bad/50 px-3 py-2 text-xs leading-5 text-rail-foreground">
+              <span className="min-w-0">{notice}</span>
+              {onDismissNotice && (
+                <button
+                  type="button"
+                  aria-label="Dismiss message"
+                  className="relative -my-0.5 grid size-6 shrink-0 place-items-center rounded-sm text-rail-muted before:absolute before:-inset-2.5 before:content-[''] hover:bg-rail-raised"
+                  onClick={onDismissNotice}
+                >
+                  <X className="size-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          )}
+          {loaded && loadError && (
+            <div role="alert" className="mx-2 mb-2 rounded-md border border-rail-bad/50 px-3 py-2 text-xs leading-5 text-rail-foreground">
+              <p>{loadError}{files.length > 0 ? " The list may be out of date." : ""}</p>
+              {onRetryLoad && (
+                <button
+                  type="button"
+                  className="relative mt-1 font-medium underline underline-offset-2 before:absolute before:-inset-x-2 before:-inset-y-3 before:content-['']"
+                  onClick={onRetryLoad}
+                >
+                  Try again
+                </button>
+              )}
+            </div>
+          )}
           {!loaded ? (
             <div className="space-y-1 px-2" aria-hidden="true">
               {[72, 56, 64].map((width) => (
@@ -221,7 +260,7 @@ export function SidebarView({
                 </div>
               ))}
             </div>
-          ) : files.length === 0 ? (
+          ) : files.length === 0 && loadError ? null : files.length === 0 ? (
             <div className="mx-2 rounded-md border border-dashed border-rail-rule px-3 py-4">
               <p className="text-sm text-rail-foreground">No sources yet</p>
               <p className="mt-1 text-xs leading-5 text-rail-muted">Add a PDF, Word file, Markdown, or CSV. Answers can only cite what is here.</p>
@@ -299,7 +338,7 @@ export function SidebarView({
                 <span className="flex items-center gap-1">
                   <button
                     type="button"
-                    className="h-8 rounded-sm px-2 font-semibold text-rail-bad hover:bg-rail-bad/15"
+                    className="relative h-8 rounded-sm px-2 font-semibold text-rail-bad before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] hover:bg-rail-bad/15"
                     onClick={() => {
                       setConfirmClearAll(false);
                       onDeleteAllFiles();
@@ -310,7 +349,7 @@ export function SidebarView({
                   <button
                     type="button"
                     aria-label="Cancel"
-                    className="grid size-8 place-items-center rounded-sm hover:bg-rail-raised"
+                    className="relative grid size-8 place-items-center rounded-sm before:absolute before:-bottom-1.5 before:-left-1 before:-right-2 before:-top-1.5 before:content-[''] hover:bg-rail-raised"
                     onClick={() => setConfirmClearAll(false)}
                   >
                     <X className="size-3.5" aria-hidden="true" />
@@ -319,7 +358,7 @@ export function SidebarView({
               ) : (
                 <button
                   type="button"
-                  className="h-8 rounded-sm px-2 hover:bg-rail-raised hover:text-rail-foreground"
+                  className="relative h-8 rounded-sm px-2 before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] hover:bg-rail-raised hover:text-rail-foreground"
                   onClick={() => setConfirmClearAll(true)}
                 >
                   Remove all

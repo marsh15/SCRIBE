@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Script from "next/script";
 import { PLAN_CATALOG, type PlanCode } from "@/lib/billing/plans";
@@ -41,6 +41,34 @@ type RazorpayOrderResponse = {
   };
 };
 
+/** The plan and meters come from the server. Until they arrive (or if they never do) the page says so; it never guesses a plan. */
+type UsageState =
+  | { status: "loading" }
+  | { status: "error"; error: string }
+  | { status: "ready"; data: UsageResponse };
+
+/**
+ * One checkout at a time: `opening` and `verifying` keep every purchase button disabled, including while the
+ * Razorpay modal is open. A verified payment is its own state, separate from whether the usage refresh worked.
+ */
+type CheckoutState =
+  | { status: "idle" }
+  | { status: "opening" }
+  | { status: "verifying" }
+  | { status: "verified"; plan: PlanCode; usageRefreshFailed: boolean }
+  | { status: "verify-failed" };
+
+async function loadUsage(): Promise<UsageState> {
+  try {
+    const res = await fetch("/api/billing/usage");
+    const json = (await res.json()) as UsageResponse;
+    if (!res.ok || !json.ok) return { status: "error", error: "Could not load your usage." };
+    return { status: "ready", data: json };
+  } catch {
+    return { status: "error", error: "Could not load your usage." };
+  }
+}
+
 declare global {
   interface Window {
     Razorpay: new (options: Record<string, unknown>) => {
@@ -72,48 +100,41 @@ function Meter({ label, used, limit }: { label: string; used: number; limit: num
 
 export default function BillingSettingsPage() {
   const router = useRouter();
-  const [planCode, setPlanCode] = useState<PlanCode>("pro");
   const [currency, setCurrency] = useState<"INR" | "USD">("INR");
-  const [usage, setUsage] = useState<UsageResponse | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [checkoutStatus, setCheckoutStatus] = useState<"idle" | "success" | "error">("idle");
+  const [usage, setUsage] = useState<UsageState>({ status: "loading" });
+  const [checkout, setCheckout] = useState<CheckoutState>({ status: "idle" });
+  const usageRequest = useRef(0);
+  const checkoutBusy = checkout.status === "opening" || checkout.status === "verifying";
+
+  // Newest request wins: a slow first load must not overwrite a retry or the post-payment refresh.
+  const refreshUsage = useCallback(async () => {
+    const generation = ++usageRequest.current;
+    const next = await loadUsage();
+    if (generation !== usageRequest.current) return next;
+    setUsage(next);
+    return next;
+  }, []);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const queryPlan = params.get("plan");
-    const queryCurrency = params.get("currency");
-
-    if (queryPlan === "free" || queryPlan === "pro" || queryPlan === "team") {
-      setPlanCode(queryPlan);
-    }
-    if (queryCurrency === "USD") {
+    if (params.get("currency") === "USD") {
       setCurrency("USD");
     }
 
-    let mounted = true;
-    fetch("/api/billing/usage")
-      .then((res) => res.json())
-      .then((json: UsageResponse) => {
-        if (!mounted) return;
-        if (json.ok) {
-          setUsage(json);
-          if (json.planCode) setPlanCode(json.planCode);
-        }
-      })
-      .catch(() => { });
-
+    void refreshUsage();
     return () => {
-      mounted = false;
+      usageRequest.current += 1;
     };
-  }, []);
+  }, [refreshUsage]);
 
-  const selectedPlan = useMemo(() => PLAN_CATALOG[planCode], [planCode]);
+  const currentPlan: PlanCode | null =
+    checkout.status === "verified" ? checkout.plan : usage.status === "ready" ? usage.data.planCode : null;
+  const usageData = usage.status === "ready" ? usage.data : null;
 
   async function startCheckout(nextPlan: PlanCode) {
-    if (nextPlan === "free") return;
+    if (nextPlan === "free" || checkoutBusy) return;
 
-    setLoading(true);
-    setCheckoutStatus("idle");
+    setCheckout({ status: "opening" });
 
     try {
       const payload = {
@@ -134,6 +155,7 @@ export default function BillingSettingsPage() {
 
       if (!res.ok || !json.order) {
         alert("Failed to create order. Please try again.");
+        setCheckout({ status: "idle" });
         return;
       }
 
@@ -157,6 +179,7 @@ export default function BillingSettingsPage() {
           razorpay_signature: string;
         }) => {
           // Verify payment server-side
+          setCheckout({ status: "verifying" });
           try {
             const verifyRes = await fetch("/api/billing/verify", {
               method: "POST",
@@ -172,23 +195,24 @@ export default function BillingSettingsPage() {
 
             const verifyJson = (await verifyRes.json()) as { ok: boolean; verified?: boolean; error?: string };
 
-            if (verifyRes.ok && verifyJson.verified) {
-              setCheckoutStatus("success");
-              setPlanCode(nextPlan);
-              // Refresh usage after successful upgrade
-              const usageRes = await fetch("/api/billing/usage");
-              const usageJson = (await usageRes.json()) as UsageResponse;
-              setUsage(usageJson);
-            } else {
-              setCheckoutStatus("error");
+            if (!(verifyRes.ok && verifyJson.verified)) {
+              setCheckout({ status: "verify-failed" });
+              return;
+            }
+            // The payment is verified. Whether the usage refresh works is reported separately.
+            setCheckout({ status: "verified", plan: nextPlan, usageRefreshFailed: false });
+            const refreshed = await refreshUsage();
+            if (refreshed.status === "error") {
+              setCheckout({ status: "verified", plan: nextPlan, usageRefreshFailed: true });
             }
           } catch {
-            setCheckoutStatus("error");
+            setCheckout((current) => (current.status === "verified" ? current : { status: "verify-failed" }));
           }
         },
         modal: {
           ondismiss: () => {
-            setLoading(false);
+            // Only a modal closed before paying frees the buttons; a payment being verified keeps them disabled.
+            setCheckout((current) => (current.status === "opening" ? { status: "idle" } : current));
             // Clean up URL params so back/forward navigation works
             window.history.replaceState({}, "", "/settings/billing");
           },
@@ -199,8 +223,7 @@ export default function BillingSettingsPage() {
       rzp.open();
     } catch {
       alert("Something went wrong. Please try again.");
-    } finally {
-      setLoading(false);
+      setCheckout({ status: "idle" });
     }
   }
 
@@ -236,13 +259,14 @@ export default function BillingSettingsPage() {
         </p>
 
         {/* Success/Error banners */}
-        {checkoutStatus === "success" && (
-          <div className="mt-4 rounded-sm border border-ok/50 bg-ok/10 p-4 text-sm text-ok">
+        {checkout.status === "verified" && (
+          <div role="status" className="mt-4 rounded-sm border border-ok/50 bg-ok/10 p-4 text-sm text-ok">
             ✅ Payment successful! Your plan has been upgraded.
+            {checkout.usageRefreshFailed ? " Usage figures could not be refreshed; reload the page to update them." : ""}
           </div>
         )}
-        {checkoutStatus === "error" && (
-          <div className="mt-4 rounded-sm border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive">
+        {checkout.status === "verify-failed" && (
+          <div role="alert" className="mt-4 rounded-sm border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive">
             ❌ Payment verification failed. Please contact support.
           </div>
         )}
@@ -251,7 +275,9 @@ export default function BillingSettingsPage() {
           <div className="flex flex-wrap items-center gap-3 justify-between">
             <div>
               <p className="text-xs font-mono text-muted-foreground">Current Plan</p>
-              <h2 className="font-semibold tracking-[-0.02em] text-3xl mt-1">{selectedPlan.name}</h2>
+              <h2 className="font-semibold tracking-[-0.02em] text-3xl mt-1">
+                {currentPlan ? PLAN_CATALOG[currentPlan].name : usage.status === "error" ? "Unavailable" : "Checking…"}
+              </h2>
             </div>
             <div className="flex gap-2">
               <select
@@ -262,7 +288,7 @@ export default function BillingSettingsPage() {
                 <option value="INR">INR</option>
                 <option value="USD">USD</option>
               </select>
-              {usage?.billingPortalAvailable ? (
+              {usageData?.billingPortalAvailable ? (
                 <button
                   onClick={openPortal}
                   className="rounded-sm border border-border px-3 py-1.5 text-xs font-mono hover:bg-muted"
@@ -273,34 +299,48 @@ export default function BillingSettingsPage() {
             </div>
           </div>
 
-          {usage ? (
+          {usageData ? (
             <div className="space-y-3">
               <Meter
                 label="Model Input Tokens"
-                used={usage.usage.modelInputTokens}
-                limit={usage.included.modelInputTokens}
+                used={usageData.usage.modelInputTokens}
+                limit={usageData.included.modelInputTokens}
               />
               <Meter
                 label="Model Output Tokens"
-                used={usage.usage.modelOutputTokens}
-                limit={usage.included.modelOutputTokens}
+                used={usageData.usage.modelOutputTokens}
+                limit={usageData.included.modelOutputTokens}
               />
               <Meter
                 label="Embedding Tokens"
-                used={usage.usage.embeddingTokens}
-                limit={usage.included.embeddingTokens}
+                used={usageData.usage.embeddingTokens}
+                limit={usageData.included.embeddingTokens}
               />
               <p className="text-xs font-mono text-muted-foreground">
-                Projected overage: ₹{usage.projectedOverageInr.toFixed(2)}
+                Projected overage: ₹{usageData.projectedOverageInr.toFixed(2)}
               </p>
-              {!usage.billingPortalAvailable && (
+              {!usageData.billingPortalAvailable && (
                 <p className="text-xs text-muted-foreground">
                   Billing self-service is not configured for this deployment.
                 </p>
               )}
             </div>
+          ) : usage.status === "error" ? (
+            <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive">
+              <p>{usage.error}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setUsage({ status: "loading" });
+                  void refreshUsage();
+                }}
+                className="min-h-11 rounded-sm border border-border px-3 py-1.5 text-xs font-mono text-foreground hover:bg-muted"
+              >
+                Try again
+              </button>
+            </div>
           ) : (
-            <p className="text-sm text-muted-foreground">Loading usage...</p>
+            <p role="status" className="text-sm text-muted-foreground">Loading usage...</p>
           )}
         </section>
 
@@ -319,7 +359,7 @@ export default function BillingSettingsPage() {
                 </p>
                 <button
                   onClick={() => startCheckout(code)}
-                  disabled={loading || code === "free"}
+                  disabled={checkoutBusy || code === "free"}
                   className="mt-4 w-full rounded-sm bg-primary text-primary-foreground px-3 py-2 text-xs font-mono disabled:opacity-50"
                 >
                   {code === "free" ? "Current / Free" : `Choose ${plan.name}`}

@@ -486,7 +486,7 @@ const ACTION_CASES: Record<string, Record<string, () => Promise<void>>> = {
       expect(S.mutations).toEqual([]);
     },
     getChatMessages: async () => {
-      expect(await chatActions.getChatMessages(FOREIGN_CHAT)).toEqual([]);
+      expect(await chatActions.getChatMessages(FOREIGN_CHAT)).toEqual({ ok: true, data: [] });
       expectWhereHas(FOREIGN_CHAT, USER_A, WS_A);
     },
     deleteChat: async () => {
@@ -517,7 +517,8 @@ const ACTION_CASES: Record<string, Record<string, () => Promise<void>>> = {
   "app/files/actions.ts": {
     getFiles: async () => {
       signedOut();
-      expect(await filesActions.getFiles()).toEqual([]);
+      // A signed-out load is a failed load, not an empty list of Sources.
+      expect(await filesActions.getFiles()).toMatchObject({ ok: false });
     },
     deleteFile: async () => {
       S.deleteSource.mockResolvedValue(false);
@@ -537,9 +538,9 @@ const ACTION_CASES: Record<string, Record<string, () => Promise<void>>> = {
       expect(S.fireTick).not.toHaveBeenCalled();
     },
     getSourceVersions: async () => {
-      expect(await filesActions.getSourceVersions(FOREIGN_SOURCE)).toEqual([]);
+      expect(await filesActions.getSourceVersions(FOREIGN_SOURCE)).toEqual({ ok: true, data: [] });
       expectScoped(sqlCalls(), FOREIGN_SOURCE);
-      expect(await filesActions.getSourceVersions(-5)).toEqual([]);
+      expect(await filesActions.getSourceVersions(-5)).toEqual({ ok: true, data: [] });
     },
   },
   "app/files/[id]/actions.ts": {

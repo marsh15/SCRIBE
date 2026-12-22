@@ -22,7 +22,36 @@ import {
   History,
 } from "lucide-react";
 import { ThreePaneLayout } from "@/components/three-pane-layout";
-import { useSourceUpload } from "@/hooks/useSourceUpload";
+import { describeIntake, useSourceUpload, type IntakeOutcome } from "@/hooks/useSourceUpload";
+
+type SourceRow = Extract<Awaited<ReturnType<typeof getFiles>>, { ok: true }>["data"][number];
+
+/** The Source list: last good rows are kept when a refresh fails, so an error never looks like "no sources". */
+type FilesState =
+  | { status: "loading"; files: SourceRow[] }
+  | { status: "ready"; files: SourceRow[] }
+  | { status: "error"; files: SourceRow[]; error: string };
+
+/** Version history of the one open Source. Responses are keyed by `sourceId`, so a late answer for another Source is dropped. */
+type VersionsPanel = {
+  sourceId: number;
+  versions: SourceVersionView[];
+  status: "loading" | "ready" | "error";
+  error: string | null;
+};
+
+const UPLOAD_MESSAGES: Record<IntakeOutcome, Message> = {
+  ready: { type: "success", text: "Source indexed and ready to cite." },
+  processing: { type: "success", text: "Source uploaded securely. Indexing has started." },
+  queued: { type: "success", text: "Source uploaded securely and queued for indexing." },
+  retrying: { type: "warning", text: "Source uploaded securely, but indexing hit an error and will be retried." },
+  failed: { type: "error", text: "Source uploaded securely, but indexing failed. Use Retry on the source below." },
+};
+
+const NO_VERSIONS: SourceVersionView[] = [];
+
+type Pending = { delete: number | null; process: number | null; retry: number | null; version: number | null };
+type Message = { type: "error" | "success" | "warning"; text: string };
 
 function getFileIcon(type: string, name: string) {
   const ext = name.split(".").pop()?.toLowerCase();
@@ -43,7 +72,7 @@ function formatFileSize(bytes: number) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function formatDate(dateStr: string) {
+function formatDate(dateStr: string | Date) {
   return new Date(dateStr).toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
@@ -95,18 +124,21 @@ function getStatusCopy(status: string) {
 
 export default function DocumentUpload() {
   const [isDragging, setIsDragging] = useState(false);
-  const [message, setMessage] = useState<{
-    type: "error" | "success";
-    text: string;
-  } | null>(null);
-  const [files, setFiles] = useState<any[]>([]);
-  const [deletingId, setDeletingId] = useState<number | null>(null);
-  const [processingNowId, setProcessingNowId] = useState<number | null>(null);
-  const [retryingId, setRetryingId] = useState<number | null>(null);
-  const [versionsOpenId, setVersionsOpenId] = useState<number | null>(null);
-  const [versions, setVersions] = useState<SourceVersionView[]>([]);
-  const [versionsLoading, setVersionsLoading] = useState(false);
-  const [versionUploadId, setVersionUploadId] = useState<number | null>(null);
+  const [message, setMessage] = useState<Message | null>(null);
+  const [filesState, setFilesState] = useState<FilesState>({ status: "loading", files: [] });
+  const files = filesState.files;
+  const [pending, setPending] = useState<Pending>({ delete: null, process: null, retry: null, version: null });
+  const setPendingId = useCallback(
+    (kind: keyof Pending, id: number | null) => setPending((current) => ({ ...current, [kind]: id })),
+    [],
+  );
+  const { delete: deletingId, process: processingNowId, retry: retryingId, version: versionUploadId } = pending;
+  const [versionsPanel, setVersionsPanel] = useState<VersionsPanel | null>(null);
+  const versionsOpenId = versionsPanel?.sourceId ?? null;
+  const versions = versionsPanel?.versions ?? NO_VERSIONS;
+  // Request generations: only the newest request of each kind may write state, so a slow older response cannot overwrite a newer one.
+  const filesRequest = useRef(0);
+  const versionsRequest = useRef(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const {
     state: sourceUpload,
@@ -121,16 +153,40 @@ export default function DocumentUpload() {
   );
 
   const fetchFiles = useCallback(async () => {
-    const data = await getFiles();
-    setFiles(data);
+    const generation = ++filesRequest.current;
+    let result: Awaited<ReturnType<typeof getFiles>>;
+    try {
+      result = await getFiles();
+    } catch {
+      result = { ok: false, error: "Could not load your sources." };
+    }
+    if (generation !== filesRequest.current) return;
+    setFilesState((current) =>
+      result.ok
+        ? { status: "ready", files: result.data }
+        : { status: "error", files: current.files, error: result.error },
+    );
   }, []);
 
   useEffect(() => {
-    fetchFiles();
+    void fetchFiles();
   }, [fetchFiles]);
 
   const fetchVersions = useCallback(async (sourceId: number) => {
-    setVersions(await getSourceVersions(sourceId));
+    const generation = ++versionsRequest.current;
+    let result: Awaited<ReturnType<typeof getSourceVersions>>;
+    try {
+      result = await getSourceVersions(sourceId);
+    } catch {
+      result = { ok: false, error: "Could not load the version history." };
+    }
+    if (generation !== versionsRequest.current) return;
+    setVersionsPanel((panel) => {
+      if (!panel || panel.sourceId !== sourceId) return panel;
+      return result.ok
+        ? { sourceId, versions: result.data, status: "ready", error: null }
+        : { ...panel, status: "error", error: result.error };
+    });
   }, []);
 
   // keep the open version history fresh while any version is still on its way to becoming searchable
@@ -148,27 +204,28 @@ export default function DocumentUpload() {
 
   const toggleVersions = async (sourceId: number) => {
     if (versionsOpenId === sourceId) {
-      setVersionsOpenId(null);
+      // Invalidate any in-flight request so it cannot reopen or fill the closed panel.
+      versionsRequest.current += 1;
+      setVersionsPanel(null);
       return;
     }
-    setVersionsOpenId(sourceId);
-    setVersions([]);
-    setVersionsLoading(true);
+    setVersionsPanel({ sourceId, versions: [], status: "loading", error: null });
     await fetchVersions(sourceId);
-    setVersionsLoading(false);
   };
 
   const handleNewVersion = async (sourceId: number, file: File) => {
     setMessage(null);
-    setVersionUploadId(sourceId);
+    setPendingId("version", sourceId);
     const result = await uploadNewVersion(sourceId, file);
-    setVersionUploadId(null);
+    setPendingId("version", null);
     if (result.success) {
       setMessage({
         type: "success",
         text: `Version ${result.versionNumber} uploaded. The current version stays searchable until it is indexed.`,
       });
-      setVersionsOpenId(sourceId);
+      setVersionsPanel((panel) =>
+        panel?.sourceId === sourceId ? panel : { sourceId, versions: [], status: "loading", error: null },
+      );
       await fetchVersions(sourceId);
     } else {
       setMessage({ type: "error", text: result.error });
@@ -176,41 +233,36 @@ export default function DocumentUpload() {
     await fetchFiles();
   };
 
+  const filesFailed = filesState.status === "error";
   useEffect(() => {
     const hasPending = files.some((file) =>
       ["uploading", "queued", "processing", "retrying"].includes(file.status)
     );
-    if (!hasPending) return;
+    // Keep polling after a failed refresh: the failure is usually transient and the list must recover on its own.
+    if (!hasPending && !filesFailed) return;
 
     const interval = setInterval(() => {
-      fetchFiles().catch(() => {
-        // noop
-      });
+      void fetchFiles();
     }, 5000);
 
     return () => clearInterval(interval);
-  }, [files, fetchFiles]);
+  }, [files, filesFailed, fetchFiles]);
 
   const processFile = async (file: File) => {
     setMessage(null);
     resetUpload();
-    const result = await uploadSource(file);
-    if (result.success) {
-      setMessage({
-        type: "success",
-        text:
-          result.status === "ready"
-            ? "Source indexed and ready to cite."
-            : result.status === "processing"
-              ? "Source uploaded securely. Indexing has started."
-              : "Source uploaded securely and queued for indexing.",
-      });
+    try {
+      const result = await uploadSource(file);
+      if (result.success) {
+        setMessage(UPLOAD_MESSAGES[result.status]);
+      } else {
+        setMessage({ type: "error", text: result.error });
+      }
+    } finally {
+      // Always clear the input: re-picking the same file after a failure fires no change event otherwise.
       if (fileInputRef.current) fileInputRef.current.value = "";
-      await fetchFiles();
-    } else {
-      setMessage({ type: "error", text: result.error });
-      await fetchFiles();
     }
+    await fetchFiles();
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -228,26 +280,34 @@ export default function DocumentUpload() {
   };
 
   const handleDeleteFile = async (id: number) => {
-    setDeletingId(id);
-    await deleteFile(id);
+    setPendingId("delete", id);
+    setMessage(null);
+    try {
+      const result = await deleteFile(id);
+      if (!result.success) {
+        setMessage({ type: "error", text: result.error ?? "Could not remove this source." });
+      }
+    } catch {
+      setMessage({ type: "error", text: "Could not remove this source." });
+    }
+    // The row stays until the server confirms; refreshing restores it after a failed delete.
     await fetchFiles();
-    setDeletingId(null);
+    setPendingId("delete", null);
   };
 
   const handleProcessNow = async (id: number) => {
-    setProcessingNowId(id);
+    setPendingId("process", id);
     setMessage(null);
     try {
       const result = await processSourceNow(id);
       await fetchFiles();
+      const outcome = describeIntake(result);
       setMessage({
-        type: "success",
+        type: outcome.status === "failed" ? "error" : outcome.status === "retrying" ? "warning" : "success",
         text:
-          (result.ready ?? 0) > 0
-            ? "Source indexed and ready to cite."
-            : (result.claimed ?? 0) > 0
-              ? "Indexing started. The Source list will refresh while it finishes."
-              : "No queued work was ready yet. Scribe will keep checking.",
+          outcome.status === "queued"
+            ? "No queued work was ready yet. Scribe will keep checking."
+            : outcome.message,
       });
     } catch (error) {
       setMessage({
@@ -255,17 +315,17 @@ export default function DocumentUpload() {
         text: error instanceof Error ? error.message : "Could not start indexing",
       });
     } finally {
-      setProcessingNowId(null);
+      setPendingId("process", null);
     }
   };
 
   const handleRetry = async (id: number) => {
-    setRetryingId(id);
+    setPendingId("retry", id);
     setMessage(null);
     const result = await retrySource(id);
     if (!result.success) setMessage({ type: "error", text: result.error ?? "Could not retry this Source" });
     await fetchFiles();
-    setRetryingId(null);
+    setPendingId("retry", null);
   };
 
   const handleClearAll = async () => {
@@ -275,10 +335,23 @@ export default function DocumentUpload() {
       )
     )
       return;
+    setMessage(null);
+    let failed = 0;
     for (const file of files) {
-      await deleteFile(file.id);
+      try {
+        const result = await deleteFile(file.id);
+        if (!result.success) failed += 1;
+      } catch {
+        failed += 1;
+      }
     }
     await fetchFiles();
+    if (failed > 0) {
+      setMessage({
+        type: "error",
+        text: `Removed ${files.length - failed} of ${files.length} sources. ${failed} could not be removed and ${failed === 1 ? "is" : "are"} still listed; try again.`,
+      });
+    }
   };
 
   return (
@@ -345,7 +418,7 @@ export default function DocumentUpload() {
 
                 {isUploading ? (
                   <div className="flex flex-col items-center gap-4 py-4">
-                    <Loader2 className="size-6 animate-spin text-foreground" />
+                    <Loader2 className="size-6 animate-spin text-foreground motion-reduce:animate-none" aria-hidden="true" />
                     <div>
                       <p className="text-sm font-medium text-foreground">
                         {sourceUpload.status === "reserving"
@@ -366,7 +439,7 @@ export default function DocumentUpload() {
                       }
                     >
                       <div
-                        className={`h-full rounded-full bg-foreground transition-[width] duration-500 ${sourceUpload.status === "reserving" ? "animate-pulse" : ""}`}
+                        className={`h-full rounded-full bg-foreground transition-[width] duration-500 ${sourceUpload.status === "reserving" ? "animate-pulse motion-reduce:animate-none" : ""}`}
                         style={{
                           width: sourceUpload.status === "reserving"
                             ? "20%"
@@ -408,7 +481,7 @@ export default function DocumentUpload() {
                     variant={
                       message.type === "error" ? "destructive" : "default"
                     }
-                    className={`relative rounded-md border ${message.type === "success" ? "border-ok/40 bg-ok/5" : ""}`}
+                    className={`relative rounded-md border ${message.type === "success" ? "border-ok/40 bg-ok/5" : message.type === "warning" ? "border-warn/40 bg-warn/5" : ""}`}
                   >
                     <div className="flex items-start gap-2 w-full">
                       {message.type === "success" ? (
@@ -420,7 +493,9 @@ export default function DocumentUpload() {
                         <AlertTitle className="text-sm font-semibold">
                           {message.type === "error"
                             ? "Source intake error"
-                            : "Source queued"}
+                            : message.type === "warning"
+                              ? "Indexing needs attention"
+                              : "Source queued"}
                         </AlertTitle>
                         <AlertDescription className="font-sans text-sm mt-1 break-words">
                           {message.text}
@@ -438,6 +513,28 @@ export default function DocumentUpload() {
                 </div>
               )}
             </section>
+
+            {filesState.status === "error" && (
+              <Alert variant="destructive" className="rounded-md border" role="alert">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <AlertTitle className="text-sm font-semibold">Could not refresh your sources</AlertTitle>
+                    <AlertDescription className="mt-1 font-sans text-sm">
+                      {filesState.error}
+                      {files.length > 0 ? " The list below may be out of date." : ""}
+                    </AlertDescription>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="min-h-11 shrink-0 rounded-md px-4 text-xs"
+                    onClick={() => void fetchFiles()}
+                  >
+                    Try again
+                  </Button>
+                </div>
+              </Alert>
+            )}
 
             {/* Indexed Documents List */}
             {files.length > 0 && (
@@ -527,7 +624,17 @@ export default function DocumentUpload() {
                             </button>
                           )}
                           {versionsOpenId === file.id && (
-                            <SourceVersionHistory versions={versions} loading={versionsLoading} />
+                            <SourceVersionHistory
+                              versions={versions}
+                              loading={versionsPanel?.status === "loading"}
+                              error={versionsPanel?.status === "error" ? versionsPanel.error : null}
+                              onRetry={() => {
+                                setVersionsPanel((panel) =>
+                                  panel?.sourceId === file.id ? { ...panel, status: "loading", error: null } : panel,
+                                );
+                                void fetchVersions(file.id);
+                              }}
+                            />
                           )}
                         </div>
 
@@ -548,7 +655,7 @@ export default function DocumentUpload() {
                             disabled={processingNowId === file.id || isDeleting}
                           >
                             {processingNowId === file.id ? (
-                              <Loader2 className="mr-1.5 h-3 w-3 animate-spin" />
+                              <Loader2 className="mr-1.5 h-3 w-3 animate-spin motion-reduce:animate-none" aria-hidden="true" />
                             ) : (
                               <RefreshCw className="mr-1.5 h-3 w-3" />
                             )}
@@ -559,13 +666,14 @@ export default function DocumentUpload() {
                         <Button
                           variant="ghost"
                           size="icon"
-                          className="size-9 rounded-md text-muted-foreground opacity-60 transition-[opacity,background-color] hover:bg-bad/10 hover:text-bad group-hover:opacity-100 focus-visible:opacity-100"
+                          className="relative size-9 rounded-md text-muted-foreground opacity-60 transition-[opacity,background-color] before:absolute before:-inset-1 before:content-[''] hover:bg-bad/10 hover:text-bad group-hover:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none"
                           onClick={() => handleDeleteFile(file.id)}
                           disabled={isDeleting}
                           title="Remove from knowledge base"
+                          aria-label={`Remove ${file.name} from knowledge base`}
                         >
                           {isDeleting ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            <Loader2 className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
                           ) : (
                             <Trash2 className="size-4" />
                           )}
@@ -577,7 +685,7 @@ export default function DocumentUpload() {
               </section>
             )}
 
-            {files.length === 0 && !isUploading && (
+            {files.length === 0 && !isUploading && filesState.status === "ready" && (
               <section className="border-t border-border pt-8">
                 <p className="text-sm font-semibold">No sources yet</p>
                 <p className="mt-1 text-sm text-muted-foreground">

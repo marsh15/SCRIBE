@@ -7,6 +7,7 @@ import { desc, eq, and } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { nanoid } from "nanoid";
 import { resolveWorkspace } from "@/lib/workspace";
+import { ok, fail } from "@/lib/result";
 import { readStoredVerifications, type VerificationData } from "@/lib/evidence/verification";
 
 export async function getChats() {
@@ -20,6 +21,7 @@ export async function getChats() {
     }
 }
 
+/** A failed load is `{ ok: false }`, never an empty list: the client must not mistake an error for an empty chat. */
 export async function getChatMessages(chatId: string) {
     try {
         const { userId, workspaceId } = await resolveWorkspace();
@@ -36,10 +38,10 @@ export async function getChatMessages(chatId: string) {
             .innerJoin(chats, eq(chatMessages.chatId, chats.id))
             .where(and(eq(chatMessages.chatId, chatId), eq(chats.userId, userId), eq(chats.workspaceId, workspaceId)))
             .orderBy(chatMessages.createdAt)]);
-        return rows;
+        return ok(rows);
     } catch (err) {
         console.error("Failed to fetch chat messages:", err);
-        return [];
+        return fail("Could not load this conversation.");
     }
 }
 
@@ -86,8 +88,9 @@ export async function deleteChat(id: string) {
 export async function getChatVerifications(chatId: string): Promise<Record<string, VerificationData>> {
     try {
         const { userId, workspaceId } = await resolveWorkspace();
-        const rows = await getChatMessages(chatId);
-        const messageIds = rows.filter((m) => m.role === "assistant").map((m) => m.id);
+        const history = await getChatMessages(chatId);
+        if (!history.ok) return {};
+        const messageIds = history.data.filter((m) => m.role === "assistant").map((m) => m.id);
         return await readStoredVerifications({ userId, workspaceId, messageIds });
     } catch (err) {
         console.error("Failed to fetch verifications:", err);
