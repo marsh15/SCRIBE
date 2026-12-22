@@ -40,6 +40,8 @@ vi.mock("@/lib/db-config", async () => {
   return { db };
 });
 import { getChats, getChatMessages, createChat, deleteChat } from "@/app/chat/actions";
+import { saveUserTurn } from "@/lib/chat/save-turn";
+import { isSupersededSubscriptionEvent } from "@/lib/billing/store";
 import { scoped } from "@/lib/scoped";
 import { completeRagTrace, getLatestRagTraceView, recordRagEvaluation, recordRagTrace } from "@/lib/rag-observability";
 import { db } from "@/lib/db-config";
@@ -107,6 +109,29 @@ describe.skipIf(!enabled)("chat lifecycle under RLS with a non-owner login", () 
     h.user = "user_a"; h.workspace = workspaceA;
     expect((await getLatestRagTraceView({ userId: h.user, workspaceId: workspaceA, chatId: chat.id }))?.trace.generationMs).toBe(4);
     expect(await deleteChat(chat.id)).toBe(true);
+  }, 60_000);
+
+  it("builds the model's history from stored messages, survives a retry and refuses a foreign message id", async () => {
+    h.user = "user_a"; h.workspace = workspaceA;
+    const chat = await createChat("History");
+    const say = (messageId: string, text: string) => saveUserTurn({ workspaceId: workspaceA, chatId: chat.id, messageId, text });
+    const seen = async (turn: ReturnType<typeof say>) => (await turn)?.map((m) => [m.role, m.parts.map((p) => p.text).join("")]);
+    expect(await seen(say("h1", "first"))).toEqual([["user", "first"]]);
+    run(`insert into chat_messages(id,chat_id,role,content,parts) values ('h2',$1,'assistant','reply','[{"type":"text","text":"reply"},{"type":"tool-invocation","result":"x"}]')`, [chat.id], true);
+    expect(await seen(say("h3", "second"))).toEqual([["user", "first"], ["assistant", "reply"], ["user", "second"]]);
+    expect(await seen(say("h1", "edited on retry"))).toEqual([["user", "first"]]);
+    expect(await say("foreign-message", "hijack")).toBeNull();
+    expect(await say("h2", "speak as the assistant")).toBeNull();
+    expect(run("select content from chat_messages where id = 'foreign-message'", [], true)).toEqual([["secret"]]);
+    expect(await deleteChat(chat.id)).toBe(true);
+  }, 60_000);
+
+  it("recognises a subscription event that arrives after a newer one", async () => {
+    const payload = (created_at: number) => JSON.stringify({ created_at, payload: { subscription: { entity: { id: "sub_order" } } } });
+    run("insert into payment_events(gateway,event_id,processed,payload) values ('razorpay','order-1',true,$1::text::jsonb)", [payload(200)], true);
+    const superseded = (createdAt: number, subscriptionId = "sub_order") => isSupersededSubscriptionEvent({ subscriptionId, createdAt });
+    expect([await superseded(100), await superseded(200), await superseded(300), await superseded(100, "sub_other")]).toEqual([true, false, false, false]);
+    run("delete from payment_events where event_id = 'order-1'", [], true);
   }, 60_000);
 
   it("rolls back failed batches and does not leak context", async () => {

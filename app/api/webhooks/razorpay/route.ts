@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { razorpayEventId, verifyRazorpaySignature } from "@/lib/billing/webhooks";
 import {
   claimPaymentEvent,
+  isSupersededSubscriptionEvent,
   markPaymentEventProcessed,
   setUserSubscription,
 } from "@/lib/billing/store";
@@ -56,7 +57,12 @@ export async function POST(req: Request) {
     const notes = (sub.notes as Record<string, string> | undefined) ?? {};
     const userId = notes.userId;
 
-    if (userId && (event.event.includes("subscription") || event.event.includes("payment"))) {
+    const superseded =
+      typeof sub.id === "string" &&
+      typeof event.created_at === "number" &&
+      (await isSupersededSubscriptionEvent({ subscriptionId: sub.id, createdAt: event.created_at }));
+
+    if (!superseded && userId && (event.event.includes("subscription") || event.event.includes("payment"))) {
       const providerPlanId = (sub.plan_id as string | undefined) ?? undefined;
       const status = String(sub.status ?? (event.event.includes("failed") ? "past_due" : "active"));
 
