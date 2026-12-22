@@ -54,8 +54,11 @@ Also run the manual parts of [T02-verification.md](T02-verification.md) steps 1-
 ## Step 3. Prepare the rollback build (no traffic)
 
 ```bash
-git worktree add ../scribe-1.0.1 rollback/1.0-compat
+git worktree list                           # is rollback/1.0-compat already checked out somewhere?
+git worktree add ../scribe-1.0.1 rollback/1.0-compat   # only if it is not; otherwise use the listed folder below
 cd ../scribe-1.0.1 && npm ci
+git log --oneline -1                        # must be baa1634
+vercel link --project scribe                # a new worktree is not linked; without this, deploy may offer to create a new project
 vercel deploy --prod --skip-domain          # builds a production-target deployment WITHOUT assigning the domain
 ```
 
