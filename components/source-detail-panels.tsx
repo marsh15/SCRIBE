@@ -29,54 +29,70 @@ interface PagedState<T> {
   loadMore: () => void;
 }
 
+/** One state for the whole list, so items, paging and status can never disagree. */
+type ListState<T> =
+  | { status: "loading" | "ready"; items: T[]; nextOffset: number | null }
+  | { status: "error"; items: T[]; nextOffset: number | null; error: string; notFound: boolean };
+
 /** First page on mount (and whenever `load` changes); "Load more" appends. Stale responses are dropped. */
 export function usePagedList<T>(load: PageLoader<T>): PagedState<T> {
-  const [items, setItems] = useState<T[]>([]);
-  const [nextOffset, setNextOffset] = useState<number | null>(0);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [notFound, setNotFound] = useState(false);
+  const [list, setList] = useState<ListState<T>>({ status: "loading", items: [], nextOffset: 0 });
   const generation = useRef(0);
 
   const fetchAt = useCallback(
     async (offset: number, reset: boolean) => {
       const mine = reset ? ++generation.current : generation.current;
-      setLoading(true);
-      setError(null);
+      setList((prev) => ({ status: "loading", items: prev.items, nextOffset: prev.nextOffset }));
       try {
         const result = await load(offset);
         if (mine !== generation.current) return;
         if (!result.ok) {
-          setNotFound(result.status === 404);
-          setError(result.error);
-          if (reset) setItems([]);
-          setNextOffset(null);
+          setList((prev) => ({
+            status: "error",
+            items: reset ? [] : prev.items,
+            nextOffset: null,
+            error: result.error,
+            notFound: result.status === 404,
+          }));
           return;
         }
-        setItems((prev) => (reset ? result.data.items : [...prev, ...result.data.items]));
-        setNextOffset(result.data.nextOffset);
+        setList((prev) => ({
+          status: "ready",
+          items: reset ? result.data.items : [...prev.items, ...result.data.items],
+          nextOffset: result.data.nextOffset,
+        }));
       } catch {
         if (mine !== generation.current) return;
-        setError("Could not load this tab.");
-      } finally {
-        if (mine === generation.current) setLoading(false);
+        setList((prev) => ({
+          status: "error",
+          items: prev.items,
+          nextOffset: prev.nextOffset,
+          error: "Could not load this tab.",
+          notFound: false,
+        }));
       }
     },
     [load]
   );
 
   useEffect(() => {
-    setItems([]);
-    setNextOffset(0);
-    setNotFound(false);
+    setList({ status: "loading", items: [], nextOffset: 0 });
     void fetchAt(0, true);
   }, [fetchAt]);
 
+  const nextOffset = list.nextOffset;
   const loadMore = useCallback(() => {
     if (nextOffset !== null) void fetchAt(nextOffset, false);
   }, [fetchAt, nextOffset]);
 
-  return { items, nextOffset, loading, error, notFound, loadMore };
+  return {
+    items: list.items,
+    nextOffset,
+    loading: list.status === "loading",
+    error: list.status === "error" ? list.error : null,
+    notFound: list.status === "error" && list.notFound,
+    loadMore,
+  };
 }
 
 function Frame({ children, label }: { children: ReactNode; label: string }) {

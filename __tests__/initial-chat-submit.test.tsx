@@ -6,7 +6,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const chatMocks = vi.hoisted(() => ({
   sendMessage: vi.fn(() => new Promise<void>(() => {})),
-  getChatMessages: vi.fn(async () => []),
+  getChatMessages: vi.fn(async () => ({ ok: true as const, data: [] })),
+  getChatVerifications: vi.fn(async () => ({})),
 }));
 
 vi.mock("@ai-sdk/react", () => ({
@@ -25,6 +26,7 @@ vi.mock("@/components/chat-context", () => ({
 
 vi.mock("@/app/chat/actions", () => ({
   getChatMessages: chatMocks.getChatMessages,
+  getChatVerifications: chatMocks.getChatVerifications,
 }));
 
 vi.mock("next/navigation", () => ({

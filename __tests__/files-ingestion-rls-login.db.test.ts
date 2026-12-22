@@ -103,12 +103,18 @@ describe.skipIf(!enabled)("files and ingestion under RLS with a non-owner login"
     expect(h.contextAfter).toBe("");
   });
 
+  async function loadedFiles() {
+    const result = await getFiles();
+    if (!result.ok) throw new Error(result.error);
+    return result.data;
+  }
+
   it("lists only the caller's Sources and resets the context", async () => {
     as("user_a", WA);
-    expect((await getFiles()).map((f) => f.id)).toEqual([fileA]);
+    expect((await loadedFiles()).map((f) => f.id)).toEqual([fileA]);
     expect(h.contextAfter).toBe("");
     as("user_b", WB);
-    expect((await getFiles()).map((f) => f.id)).toEqual([fileB]);
+    expect((await loadedFiles()).map((f) => f.id)).toEqual([fileB]);
   });
 
   it("serves the original only from the caller's workspace (guessed id from another workspace is a 404)", async () => {
@@ -135,7 +141,7 @@ describe.skipIf(!enabled)("files and ingestion under RLS with a non-owner login"
       expect(result).toEqual({ ok: false, status: 404, error: "Source not found" });
     }
     expect((await getSourceOverview(fileA)).ok).toBe(true);
-    expect(await getSourceVersions(fileB)).toEqual([]);
+    expect(await getSourceVersions(fileB)).toEqual({ ok: true, data: [] });
     expect(h.contextAfter).toBe("");
   });
 

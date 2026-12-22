@@ -56,6 +56,11 @@ export function Sidebar({ onResetLayout }: { onResetLayout?: () => void } = {}) 
   const [files, setFiles] = useState<SidebarFile[]>([]);
   const [chats, setChats] = useState<SidebarChat[]>([]);
   const [loaded, setLoaded] = useState(false);
+  // A failed refresh keeps the last good rows and says so, instead of looking like "No sources yet".
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  // Request generation: only the newest fetch may write state, so a slow older poll cannot undo a newer result.
+  const fetchGeneration = useRef(0);
   const [deletingChatId, setDeletingChatId] = useState<string | null>(null);
   const [deletingFileId, setDeletingFileId] = useState<number | null>(null);
   const [canViewEval, setCanViewEval] = useState(false);
@@ -67,9 +72,17 @@ export function Sidebar({ onResetLayout }: { onResetLayout?: () => void } = {}) 
   const activeChatId = pathname.startsWith("/chat/") ? pathname.replace("/chat/", "") : null;
 
   const fetchData = useCallback(async () => {
+    const generation = ++fetchGeneration.current;
     try {
-      const [filesData, chatsData] = await Promise.all([getFiles(), getChats()]);
-      const nextFiles = filesData as SidebarFile[];
+      const [filesResult, chatsData] = await Promise.all([getFiles(), getChats()]);
+      if (generation !== fetchGeneration.current) return;
+      setChats(chatsData as SidebarChat[]);
+      if (!filesResult.ok) {
+        setLoadError(filesResult.error);
+        return;
+      }
+      setLoadError(null);
+      const nextFiles = filesResult.data as SidebarFile[];
       // A source whose state changed after the first load keeps an "updated" marker until the user visits it.
       const previous = lastStatuses.current;
       if (previous) {
@@ -80,11 +93,11 @@ export function Sidebar({ onResetLayout }: { onResetLayout?: () => void } = {}) 
       }
       lastStatuses.current = new Map(nextFiles.map((f) => [f.id, f.status ?? "ready"]));
       setFiles(nextFiles);
-      setChats(chatsData as SidebarChat[]);
     } catch (err) {
       console.error("Failed to fetch sidebar data:", err);
+      if (generation === fetchGeneration.current) setLoadError("Could not load your sources.");
     } finally {
-      setLoaded(true);
+      if (generation === fetchGeneration.current) setLoaded(true);
     }
   }, []);
 
@@ -131,18 +144,50 @@ export function Sidebar({ onResetLayout }: { onResetLayout?: () => void } = {}) 
     return () => clearInterval(id);
   }, [busy, fetchData]);
 
+  /** Puts rows whose delete failed back, even if the follow-up refresh fails too. */
+  function restoreFiles(snapshot: SidebarFile[], failedIds: ReadonlySet<number>) {
+    setFiles((current) => {
+      const byId = new Map(current.map((file) => [file.id, file]));
+      return snapshot.filter((file) => failedIds.has(file.id) || byId.has(file.id)).map((file) => byId.get(file.id) ?? file);
+    });
+  }
+
+  async function removeFile(id: number) {
+    try {
+      return (await deleteFile(id)).success;
+    } catch {
+      return false;
+    }
+  }
+
   async function handleDeleteFile(id: number) {
+    const snapshot = files;
     setDeletingFileId(id);
+    setNotice(null);
     setFiles((current) => current.filter((file) => file.id !== id));
-    await deleteFile(id);
+    const deleted = await removeFile(id);
+    if (!deleted) {
+      restoreFiles(snapshot, new Set([id]));
+      setNotice(`Could not delete ${snapshot.find((file) => file.id === id)?.name ?? "that source"}. It is still in your sources.`);
+    }
     await fetchData();
     setDeletingFileId(null);
   }
 
   async function handleDeleteAllFiles() {
-    const ids = files.map((file) => file.id);
+    const snapshot = files;
+    setNotice(null);
     setFiles([]);
-    for (const id of ids) await deleteFile(id);
+    const failedIds = new Set<number>();
+    for (const file of snapshot) {
+      if (!(await removeFile(file.id))) failedIds.add(file.id);
+    }
+    if (failedIds.size > 0) {
+      restoreFiles(snapshot, failedIds);
+      setNotice(
+        `Deleted ${snapshot.length - failedIds.size} of ${snapshot.length} sources. ${failedIds.size} could not be deleted and ${failedIds.size === 1 ? "is" : "are"} still listed.`,
+      );
+    }
     await fetchData();
   }
 
@@ -161,6 +206,10 @@ export function Sidebar({ onResetLayout }: { onResetLayout?: () => void } = {}) 
       chats={chats}
       activeChatId={activeChatId}
       loaded={loaded}
+      loadError={loadError}
+      onRetryLoad={() => void fetchData()}
+      notice={notice}
+      onDismissNotice={() => setNotice(null)}
       deletingFileId={deletingFileId}
       deletingChatId={deletingChatId}
       changedFileIds={changedFileIds}

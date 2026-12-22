@@ -100,19 +100,21 @@ describe("getSourceVersions action", () => {
         job_status: "completed", job_stage: "DONE", job_attempts: 1, error_code: null, last_error: null,
       },
     ]);
-    const versions = await getSourceVersions(7);
+    const result = await getSourceVersions(7);
+    if (!result.ok) throw new Error("expected versions to load");
+    const versions = result.data;
     expect(versions.map((v) => [v.versionNumber, v.state])).toEqual([[2, "building"], [1, "active"]]);
     expect(versions[0].sizeBytes).toBe(20);
     const [, values] = mocks.sql.mock.calls[0];
     expect(values).toEqual([7, "22222222-2222-4222-8222-222222222222", "user_1", 201, 0]);
   });
 
-  it("returns nothing for an invalid id or when the lookup fails", async () => {
+  it("returns an empty list for an invalid id, and an error (not an empty list) when the lookup fails", async () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    expect(await getSourceVersions(-1)).toEqual([]);
+    expect(await getSourceVersions(-1)).toEqual({ ok: true, data: [] });
     expect(mocks.sql).not.toHaveBeenCalled();
     mocks.sql.mockRejectedValueOnce(new Error("db down"));
-    expect(await getSourceVersions(7)).toEqual([]);
+    expect(await getSourceVersions(7)).toEqual({ ok: false, error: "Could not load the version history." });
     err.mockRestore();
   });
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useChat, type UIMessage } from "@ai-sdk/react";
-import { useEffect, useRef, useState, useMemo } from "react";
+import { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import { useChatState } from "@/components/chat-context";
 import { AskEmptyState, Composer, Thread, ThreadHeader, messageText } from "@/components/workspace/thread";
 import { getChatMessages, getChatVerifications } from "@/app/chat/actions";
@@ -22,93 +22,116 @@ function getChatErrorText(error: unknown) {
   return "The AI response failed. Please try again.";
 }
 
+/** Stored history for the chat. The chat is only interactive once it is known, so an error never looks like an empty chat. */
+type HistoryState =
+  | { status: "loading" }
+  | { status: "ready"; messages: UIMessage[]; stored: Record<string, VerificationData> }
+  | { status: "error"; error: string };
+
+function LoadingConversation() {
+  return (
+    <div className="flex h-full flex-col bg-background" aria-busy="true">
+      <div className="h-14 border-b border-border" />
+      <div className="mx-auto w-full max-w-[44rem] px-8 pt-10">
+        <div className="h-5 w-2/3 rounded-sm bg-muted" />
+        <div className="mt-6 space-y-3">
+          <div className="h-3 rounded-sm bg-muted" />
+          <div className="h-3 w-11/12 rounded-sm bg-muted" />
+          <div className="h-3 w-4/5 rounded-sm bg-muted" />
+        </div>
+        <span className="sr-only">Loading the conversation…</span>
+      </div>
+    </div>
+  );
+}
+
 export default function DynamicRagChatbot() {
   const params = useParams();
   const chatId = params.id as string;
-  const [initialMessages, setInitialMessages] = useState<UIMessage[]>([]);
-  const [stored, setStored] = useState<Record<string, VerificationData>>({});
-  const [loaded, setLoaded] = useState(false);
+  const [history, setHistory] = useState<HistoryState>({ status: "loading" });
+  // Request generation: a response for a previous chat (or an earlier retry) is dropped.
+  const historyRequest = useRef(0);
 
-  useEffect(() => {
-    let isMounted = true;
-    async function fetchHistory() {
-      if (!chatId) return;
-      setLoaded(false);
-      try {
-        const history = await getChatMessages(chatId);
-        const verifications = await getChatVerifications(chatId);
+  const loadHistory = useCallback(async () => {
+    if (!chatId) return;
+    const generation = ++historyRequest.current;
+    setHistory({ status: "loading" });
+    try {
+      const result = await getChatMessages(chatId);
+      if (generation !== historyRequest.current) return;
+      if (!result.ok) {
+        setHistory({ status: "error", error: result.error });
+        return;
+      }
+      const verifications = await getChatVerifications(chatId);
+      if (generation !== historyRequest.current) return;
 
-        const transformedMessages: UIMessage[] = history.map((msg) => {
-          const storedParts = ((msg.parts as StoredPart[] | null) ?? []);
-          const hasTextPart = storedParts.some((p) => p.type === "text");
-          const parts = hasTextPart
-            ? storedParts
-            : [{ type: "text", text: msg.content }, ...storedParts];
+      const transformedMessages: UIMessage[] = result.data.map((msg) => {
+        const storedParts = ((msg.parts as StoredPart[] | null) ?? []);
+        const hasTextPart = storedParts.some((p) => p.type === "text");
+        const parts = hasTextPart
+          ? storedParts
+          : [{ type: "text", text: msg.content }, ...storedParts];
 
-          return {
-            id: msg.id,
-            role: (msg.role === "data" ? "system" : msg.role) as
-              | "user"
-              | "assistant"
-              | "system",
-            content: msg.content,
-            parts,
-          } as any;
-        });
+        return {
+          id: msg.id,
+          role: (msg.role === "data" ? "system" : msg.role) as
+            | "user"
+            | "assistant"
+            | "system",
+          content: msg.content,
+          parts,
+        } as any;
+      });
 
-        if (isMounted) {
-          setInitialMessages(transformedMessages);
-          setStored(verifications);
-          setLoaded(true);
-        }
-      } catch (e) {
-        console.error("Failed to load history:", e);
-        if (isMounted) setLoaded(true);
+      setHistory({ status: "ready", messages: transformedMessages, stored: verifications });
+    } catch (e) {
+      console.error("Failed to load history:", e);
+      if (generation === historyRequest.current) {
+        setHistory({ status: "error", error: "Could not load this conversation." });
       }
     }
-    fetchHistory();
-    return () => {
-      isMounted = false;
-    };
   }, [chatId]);
 
-  return loaded ? (
-    <Suspense
-      fallback={
-        <div className="flex h-full flex-col bg-background" aria-busy="true">
-          <div className="h-14 border-b border-border" />
-          <div className="mx-auto w-full max-w-[44rem] px-8 pt-10">
-            <div className="h-5 w-2/3 rounded-sm bg-muted" />
-            <div className="mt-6 space-y-3">
-              <div className="h-3 rounded-sm bg-muted" />
-              <div className="h-3 w-11/12 rounded-sm bg-muted" />
-              <div className="h-3 w-4/5 rounded-sm bg-muted" />
-            </div>
-            <span className="sr-only">Loading the conversation…</span>
-          </div>
+  useEffect(() => {
+    void loadHistory();
+    return () => {
+      historyRequest.current += 1;
+    };
+  }, [loadHistory]);
+
+  if (history.status === "loading") return <LoadingConversation />;
+
+  if (history.status === "error") {
+    return (
+      <div className="flex h-full flex-col bg-background">
+        <div className="h-14 shrink-0 border-b border-border" />
+        <div role="alert" className="mx-auto w-full max-w-[44rem] px-8 pt-10">
+          <h2 className="text-lg font-semibold">This conversation could not be loaded</h2>
+          <p className="mt-2 text-sm text-muted-foreground">
+            {history.error} Nothing has been sent or changed. Try again in a moment.
+          </p>
+          <button
+            type="button"
+            onClick={() => void loadHistory()}
+            className="mt-4 inline-flex min-h-11 items-center rounded-md border border-rule px-4 text-sm font-medium hover:bg-muted"
+          >
+            Try again
+          </button>
         </div>
-      }
-    >
+      </div>
+    );
+  }
+
+  return (
+    <Suspense fallback={<LoadingConversation />}>
       <ChatInterface
         key={chatId}
-        initialMessages={initialMessages}
-        stored={stored}
+        initialMessages={history.messages}
+        stored={history.stored}
         chatId={chatId}
       />
     </Suspense>
-  ) : (
-    <div className="flex h-full flex-col bg-background" aria-busy="true">
-          <div className="h-14 border-b border-border" />
-          <div className="mx-auto w-full max-w-[44rem] px-8 pt-10">
-            <div className="h-5 w-2/3 rounded-sm bg-muted" />
-            <div className="mt-6 space-y-3">
-              <div className="h-3 rounded-sm bg-muted" />
-              <div className="h-3 w-11/12 rounded-sm bg-muted" />
-              <div className="h-3 w-4/5 rounded-sm bg-muted" />
-            </div>
-            <span className="sr-only">Loading the conversation…</span>
-          </div>
-        </div>
   );
 }
 
