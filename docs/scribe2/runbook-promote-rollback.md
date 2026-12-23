@@ -20,21 +20,50 @@ This runbook is the sequencing layer over [neon-rehearsal.md](neon-rehearsal.md)
 
 - [ ] The rehearsal on a Neon branch copy passed end to end (neon-rehearsal.md phases 1-11) and its results table is filled with a written Go decision.
 - [ ] `INTERNAL_SERVICE_SECRET` and `CRON_SECRET` exist in Vercel for Preview and Production. Configure `VOYAGE_API_KEY` before the Python retrieval smoke test.
-- [ ] Preview has its own database (step 1).
+- [ ] Preview has its own database and Blob store (step 1).
 - [ ] The preview smoke script passed (step 2).
 - [ ] You know the Neon history-retention window (a restore is only possible inside it).
 
-## Step 1. Give Preview its own database
+## Step 1. Give Preview its own database and file storage
 
-```text
-Vercel -> Project -> Settings -> Environment Variables
-  NEON_DATABASE_URL  (Preview only)  = a NON-production Neon branch, pooled URL
-  Leave the Production value untouched.
+**Look first.** In Vercel -> Project -> Settings -> Environment Variables, note which environments `NEON_DATABASE_URL`, `DATABASE_URL`, `BLOB_READ_WRITE_TOKEN` and the Clerk keys cover. The Python service reads `DATABASE_URL` before `NEON_DATABASE_URL`, so a Preview `DATABASE_URL` that points at production defeats this step. If the Neon integration manages the variable, find out how it sets Preview before editing it.
+
+**Create the branch without user data.** `--schema-only` copies production's tables but no rows, so preview links never expose real documents. (The rehearsal is different: it needs a full copy.) If Neon refuses because of a plan limit, stop; do not upgrade.
+
+```bash
+npx neonctl@latest branches create --project-id "$NEON_PROJECT" --parent <prod branch> --name preview-scribe2 --schema-only
+export PROD_HOST='<prod ep- host>'
+read -rs PREVIEW_URL; export PREVIEW_URL     # paste the new branch's DIRECT (non -pooler) URL; nothing is shown
+host=$(printf '%s' "$PREVIEW_URL" | sed -E 's#^[a-z]+://([^@]*@)?([^/:?]+).*#\2#'); echo "$host"   # must not be the production host
+CONFIRM_HOST="$host" scripts/neon-rehearsal/apply.sh "$PREVIEW_URL"
 ```
 
-Create the preview branch from production (copy-on-write) with `npx neonctl@latest branches create --parent <prod branch> --name preview-scribe2`, run `scripts/neon-rehearsal/apply.sh` on it exactly as in neon-rehearsal.md phase 3, and use its pooled connection string.
+Go on only if it printed `all 14 files applied`. `--register-journal` does not check that the migrations ran, so running it after a failure would record them as applied.
 
-**STOP: verify.** In the Vercel UI, the Preview and Production `NEON_DATABASE_URL` hosts (`ep-...`) are different. Redeploy a preview and open `/api/health`; then `psql "$PREVIEW_URL" -c "select count(*) from workspaces"` returns a number (the 2.0 schema is there) while the same query on production still fails (no `workspaces` table). If they are the same host, stop.
+```bash
+psql "$PREVIEW_URL" -X -f scripts/neon-rehearsal/postcheck.sql      # sections 1-6b meet their EXPECT lines; user counts are 0
+CONFIRM_HOST="$host" scripts/neon-rehearsal/apply.sh "$PREVIEW_URL" --register-journal
+```
+
+**Set the Preview variables.** Leave every Production value untouched. Where one entry covers both environments, take Preview off that entry (do not delete it), then add a Preview-only one.
+
+```text
+NEON_DATABASE_URL      (Preview only)  = the new branch's POOLED URL
+DATABASE_URL           no Preview value, or the same branch
+BLOB_READ_WRITE_TOKEN  (Preview only)  = the token of a separate Blob store (Preview code can delete files)
+Clerk keys             (Preview only)  = development keys (pk_test_..., sk_test_...)
+INGEST_ENGINE, RETRIEVAL_ENGINE        = legacy for now; both change together in step 2
+```
+
+Redeploy a preview: variables only reach new deployments. **Older preview deployments keep the old database and Blob token**, so do not open them.
+
+**STOP: verify.** In Vercel, the Preview and Production database hosts (`ep-...`) and Blob tokens differ. `/api/health` on the new preview says `"db":"connected"`; that only proves *a* database answers, so also sign in with a test account, send one chat message, and check that it landed in the new branch:
+
+```bash
+psql "$PREVIEW_URL" -X -c "select (select count(*) from workspaces) as workspaces, (select count(*) from chats) as chats"   # both at least 1
+```
+
+If the hosts match or the counts stay 0, stop and do not open more previews.
 
 ## Step 2. Preview smoke (ingest, retrieve, cite, update, delete)
 
