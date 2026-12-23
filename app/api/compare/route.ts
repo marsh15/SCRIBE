@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { isNotAuthenticatedError } from "@/lib/auth";
 import { internalError } from "@/lib/api-errors";
 import { callIntelligence } from "@/lib/intelligence-client";
+import { rateLimitMessage, takeRateLimit } from "@/lib/rate-limit";
 import { resolveWorkspace } from "@/lib/workspace";
 
 export const dynamic = "force-dynamic";
@@ -50,6 +51,9 @@ export async function POST(req: Request) {
     }
     const picked = pickBody(raw);
     if (!picked.ok) return err(400, "INVALID_JSON", "The request body must be a JSON object.");
+
+    const wait = await takeRateLimit(userId, "compare");
+    if (wait !== null) return err(429, "RATE_LIMITED", rateLimitMessage(wait), { retryAfter: wait });
 
     let res: Response;
     try {

@@ -45,7 +45,7 @@ def test_register_is_idempotent_and_does_not_change_existing_rows(isolated_datab
     assert register(isolated_database).returncode == 0
     with psycopg.connect(isolated_database, autocommit=True) as conn:
         before = conn.execute("select hash, created_at from drizzle.__drizzle_migrations order by created_at").fetchall()
-        assert len(before) == 13
+        assert len(before) == 14  # 0008-0021
         assert register(isolated_database).returncode == 0
         assert conn.execute("select hash, created_at from drizzle.__drizzle_migrations order by created_at").fetchall() == before
 

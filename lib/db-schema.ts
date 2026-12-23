@@ -330,6 +330,21 @@ export const paymentEvents = pgTable(
   })
 );
 
+/** One row per user, action and window length (lib/rate-limit.ts). */
+export const rateLimits = pgTable(
+  "rate_limits",
+  {
+    userId: text("user_id").notNull(),
+    action: text("action").notNull(),
+    windowSeconds: integer("window_seconds").notNull(),
+    windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
+    count: integer("count").notNull(),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.userId, table.action, table.windowSeconds] }),
+  })
+);
+
 export const ingestionJobs = pgTable(
   "ingestion_jobs",
   {

@@ -27,6 +27,7 @@ import {
   recordRagEvaluation,
   recordRagTrace,
 } from "@/lib/rag-observability";
+import { rateLimitMessage, takeRateLimit } from "@/lib/rate-limit";
 import { evaluateRagAnswer } from "@/lib/rag-eval";
 import {
   createTurnRetriever,
@@ -143,6 +144,10 @@ export async function POST(req: Request) {
     }
     if (messageText(lastUserMessage).length > MAX_USER_MESSAGE_CHARS) {
       return new Response(`Messages are limited to ${MAX_USER_MESSAGE_CHARS} characters.`, { status: 413 });
+    }
+    const wait = await takeRateLimit(userId, "chat");
+    if (wait !== null) {
+      return new Response(rateLimitMessage(wait), { status: 429, headers: { "retry-after": String(wait) } });
     }
     const userMessageId = lastUserMessage.id || nanoid();
 

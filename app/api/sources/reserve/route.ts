@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getUserId, isNotAuthenticatedError } from "@/lib/auth";
+import { rateLimitMessage, takeRateLimit } from "@/lib/rate-limit";
 import {
   reserveSourceUpload,
   SourceIntakeError,
@@ -41,6 +42,13 @@ function isSchemaOutOfDate(error: unknown) {
 export async function POST(req: Request) {
   try {
     const userId = await getUserId();
+    const wait = await takeRateLimit(userId, "upload");
+    if (wait !== null) {
+      return NextResponse.json(
+        { error: rateLimitMessage(wait), code: "rate_limited" },
+        { status: 429, headers: { "retry-after": String(wait) } }
+      );
+    }
     const metadata = await req.json();
     const callbackUrl = new URL("/api/sources/upload-complete", appBaseUrl(req)).toString();
     const reservation = await reserveSourceUpload({

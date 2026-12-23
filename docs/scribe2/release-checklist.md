@@ -8,7 +8,7 @@ Use this list for the remaining owner work. Keep secrets, private hostnames, ses
 2. [ ] Review the release branch and run CI on the selected commit. Check the Node, Python and retrieval jobs, including the uploaded gate verdict. The existing validation baseline excludes OCR for the scanned facility notice. Recheck that the three jobs remain required on main.
 3. [ ] Repeat the [1.0 baseline](benchmarks/baseline-1.0-howto.md) on reviewed labels in a disposable database. Use Node 18 for the legacy PDF script and Node 22 for the application. Check the ledger before any provider calls. Keep the combined evaluation within the existing $10 limit.
 4. [ ] Follow the [final report](benchmarks/final.md) preconditions. Complete missing standalone lexical comparisons on dev and validation if reporting them. Freeze the selected configuration before running the held-out milestone once. Preserve the lock, run IDs and raw results. Resume interrupted work with the same milestone ID. Label 60 blinded answers for judge agreement or mark it unmeasured. Include five failures and limitations. Remove temporary credentials.
-5. [ ] Complete phases 1–11 of the [Neon rehearsal](neon-rehearsal.md) on a disposable branch. Verify migrations 0008–0020 twice, schema diff, journal, ownership, backfill repeatability, rollback build and restore. Record the go/no-go decision. Never use the local schema reset script on a shared database.
+5. [ ] Complete phases 1–11 of the [Neon rehearsal](neon-rehearsal.md) on a disposable branch. Verify migrations 0008–0021 twice, schema diff, journal, ownership, backfill repeatability, rollback build and restore. Record the go/no-go decision. Never use the local schema reset script on a shared database.
 
 ## Isolated Preview
 
@@ -20,7 +20,7 @@ Use this list for the remaining owner work. Keep secrets, private hostnames, ses
 ## Production and portfolio
 
 10. [ ] Follow [promotion steps 3–6](runbook-promote-rollback.md) in order. Record the rollback URL, restore point and time, migration timings, postchecks, journal and backfill counts. Keep both engines on legacy initially. Stop and follow rollback instructions on failed checks.
-11. [ ] Switch ingestion first, then retrieval separately after stability checks. Validate both new and existing documents at each step. Record the deployed commit, flags and role. Check failures, queue age, purge, cost, latency, alerts and backup retention. Confirm compatibility before forcing RLS.
+11. [ ] After stability checks, switch ingestion and retrieval to `python` **together**, following [runbook step 7](runbook-promote-rollback.md); the app refuses to start when the two flags differ. Rebuild the index for existing Sources immediately, then validate both new and existing documents. Record the deployed commit, flags and role. Check failures, queue age, purge, cost, latency, alerts and backup retention. Confirm compatibility before forcing RLS.
 12. [ ] Record the [authenticated demo](demo-script.md) with fixtures. Link the running site, dated recording, tested commit and [measured results](benchmarks/final.md) from the README. Retain the illustration label. Review the [architecture](ARCHITECTURE.md) and explain the selection rule, isolation boundaries and rollback trade-offs using real results.
 13. [ ] Retire unused temporary branches after the recovery window. Keep commercial billing and the [user study](user-study-protocol.md) separate from the portfolio release.
 
