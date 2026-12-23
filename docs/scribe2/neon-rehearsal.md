@@ -76,7 +76,7 @@ psql postgresql://scribe:scribe@localhost:54329/scribe_ref_test -X -At -f script
    ```bash
    npx neonctl@latest projects list
    npx neonctl@latest branches list --project-id "$NEON_PROJECT"
-   npx neonctl@latest endpoints list --project-id "$NEON_PROJECT"
+   npx neonctl@latest postgres endpoints list --project-id "$NEON_PROJECT"
    ```
 3. Create a copy-on-write branch from it (instant; reads production's data as of now, writes go only to the branch):
    ```bash
