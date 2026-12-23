@@ -22,7 +22,7 @@ This runbook is the sequencing layer over [neon-rehearsal.md](neon-rehearsal.md)
 - [ ] `INTERNAL_SERVICE_SECRET` and `CRON_SECRET` exist in Vercel for Preview and Production. Configure `VOYAGE_API_KEY` before the Python retrieval smoke test.
 - [ ] Preview has its own database and Blob store (step 1).
 - [ ] The preview smoke script passed (step 2).
-- [ ] You know the Neon history-retention window (a restore is only possible inside it).
+- [ ] You know the Neon history-retention window (Neon console, Settings -> Postgres). Restoring to `$T0` is only possible inside it. The Free plan keeps **6 hours**, capped at 1 GB of changes, so decide go or rollback within that time.
 
 ## Step 1. Give Preview its own database and file storage
 
@@ -182,8 +182,19 @@ npx neonctl@latest branches restore <prod branch> "^self@$T0" --project-id "$NEO
 psql "$PROD_URL" -X -f scripts/neon-rehearsal/precheck.sql     # section 4 shows no 2.0 objects again
 ```
 
-If `T0` is outside the retention window, restore from the `pre-scribe2-<date>` branch instead. **STOP: verify** that sign-in, chats and files work on the old build, and tell affected users that anything written after `T0` is gone.
+If `T0` is outside the retention window, restore from the step 4 branch instead of the `^self@$T0` command:
+
+```bash
+npx neonctl@latest branches restore <prod branch> "pre-scribe2-<date>" --project-id "$NEON_PROJECT" --preserve-under-name "prod-before-restore"
+```
+
+What a restore does to the branches (Neon docs, not rehearsed on production):
+
+- Every child branch of production moves under `prod-before-restore`, which cannot be deleted while it has children.
+- The fallback command also makes production a **child** of `pre-scribe2-<date>`. Scheduled backups on production may stop, and `pre-scribe2-<date>` cannot be deleted while production depends on it. Restoring to `^self@$T0` avoids this, so prefer it while it is possible.
+
+**STOP: verify** that sign-in, chats and files work on the old build, and tell affected users that anything written after `T0` is gone.
 
 ## After it is stable
 
-Delete the rehearsal and preview branches you no longer need (`neonctl branches delete`), keep `pre-scribe2-<date>` for the retention window, record the actual deployment SHA, flags, role and migration journal in the release record linked from `completion-plan.md`, and fill the results table in neon-rehearsal.md phase 11.
+Delete the rehearsal and preview branches you no longer need (`neonctl branches delete`), keep `pre-scribe2-<date>` until you are sure you will not roll back (once `T0` leaves the retention window it is the only way back to the old data), record the actual deployment SHA, flags, role and migration journal in the release record linked from `completion-plan.md`, and fill the results table in neon-rehearsal.md phase 11.

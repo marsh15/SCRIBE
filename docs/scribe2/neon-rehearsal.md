@@ -58,7 +58,7 @@ npm ci
 export OUT=~/scribe-rehearsal-$(date +%Y%m%d) && mkdir -p "$OUT"   # outside the repo: outputs describe production data
 ```
 
-In zsh, run `setopt interactivecomments` first: an interactive zsh otherwise treats the `# comments` in these commands as arguments (`U=$(...) # note` then leaves `U` unset). Do phases 1-10 on one day: the restore in phase 10 needs `$T0` to be inside the project's history retention window.
+In zsh, run `setopt interactivecomments` first: an interactive zsh otherwise treats the `# comments` in these commands as arguments (`U=$(...) # note` then leaves `U` unset). Before starting, look up the project's history window (Neon console, Settings -> Postgres): the restore in phase 10 only works while `$T0`, set in phase 3, is still inside it. The Free plan keeps **6 hours**, capped at 1 GB of changes, so there run phases 3-10 in one sitting.
 
 Build the local reference schema for the diff in phase 4 (Docker test DB, name must contain `test`):
 
@@ -272,7 +272,7 @@ Pass: precheck section 4 shows no 2.0 objects again, and section 5 matches the f
 ## Phase 11: record and clean up
 
 1. Fill the results table below and keep `$OUT` (it holds row counts, not document content).
-2. Delete both branches: list them first (`branches list`) and check the names, then `npx neonctl@latest branches delete "$BRANCH" --project-id "$NEON_PROJECT"`, and after it the same for `"$BRANCH-migrated"`.
+2. Delete both branches: list them first (`branches list`) and check the names, then `npx neonctl@latest branches delete "$BRANCH" --project-id "$NEON_PROJECT"`, and after it the same for `"$BRANCH-migrated"`. Keep that order: Neon refuses to delete a branch that still has children.
 3. Locally: `PGPASSWORD=scribe psql -h localhost -p 54329 -U scribe -d postgres -c 'DROP DATABASE scribe_ref_test'`, delete `~/scribe-rehearsal.env`, and `unset BRANCH_URL APP_URL PW NEON_DATABASE_URL`.
 
 | Check | Result |
@@ -304,4 +304,4 @@ Outline only. Each step touches production and needs its own OK.
 4. **After promote.** Run the TS legacy backfill, do the phase 8 smoke on production, and watch logs. Flip `INGEST_ENGINE` and `RETRIEVAL_ENGINE` to `python` together, on a preview first, then production, and build the structural index right after (runbook step 7). Once it is `python`, code-only rollback is no longer clean (step 5, limit b).
 5. **Rollback.** Two options. Use the first when 2.0 is only misbehaving, the second when a migration failed or data is damaged.
    - **Code-only (keeps data).** With 0020 applied, deploy `rollback/1.0-compat` (`baa1634`) instead of promoting `scribe-9wz4vw60w`: `vercel promote` the 1.0.1 deployment prepared in step 1 (a Vercel action for the owner). The 1.0.1 build inserts into the migrated schema (phase 9), and everything written under 2.0 stays. Limits: (a) 1.0 ignores `files.deleted_at`, so Sources soft-deleted under 2.0 reappear in 1.0 until they are purged; (b) Sources ingested by the Python engine (`INGEST_ENGINE=python`) have no `documents` rows, so 1.0 cannot search them; code-only rollback is clean only while 2.0 ran with `INGEST_ENGINE=legacy`; (c) promoting `scribe-9wz4vw60w` is only the fallback if no 1.0.1 build was prepared: chat, search, listing and deleting work, but every upload fails on `ON CONFLICT ("file_id")` (gap closed only in `rollback/1.0-compat`, `baa1634`); (d) 0020 must stay applied for as long as 1.0.1 is a rollback target. Drop it (`drizzle/rollback/0020_legacy_workspace_default.down.sql`, or a later migration) only after 1.0.1 is retired.
-   - **Neon restore (loses data).** `vercel promote` the old deployment and restore the production branch to `T0` with the command rehearsed in phase 10 (the `pre-scribe2-<date>` branch is the fallback copy if `T0` is outside the retention window). Data written after `T0` is lost. Down files exist only for 0013-0021 (`drizzle/rollback/`); 0008-0012 have none, so for a failed or corrupting migration the Neon restore is the real rollback.
+   - **Neon restore (loses data).** `vercel promote` the old deployment and restore the production branch to `T0` with the command rehearsed in phase 10 (the `pre-scribe2-<date>` branch is the fallback copy if `T0` is outside the retention window; its command and side effects are in the runbook, Rollback B). Data written after `T0` is lost. Down files exist only for 0013-0021 (`drizzle/rollback/`); 0008-0012 have none, so for a failed or corrupting migration the Neon restore is the real rollback.
