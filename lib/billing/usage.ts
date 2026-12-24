@@ -1,7 +1,8 @@
 import { and, eq, gte, lte, sql } from "drizzle-orm";
 import { db } from "@/lib/db-config";
-import { usageEvents, subscriptions } from "@/lib/db-schema";
-import { PLAN_CATALOG, type PlanCode } from "@/lib/billing/plans";
+import { usageEvents } from "@/lib/db-schema";
+import { getCurrentPlanCode } from "@/lib/billing/current-plan";
+import { PLAN_CATALOG } from "@/lib/billing/plans";
 import { calculateOverageInr } from "@/lib/billing/rating";
 import { flags } from "@/lib/flags";
 import { withDatabaseRetry } from "@/lib/db-retry";
@@ -56,26 +57,6 @@ function getCycleStartEnd(now = new Date()) {
   const start = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
   const end = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
   return { start, end };
-}
-
-async function getCurrentPlanCode(userId: string): Promise<PlanCode> {
-  if (!flags.billingEnabled) return "free";
-
-  try {
-    const active = await db.query.subscriptions.findFirst({
-      where: and(eq(subscriptions.userId, userId), eq(subscriptions.status, "active")),
-      orderBy: (table, { desc }) => [desc(table.updatedAt)],
-    });
-
-    if (!active) return "free";
-    if (active.planCode === "pro" || active.planCode === "team" || active.planCode === "free") {
-      return active.planCode;
-    }
-  } catch (error) {
-    console.error("Failed to resolve current plan code:", error);
-  }
-
-  return "free";
 }
 
 export async function getUsageSummary(userId: string) {

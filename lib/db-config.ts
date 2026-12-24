@@ -9,7 +9,7 @@ const connectionString = process.env.NEON_DATABASE_URL;
 // Runtime role vs owner role. `db` is the RUNTIME connection: once it connects as `scribe_app` (drizzle/0013) every table
 // read or write needs the workspace context from `scoped()` (lib/scoped.ts). `adminDb`/`adminSql` is the OWNER connection
 // for the few operations that cannot run inside one workspace: cross-workspace admin dashboards, the legacy-engine job
-// claim and runtime schema repair (the allowed importers are listed, with reasons, in __tests__/security/db-boundary.test.ts). Until the credentials are split it is the
+// claim (the allowed importers are listed, with reasons, in __tests__/security/db-boundary.test.ts). Until the credentials are split it is the
 // same database URL, so nothing changes today.
 const adminConnectionString = process.env.NEON_ADMIN_DATABASE_URL || connectionString;
 

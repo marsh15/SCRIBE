@@ -21,12 +21,19 @@ _UNDERLINE = re.compile(r"^(=|-){3,}$")
 
 
 def decode_text(data: bytes) -> str:
-    """UTF-8 (with or without BOM); latin-1 fallback never fails."""
+    return decode_with_encoding(data)[0]
+
+
+def decode_with_encoding(data: bytes) -> tuple[str, str]:
+    """UTF-8 (with or without BOM) or UTF-16 with a BOM; latin-1 fallback never fails. Returns (text, encoding)."""
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        # NUL is dropped everywhere: Postgres text cannot store it, so one would fail every retry.
+        return data.decode("utf-16", errors="replace").replace("\x00", ""), "utf-16"
     try:
-        s = data.decode("utf-8-sig")
+        text = data.decode("utf-8-sig")
     except UnicodeDecodeError:
-        s = data.decode("latin-1")
-    return s.replace("\x00", "")
+        return data.decode("latin-1").replace("\x00", ""), "latin-1"
+    return text.replace("\x00", ""), "utf-8-sig" if data.startswith(b"\xef\xbb\xbf") else "utf-8"
 
 
 def normalize_lines(s: str) -> list[str]:

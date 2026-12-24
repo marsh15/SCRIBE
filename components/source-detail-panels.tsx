@@ -429,11 +429,13 @@ function JobEntry({ job }: { job: JobHistoryEntry }) {
 export function HistoryPanel({
   load,
   ocrPages,
+  unreadablePages = [],
   reuploadRequiredAt,
   reuploadReason,
 }: {
   load: PageLoader<JobHistoryEntry>;
   ocrPages: number;
+  unreadablePages?: number[];
   reuploadRequiredAt?: string | null;
   reuploadReason?: string | null;
 }) {
@@ -445,6 +447,12 @@ export function HistoryPanel({
           ? `${ocrPages} ${ocrPages === 1 ? "page was" : "pages were"} read with OCR. ${OCR_WARNING}.`
           : "No pages needed OCR."}
       </p>
+      {unreadablePages.length > 0 && (
+        <p className="mb-2 text-sm text-muted-foreground" data-testid="ocr-unreadable">
+          No text could be read on {unreadablePages.length === 1 ? "page" : "pages"} {unreadablePages.join(", ")}. Answers
+          cannot use {unreadablePages.length === 1 ? "it" : "them"}.
+        </p>
+      )}
       {reuploadRequiredAt && (
         <div className="mb-3">
           <ReuploadNote reuploadRequiredAt={reuploadRequiredAt} />

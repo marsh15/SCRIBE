@@ -138,23 +138,27 @@ class SlowEmbedder:
 
 async def test_lexical_runs_while_embedding_is_in_flight(conn, ws, monkeypatch):
     wid, _, prof = ws
-    emb = SlowEmbedder()
-    marks = {}
+    lexical_done = asyncio.Event()
     real = search.lexical_search
 
     async def spy(*a, **k):
-        marks["lex_start"] = time.monotonic()
         out = await real(*a, **k)
-        marks["lex_end"] = time.monotonic()
+        lexical_done.set()
         return out
 
+    async def embed(text):
+        # Finishes only after the lexical query has. If the two ran one after the other this would time out, whatever the
+        # speed of the machine.
+        await asyncio.wait_for(lexical_done.wait(), timeout=30)
+        await asyncio.sleep(0.05)
+        return await vec(text)
+
     monkeypatch.setattr(search, "lexical_search", spy)
-    task = asyncio.ensure_future(emb.embed("OLDTOKEN"))  # started BEFORE the snapshot (B4 step 3)
+    task = asyncio.ensure_future(embed("OLDTOKEN"))  # started BEFORE the snapshot (B4 step 3)
     async with search_snapshot(wid) as c:
         out = await run_retrievers(c, wid, "OLDTOKEN", query_vec=task, index_profile_id=prof, dense_mode="exact")
-    assert marks["lex_start"] < emb.t_end and marks["lex_end"] < emb.t_end  # overlapped, not serial
     assert out.lexical and out.dense
-    assert out.stage_ms["embed"] >= 300
+    assert out.stage_ms["embed"] >= 40
     assert {"lexical_plus_embed_wait", "dense", "hydrate", "total"} <= set(out.stage_ms)
     assert out.counts == {"dense": len(out.dense), "lexical": len(out.lexical)}
 

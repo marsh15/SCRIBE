@@ -122,7 +122,7 @@ const job = (over: Partial<JobHistoryEntry>): JobHistoryEntry => ({
 it("history: timeline with steps, attempts, error code, OCR note and the re-upload note", async () => {
   const load = async () => page([job({}), job({ id: 2, versionNumber: 1, status: "done", stage: "DONE", attempts: 1, errorCode: null, lastError: null })]);
   await act(async () =>
-    root.render(<HistoryPanel load={load} ocrPages={4} reuploadRequiredAt="2026-02-01T00:00:00Z" reuploadReason="Original file is gone" />)
+    root.render(<HistoryPanel load={load} ocrPages={4} unreadablePages={[2, 7]} reuploadRequiredAt="2026-02-01T00:00:00Z" reuploadReason="Original file is gone" />)
   );
   await flush();
   const jobs = qa('[data-testid="job"]');
@@ -134,6 +134,7 @@ it("history: timeline with steps, attempts, error code, OCR note and the re-uplo
   expect(jobs[0].querySelector('[data-step="PARSE"]')?.getAttribute("data-state")).toBe("done");
   expect(jobs[1].querySelector('[data-step="DONE"]')?.getAttribute("data-state")).toBe("done");
   expect(q('[data-testid="ocr-summary"]')?.textContent).toContain("4 pages were read with OCR");
+  expect(q('[data-testid="ocr-unreadable"]')?.textContent).toBe("No text could be read on pages 2, 7. Answers cannot use them.");
   expect(q('[data-testid="reupload-note"]')?.textContent).toBe("Re-upload to upgrade");
   expect(host.textContent).toContain("Original file is gone");
 });
@@ -142,6 +143,7 @@ it("history: no OCR and no re-upload note by default", async () => {
   await act(async () => root.render(<HistoryPanel load={async () => page<JobHistoryEntry>([])} ocrPages={0} />));
   await flush();
   expect(q('[data-testid="ocr-summary"]')?.textContent).toBe("No pages needed OCR.");
+  expect(q('[data-testid="ocr-unreadable"]')).toBeNull();
   expect(q('[data-testid="reupload-note"]')).toBeNull();
   expect(q('[data-testid="panel-empty"]')).not.toBeNull();
 });

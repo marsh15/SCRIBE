@@ -227,3 +227,23 @@ def test_page_limit_is_resource_limit():
 def test_300_pages_is_allowed():
     pages = [page_stream([(60, 300, 10, f"Page {i} text content here.")]) for i in range(300)]
     assert parse(build_pdf(pages), PDF).page_count == 300
+
+
+def test_amounts_at_the_page_edge_are_not_mistaken_for_page_numbers():
+    """Repeated edge lines that differ only in digits are page furniture, which search skips. Money is content."""
+    from scribe_ingest.pdf import _key
+
+    assert _key("Page 3 of 12") == _key("Page 4 of 12")
+    assert _key("Handbook 2024 - users 12") == _key("Handbook 2024 - users 13")
+    for amount in ("${}", "₹ {}", "Rs. {}", "INR {}", "{} €", "{} USD"):
+        assert _key("Balance: " + amount.format("4,210.50")) != _key("Balance: " + amount.format("3,990.00")), amount
+
+
+def test_a_long_run_of_digits_does_not_stall_the_parser():
+    import time
+
+    from scribe_ingest.pdf import _key
+
+    started = time.perf_counter()
+    _key("1," * 50_000)
+    assert time.perf_counter() - started < 5  # about 0.05 s; quadratic matching needed minutes

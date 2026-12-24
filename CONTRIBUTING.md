@@ -49,4 +49,4 @@ Runtime dependencies are listed twice: in `intelligence/pyproject.toml` and in t
 
 ## Secrets
 
-Never commit keys, tokens, connection strings or `.env*` files (`.gitignore` covers `.env`, `.env.local` and `.env.*.local`). `.env.example` holds names only.
+Never commit keys, tokens, connection strings or `.env*` files (`.gitignore` covers `.env`, `.env.local` and `.env.*.local`). `.env.example` holds names and non-secret defaults only.

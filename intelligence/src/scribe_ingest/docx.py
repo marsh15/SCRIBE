@@ -25,6 +25,7 @@ from .errors import IngestError
 from .model import Block, ParsedDocument, assemble
 
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+_MC_FALLBACK = "{http://schemas.openxmlformats.org/markup-compatibility/2006}Fallback"
 _HEADING = re.compile(r"^heading\s*([1-9])$", re.IGNORECASE)
 _LIST_STYLE = re.compile(r"^list\s*(bullet|number|continue)?", re.IGNORECASE)
 _WS = re.compile(r"\s+")
@@ -34,11 +35,31 @@ def _invalid(msg: str = "This Word document could not be read. It may be corrupt
     return IngestError("INVALID_DOCUMENT", msg)
 
 
+def _content(el: Any) -> Iterator[Any]:
+    """Descendants of `el` in document order, without the second copies Word keeps of some text: the legacy fallback of a
+    text box, and the old position of a tracked move."""
+    for child in el.iterchildren():
+        if child.tag not in (_MC_FALLBACK, _W + "moveFrom"):
+            yield child
+            yield from _content(child)
+
+
+def _paragraphs(el: Any) -> Iterator[Any]:
+    """Outermost paragraphs below `el`. One inside another (a text box) is already part of the outer one's text."""
+    for child in el.iterchildren():
+        if child.tag == _W + "p":
+            yield child
+        else:
+            yield from _paragraphs(child)
+
+
 def _para_text(p: Any) -> str:
     parts: list[str] = []
-    for node in p.iter():
+    for node in _content(p):
         if node.tag == _W + "t" and node.text:
             parts.append(node.text)
+        elif node.tag == _W + "noBreakHyphen":
+            parts.append("-")
         elif node.tag == _W + "tab":
             parts.append(" ")
         elif node.tag in (_W + "br", _W + "cr"):
@@ -57,6 +78,7 @@ def _style_names(document: Any) -> dict[str, str]:
 
 
 def _body_children(parent: Any) -> Iterator[Any]:
+    """Child elements, looking through content controls (w:sdt), which can wrap paragraphs, tables, rows and cells."""
     for el in parent.iterchildren():
         if el.tag == _W + "sdt":
             content = el.find(_W + "sdtContent")
@@ -67,13 +89,12 @@ def _body_children(parent: Any) -> Iterator[Any]:
 
 
 def _cell_text(tc: Any) -> str:
-    paras = [_para_text(p) for p in tc.iter(_W + "p")]
-    return " ".join(t for t in paras if t)
+    return " ".join(t for t in map(_para_text, _paragraphs(tc)) if t)
 
 
 def _row_cells(tr: Any) -> list[str]:
     cells: list[str] = []
-    for tc in tr.findall(_W + "tc"):
+    for tc in (el for el in _body_children(tr) if el.tag == _W + "tc"):
         pr = tc.find(_W + "tcPr")
         span = 1
         vcont = False
@@ -94,7 +115,7 @@ def _row_cells(tr: Any) -> list[str]:
 
 
 def _render_table(tbl: Any) -> tuple[str, list[str], list[list[str]]] | None:
-    rows = [_row_cells(tr) for tr in tbl.findall(_W + "tr")]
+    rows = [_row_cells(tr) for tr in _body_children(tbl) if tr.tag == _W + "tr"]
     rows = [r for r in rows if any(c for c in r)]
     if not rows:
         return None

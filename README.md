@@ -56,7 +56,7 @@ The diagram is generated from [`scripts/gen_architecture_diagram.py`](scripts/ge
 2. Blob calls `/api/sources/upload-complete`. One SQL statement marks the source `queued` and inserts an `ingestion_jobs` row. With `INGEST_ENGINE=python` a tick is fired.
 3. `/api/internal/ingest/tick` (authenticated with `CRON_SECRET`) calls Python `/ingest/step`. A step claims one job through a `SECURITY DEFINER` function using `FOR UPDATE SKIP LOCKED`, with a lease token. It runs PARSE, OCR (only for pages with almost no text), CHUNK, EMBED (batched, resumable) and ACTIVATE, and re-fires the tick while work remains. All writes are fenced by the lease token.
 4. ACTIVATE is one transaction that switches the active index generation for the source and deletes the superseded generation's embeddings. A new version never makes the old one unsearchable until it is ready.
-5. The two daily Vercel crons (`ingest/run`, `ingest/sweep`) are a safety net: `sweep` requeues expired leases and purges soft-deleted sources after a 24-hour grace period.
+5. The two daily Vercel crons (`ingest/run`, `ingest/sweep`) are a safety net: `run` fails uploads that never finished (with the legacy engine it also processes the queue), and `sweep` requeues expired leases and purges soft-deleted sources after a 24-hour grace period.
 
 With `INGEST_ENGINE=legacy` the TypeScript worker does extraction, 4,000-character chunking and 3,072-dimension embeddings inline.
 
@@ -132,6 +132,7 @@ Values are never committed. `.env.example` lists the web app's names; Python-onl
 | Variable | Required | Purpose |
 |---|---|---|
 | `NEON_DATABASE_URL` | yes | Postgres connection (Drizzle, neon-http). The Python service falls back to it when `DATABASE_URL` is unset |
+| `NEON_ADMIN_DATABASE_URL` | no | Owner connection for the few cross-workspace jobs; falls back to `NEON_DATABASE_URL` |
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` | yes | Clerk. `next build` also needs them; CI uses placeholders |
 | `GOOGLE_GENERATIVE_AI_API_KEY` | yes | Chat model, legacy embeddings. `/api/chat` returns 503 without it |
 | `BLOB_READ_WRITE_TOKEN` | yes | Vercel Blob uploads and downloads |
@@ -148,6 +149,7 @@ Values are never committed. `.env.example` lists the web app's names; Python-onl
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RAZORPAY_PLAN_PRO_INR`, `RAZORPAY_PLAN_TEAM_INR`, `RAZORPAY_MANAGE_BILLING_URL` | only with billing | Razorpay integration |
 | `ENABLE_SUPERMEMORY`, `SUPERMEMORY_API_KEY` | no | Supermemory wrapper; ignored when `RETRIEVAL_ENGINE=python` |
 | `ENABLE_RAG_EVALS`, `GOOGLE_RAG_JUDGE_MODEL` | no | LLM-judge scoring of legacy-engine answers |
+| `SCRIBE_NONCE_PREVIEW` | no | `true` on an isolated Preview tests the per-request nonce CSP (report-only) |
 
 **Python service and CLIs**
 
@@ -159,7 +161,7 @@ Values are never committed. `.env.example` lists the web app's names; Python-onl
 | `VOYAGE_API_KEY` | Rerank. Without it rerank profiles fail or degrade |
 | `BLOB_READ_WRITE_TOKEN` | Downloading originals and purging blobs |
 | `SCRIBE_EMBEDDER`, `SCRIBE_OCR` | `gemini` (default) or `fake`. `fake` also needs `SCRIBE_ALLOW_FAKE_EMBEDDINGS=1` and a database whose name contains `test` |
-| `SCRIBE_RERANKER` | `voyage` (default), `fake` or `none` |
+| `SCRIBE_RERANKER` | `voyage` (default), `fake` or `none`. `fake` also needs `SCRIBE_ALLOW_FAKE_RERANKER=1` |
 | `SCRIBE_CACHE_MODE` | Controls the embedding and rerank response cache used by the eval tooling |
 | `INGEST_TIME_BUDGET_S` (270), `INGEST_STEP_BUDGET_S` (240), `PURGE_GRACE_SECONDS` (86400), `PURGE_BUDGET_S` (45) | Time budgets; defaults in parentheses |
 | `DATABASE_URL_TEST` | Throwaway database for Python tests; its name must contain `test` |
@@ -168,18 +170,18 @@ TypeScript tests read `TEST_DATABASE_URL` in a few baseline and migration suites
 
 ## Database and migrations
 
-`lib/db-schema.ts` is the Drizzle schema and the source of truth. SQL lives in `drizzle/`, journaled in `drizzle/meta/_journal.json` (`0000` to `0020`).
+`lib/db-schema.ts` is the Drizzle schema and the source of truth. SQL lives in `drizzle/`, journaled in `drizzle/meta/_journal.json` (`0000` to `0022`).
 
 - `0000`-`0009` are the original Scribe history and cannot be replayed on an empty database (for example `0004` assumes columns earlier files never create).
-- `0010`-`0020` are hand-written and idempotent: source versions, profiles, index generations, chunks, retrieval, evidence and eval tables (`0010`), seed profiles (`0011`, `0012`), RLS roles and policies (`0013`), resumable ingestion (`0014`), version uploads (`0015`), soft delete and purge (`0016`), OCR pages (`0017`), legacy upgrade state (`0018`), composite workspace foreign keys (`0019`), the legacy-build workspace default shim (`0020`, lets the 1.0 build insert files, chats and traces without a `workspace_id` while it is a rollback target).
-- `drizzle/rollback/` holds `.down.sql` files for `0013` to `0020`. `drizzle/deferred/` holds guarded, manual, non-journaled SQL (`force_rls.sql`, `retire_legacy.sql`).
+- `0010`-`0022` are hand-written and idempotent: source versions, profiles, index generations, chunks, retrieval, evidence and eval tables (`0010`), seed profiles (`0011`, `0012`), RLS roles and policies (`0013`), resumable ingestion (`0014`), version uploads (`0015`), soft delete and purge (`0016`), OCR pages (`0017`), legacy upgrade state (`0018`), composite workspace foreign keys (`0019`), the legacy-build workspace default shim (`0020`, lets the 1.0 build insert files, chats and traces without a `workspace_id` while it is a rollback target), per-user request limits (`0021`), and indexes for chat messages and usage (`0022`).
+- `drizzle/rollback/` holds `.down.sql` files for `0013` to `0022`. `drizzle/deferred/` holds guarded, manual, non-journaled SQL (`force_rls.sql`, `retire_legacy.sql`).
 - Embeddings: `chunk_embeddings_1536` (HNSW, cosine) for 2.0 and `chunk_embeddings_3072` (legacy, exact search only, since HNSW is capped at 2,000 dimensions).
 
 For a **test or throwaway** database, `scripts/apply-migrations.sh <url>` exports the schema from `lib/db-schema.ts` with `drizzle-kit export` and replays `0010+`. `scripts/test-migrations-nosuperuser.sh` proves the migrations apply twice as a non-superuser that owns the database, as on a managed Postgres.
 
 For an **existing** database, follow the [migration rehearsal](docs/scribe2/neon-rehearsal.md) on a copy first (a Neon branch). The rehearsal script validates the local journal before connecting and rejects conflicting journal hashes, timestamps and unexpected future entries during registration. Never run `drizzle-kit push` against a database that has the RLS objects: Drizzle does not model them and could drop them.
 
-Personal workspace resolution uses the restricted-role bootstrap function from migration `0013`; apply it before running this app. Chat CRUD, message persistence, legacy search and trace reads/writes use `scoped()` to set transaction-local workspace context in Neon HTTP batches. File, ingestion, eval and admin paths still need role-boundary work before switching the entire runtime to `scribe_app`.
+Personal workspace resolution uses the restricted-role bootstrap function from migration `0013`; apply it before running this app. Chat CRUD, message persistence, legacy search and trace reads/writes use `scoped()` to set transaction-local workspace context in Neon HTTP batches. File, ingestion and version paths use it too. The allow-listed admin, eval and legacy-worker paths use the owner connection (`NEON_ADMIN_DATABASE_URL`). The runtime role has not been switched to `scribe_app` or verified on Neon.
 
 ## Commands
 
@@ -200,8 +202,8 @@ DATABASE_URL_TEST=postgresql://scribe:scribe@localhost:54329/<name containing te
 uv run --project intelligence scribe-eval --help     # validate, assign-splits, score, answer, judge-sheet,
                                                      # judge-agreement, compare, publish-run, gate,
                                                      # ingest-corpus, run-profile, review, report,
-                                                     # fetch-corpus, parse-compare
-uv run --project intelligence scribe-perf --help     # run, render, drop
+                                                     # fetch-corpus, parse-compare, calibrate-tau
+uv run --project intelligence scribe-perf --help     # run, render, drop, probe
 
 # Other scripts
 scripts/apply-migrations.sh <url>
@@ -244,7 +246,7 @@ uv run --project intelligence scribe-eval gate --status
 
 Metrics are Recall@k, Hit@k, MRR, nDCG@10 and P@5 with paired bootstrap confidence intervals. Reports and formats: [`docs/scribe2/benchmarks/`](docs/scribe2/benchmarks/).
 
-Gate baseline creation requires reviewed cases. Comparisons pin the profile configuration, model IDs and abstention settings, and reject missing or nonfinite metrics. CI retains its status, results and failure logs as a `retrieval-gate` artifact. A real reviewed baseline and provider cache are still required to arm it; the seeded regression tests prove the gate machinery, not retrieval quality.
+Gate baseline creation requires reviewed cases. Comparisons pin the profile configuration, model IDs and abstention settings, and reject missing or nonfinite metrics. CI retains its status, results and failure logs as a `retrieval-gate` artifact. The gate is armed with a reviewed baseline and a committed provider cache; the seeded regression tests prove the gate machinery, not retrieval quality.
 
 ## Deployment
 
@@ -256,7 +258,7 @@ Hobby limits drive the design: functions run at most 300 seconds and cron runs o
 
 Not verified: that the Python function co-deploys with Next.js on Hobby (checklist in [`T02-verification.md`](docs/scribe2/T02-verification.md); the fallback is a second Vercel project rooted at `intelligence/`, ADR-0002). Before any production promotion:
 
-1. Rehearse migrations `0008`-`0021` on a Neon branch copy of production. Check `drizzle.__drizzle_migrations`, the Postgres version, `pgvector` 0.8 or newer for iterative HNSW scans, and whether the app's database role has `BYPASSRLS`.
+1. Rehearse migrations `0008`-`0022` on a Neon branch copy of production. Check `drizzle.__drizzle_migrations`, the Postgres version, `pgvector` 0.8 or newer for iterative HNSW scans, and whether the app's database role has `BYPASSRLS`.
 2. Deploy with `INGEST_ENGINE=legacy` and `RETRIEVAL_ENGINE=legacy` first, then switch both to `python` together on a preview. The app refuses to start with a mixed pair.
 3. Verify the full authenticated source lifecycle on Preview before following the [production cutover runbook](docs/scribe2/runbook-promote-rollback.md). The [optional non-owner RLS rollout](docs/scribe2/archive/HUMAN_TODO.md#12-split-the-database-credentials-then-force-rls-remote-optional-hardening) follows a stable Python rollout.
 
@@ -297,8 +299,8 @@ components/, lib/     UI components; server helpers (workspace, internal token, 
 proxy.ts              Clerk middleware and the public-route list
 api/py/index.py       Vercel entry for the Python service (rewrite in vercel.json)
 intelligence/         Python package: scribe_intel (service), scribe_ingest, scribe_eval, scribe_perf, tests
-drizzle/              Migrations 0000-0020, rollback/, deferred/
-benchmarks/           golden-v1 dataset, gate/ (baseline and cache absent), perf/ results
+drizzle/              Migrations 0000-0022, rollback/, deferred/
+benchmarks/           golden-v1 dataset, gate/ (baseline and provider cache), perf/ results
 fixtures/             Northwind corpus (24 docs), adversarial documents, distractor generators
 scripts/              Migration helpers, eval baseline, legacy backfill, demo seed, diagram generator
 docs/                 adr/, scribe2/ (design, architecture, handover, threat model, benchmarks), assets/

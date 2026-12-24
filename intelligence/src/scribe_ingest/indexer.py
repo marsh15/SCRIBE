@@ -378,7 +378,7 @@ async def _save_ocr_page(
                 (usage_user_id, str(source_id), f"gen:{generation_id}:ocr:{page}"))
 
 
-async def _within_budget(call: Awaitable[T], deadline: float | None, *, pending: IndexerError, slow: Exception) -> T:
+async def _within_budget(call: Awaitable[T], deadline: float | None, *, pending: Exception, slow: Exception) -> T:
     """Await a provider call inside the time left before `deadline`, minus the persistence reserve.
 
     Out of time raises `pending`: the job yields, and a yield gives the attempt back. A call that had at least FAIR_CALL_S
@@ -414,14 +414,18 @@ async def resolve_ocr(
     if todo and ocr is None:
         raise IndexerError("OCR_NOT_AVAILABLE", OCR_UNAVAILABLE_MESSAGE)
     processed = 0
+    slow = OcrError("TRANSIENT_PROVIDER", "text recognition timed out", retryable=True)
     for page in todo:
+        # A yield gives the attempt back, so it needs at least one finished page. A step that finished none (the download
+        # and the parse used up its time) would otherwise repeat forever.
+        pending = slow if processed == 0 else IndexerError(
+            "OCR_PENDING", "text recognition continues in the next step", retryable=True)
         if (max_pages is not None and processed >= max_pages) or (deadline is not None and time.monotonic() >= deadline - PERSIST_RESERVE_S):
-            raise IndexerError("OCR_PENDING", "text recognition continues in the next step", retryable=True)
+            raise pending
         png = await asyncio.to_thread(render_page_png, data, page)
         res = await _within_budget(
             ocr.transcribe(png, page=page), deadline,  # type: ignore[union-attr]
-            pending=IndexerError("OCR_PENDING", "text recognition continues in the next step", retryable=True),
-            slow=OcrError("TRANSIENT_PROVIDER", "text recognition timed out", retryable=True))
+            pending=pending, slow=slow)
         text = clean_ocr_text(res.text)
         await _save_ocr_page(conn, workspace_id, source_id, version_id, generation_id, page, text, ocr.model,  # type: ignore[union-attr]
                              fence=fence, usage_user_id=usage_user_id)

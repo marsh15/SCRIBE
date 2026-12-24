@@ -30,8 +30,8 @@ describe("migration rehearsal manifest", () => {
   it("validates the actual journal and hashes exact file bytes in migration order", () => {
     const manifest = migrationManifest(process.cwd());
     expect(manifest[0].tag).toBe("0008_workspaces");
-    expect(manifest.at(-1)?.tag).toBe("0021_rate_limits");
-    expect(manifest).toHaveLength(14);
+    expect(manifest.at(-1)?.tag).toBe("0022_chat_and_usage_indexes");
+    expect(manifest).toHaveLength(15);
     for (const entry of manifest) {
       expect(entry.hash).toBe(createHash("sha256").update(readFileSync(resolve("drizzle", `${entry.tag}.sql`))).digest("hex"));
     }

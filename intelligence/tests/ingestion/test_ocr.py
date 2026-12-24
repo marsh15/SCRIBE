@@ -206,12 +206,20 @@ async def test_gemini_client_without_key_is_auth_error_and_makes_no_request():
 async def test_gemini_client_empty_and_blocked_responses():
     empty = GeminiOcrClient(api_key="k", transport=httpx.MockTransport(lambda _r: httpx.Response(200, json={})))
     assert (await empty.transcribe(b"x", page=1)).text == ""
-    blocked = GeminiOcrClient(api_key="k", transport=httpx.MockTransport(
-        lambda _r: httpx.Response(200, json={"promptFeedback": {"blockReason": "OTHER"}})))
-    with pytest.raises(OcrError) as e:
-        await blocked.transcribe(b"x", page=4)
-    assert e.value.code == "INVALID_REQUEST" and "page 4" in e.value.message
+    # A refused page is stored without text, so the rest of the document stays usable; the UI lists it (getOcrSummary).
+    for body in ({"promptFeedback": {"blockReason": "OTHER"}}, {"candidates": [{"finishReason": "RECITATION"}]},
+                 {"candidates": [{"finishReason": "SAFETY", "content": {"parts": []}}]}):
+        refused = GeminiOcrClient(api_key="k", transport=httpx.MockTransport(lambda _r, b=body: httpx.Response(200, json=b)))
+        assert (await refused.transcribe(b"x", page=4)).text == ""
 
 
 def test_ocr_notice_text():
     assert OCR_NOTICE == "OCR text — verify against original"
+
+
+async def test_gemini_client_never_returns_a_cut_off_page_as_if_it_were_complete():
+    body = {"candidates": [{"finishReason": "MAX_TOKENS", "content": {"parts": [{"text": "Clause 1. The tenant shall"}]}}]}
+    c = GeminiOcrClient(api_key="k", transport=httpx.MockTransport(lambda _r: httpx.Response(200, json=body)))
+    with pytest.raises(OcrError) as e:
+        await c.transcribe(b"\x89PNG", page=3)
+    assert e.value.code == "INVALID_REQUEST" and "page 3" in e.value.message and "tenant" not in e.value.message

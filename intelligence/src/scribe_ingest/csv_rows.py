@@ -11,7 +11,7 @@ Each data row is ONE `table` block:
 * Empty cells are omitted from the row text. Decimal commas stay as written.
 * `name` (keyword) is the file name shown in the row text; callers pass it via
   `parse(data, mime, name=...)`. Default "table".
-* Encoding: utf-8 (a BOM is stripped) with latin-1 fallback.
+* Encoding: utf-8 (a BOM is stripped) or utf-16 with a BOM, with latin-1 fallback.
 * Delimiter: csv.Sniffer plus a consistency check, fallback order , ; TAB |.
 * Header: first row is a header when all its cells are non-empty, non-numeric,
   label-like (no 3+ digit runs) and unique, and at least one data row follows
@@ -31,20 +31,12 @@ from collections import Counter
 
 from .errors import IngestError
 from .model import Block, ParsedDocument, assemble
+from .text import decode_with_encoding
 
 MAX_ROWS = 5000
 CANDIDATE_DELIMITERS = [",", ";", "\t", "|"]
 _NUMERIC = re.compile(r"^[+-]?[\d.,\s]*\d[\d.,\s]*%?$")
 _DIGIT_RUN = re.compile(r"\d{3,}")
-
-
-def _decode(data: bytes) -> tuple[str, str]:
-    # NUL cannot be stored in Postgres text/jsonb: a hostile file would otherwise fail every retry with an INTERNAL error
-    try:
-        text = data.decode("utf-8-sig")
-        return text.replace("\x00", ""), "utf-8-sig" if data.startswith(b"\xef\xbb\xbf") else "utf-8"
-    except UnicodeDecodeError:
-        return data.decode("latin-1").replace("\x00", ""), "latin-1"
 
 
 def _records(text: str, delimiter: str, limit: int | None = None) -> list[list[str]]:
@@ -100,7 +92,7 @@ def _looks_like_header(first: list[str], following: list[list[str]], delimiter: 
 
 
 def parse_csv(data: bytes, *, name: str = "table") -> ParsedDocument:
-    text, encoding = _decode(data)
+    text, encoding = decode_with_encoding(data)
     if not text.strip():
         raise IngestError("EMPTY_EXTRACTION", "The file is empty.")
     delimiter = _sniff_delimiter(text)

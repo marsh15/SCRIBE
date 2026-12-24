@@ -6,14 +6,14 @@ import {
   stepCountIs,
   createUIMessageStreamResponse,
 } from "ai";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { google } from "@ai-sdk/google";
 import { withSupermemory } from "@supermemory/tools/ai-sdk";
 import { z } from "zod";
 import { nanoid } from "nanoid";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db-config";
-import { chatMessages, chats } from "@/lib/db-schema";
+import { chatMessages, chats, claimVerifications } from "@/lib/db-schema";
 import { searchDocuments } from "@/lib/search";
 import { env } from "@/lib/env";
 import { scoped } from "@/lib/scoped";
@@ -52,6 +52,16 @@ type UsageLike = {
   inputTokens?: number;
   outputTokens?: number;
 };
+
+type FinishEventLike = {
+  response?: ResponseLike;
+  text?: string;
+  steps?: { usage?: UsageLike }[];
+  finishReason?: string;
+};
+
+/** Model calls per turn: at most two searches, then the answer. */
+const MAX_STEPS = 3;
 
 type ToolCallLike = {
   type?: string;
@@ -150,6 +160,7 @@ export async function POST(req: Request) {
       return new Response(rateLimitMessage(wait), { status: 429, headers: { "retry-after": String(wait) } });
     }
     const userMessageId = lastUserMessage.id || nanoid();
+    const requestId = nanoid(); // one paid request; a database retry of its usage rows must not count it twice
 
     const baseModel = google(CHAT_MODEL_ID);
     const retrievalEngine = getRetrievalEngine();
@@ -221,8 +232,14 @@ export async function POST(req: Request) {
       messages: await convertToModelMessages(boundHistory(history)),
       tools: userTools,
       system: buildSystemPrompt(retrievalEngine),
-      stopWhen: stepCountIs(3),
-      onFinish: async ({ response, text, usage }: { response?: ResponseLike; text?: string; usage?: UsageLike }) => {
+      stopWhen: stepCountIs(MAX_STEPS),
+      // The last step may not search again: a turn that ended on a tool call would show no answer at all.
+      prepareStep: ({ stepNumber }) => (stepNumber === MAX_STEPS - 1 ? { toolChoice: "none" } : undefined),
+      onFinish: async ({ response, text, steps, finishReason }: FinishEventLike) => {
+        // Every step is a paid model call; the event's own `usage` covers only the last one.
+        const tokens = (key: keyof UsageLike) => (steps ?? []).reduce((sum, step) => sum + (step.usage?.[key] ?? 0), 0);
+        const inputTokens = tokens("inputTokens");
+        const outputTokens = tokens("outputTokens");
         turn.text = text ?? "";
         try {
         try {
@@ -271,10 +288,12 @@ export async function POST(req: Request) {
             (result) => result.status === "unavailable",
           );
           // INV-16 / B4: never persist an answer that has no evidence behind it.
-          turn.skip = searchUnavailable;
+          // A turn that ends on an error or right after a search has no answer, only a fragment ("Let me look that up.").
+          const failed = finishReason === "error" || finishReason === "tool-calls";
+          turn.skip = searchUnavailable || failed;
           const finalText = searchUnavailable
             ? SEARCH_UNAVAILABLE_MESSAGE
-            : ensureStructuredAnswer(text ?? "");
+            : failed ? "" : ensureStructuredAnswer(text ?? "");
 
           if (finalText) {
             assistantParts.push({ type: "text", text: finalText });
@@ -290,20 +309,33 @@ export async function POST(req: Request) {
             });
           }
 
-          const assistantMessageId = nanoid();
-          await scoped(workspaceId).batch([db.insert(chatMessages).values({
-            id: assistantMessageId,
-            chatId,
-            role: "assistant",
-            content: finalText,
-            parts: assistantParts as never,
-          })]);
-          turn.messageId = assistantMessageId;
+          // An empty answer must not be stored: it would be replayed to the model on every later turn. The id comes from the
+          // question, so a retry after a lost connection replaces the first answer instead of adding a second one.
+          const assistantMessageId = finalText ? `${userMessageId}:answer` : undefined;
+          if (assistantMessageId) {
+            const content = { content: finalText, parts: assistantParts as never };
+            await scoped(workspaceId).batch([
+              // Verdicts on a replaced answer must not be shown for the new one.
+              db.delete(claimVerifications).where(and(
+                eq(claimVerifications.workspaceId, workspaceId),
+                eq(claimVerifications.messageId, assistantMessageId),
+              )),
+              db.insert(chatMessages)
+                .values({ id: assistantMessageId, chatId, role: "assistant", ...content })
+                .onConflictDoUpdate({
+                  target: chatMessages.id,
+                  set: content,
+                  // Message ids come from the client: never write to a row of another chat.
+                  setWhere: and(eq(chatMessages.chatId, chatId), eq(chatMessages.role, "assistant")),
+                }),
+            ]);
+            turn.messageId = assistantMessageId;
+          }
 
           const totalRequestMs = Math.max(0, Date.now() - requestStart);
           for (const ragResult of completedRagResults) {
             // Python traces live in retrieval_traces, written by the Python service.
-            if (!ragResult.traceId || ragResult.engine === "python") continue;
+            if (!assistantMessageId || !ragResult.traceId || ragResult.engine === "python") continue;
 
             try {
               const generationMs = Math.max(
@@ -330,11 +362,12 @@ export async function POST(req: Request) {
             }
           }
 
-          if (usage?.inputTokens && usage.inputTokens > 0) {
+          if (inputTokens > 0) {
             await recordUsageEvent({
               userId,
+              idempotencyKey: `chat:${requestId}:input`,
               metric: "model_input_tokens",
-              quantity: usage.inputTokens,
+              quantity: inputTokens,
               unit: "tokens",
               sourceType: "chat",
               sourceId: chatId,
@@ -342,11 +375,12 @@ export async function POST(req: Request) {
             });
           }
 
-          if (usage?.outputTokens && usage.outputTokens > 0) {
+          if (outputTokens > 0) {
             await recordUsageEvent({
               userId,
+              idempotencyKey: `chat:${requestId}:output`,
               metric: "model_output_tokens",
-              quantity: usage.outputTokens,
+              quantity: outputTokens,
               unit: "tokens",
               sourceType: "chat",
               sourceId: chatId,
@@ -361,6 +395,9 @@ export async function POST(req: Request) {
         }
       },
     });
+
+    // Read the model stream to its end even if the reader closes the tab, so the answer is saved and metered.
+    after(Promise.resolve(result.consumeStream({ onError: () => {} })));
 
     if (retrievalEngine === "python") {
       const stream = streamWithVerification({
