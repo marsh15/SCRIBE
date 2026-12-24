@@ -143,8 +143,15 @@ def _inside(obj: dict, boxes: list[tuple[float, float, float, float]]) -> bool:
     return any(b[0] <= cx <= b[2] and b[1] <= cy <= b[3] for b in boxes)
 
 
+# The lookbehind keeps this linear: without it a long run of digits and commas is scanned again from every digit.
+_AMOUNT_OR_DIGITS = re.compile(
+    r"((?:[$€£₹]|\brs\.?|\b(?:inr|usd|eur|gbp))\s?\d[\d.,]*|(?<![\d.,])\d[\d.,]*\s?(?:[$€£₹]|(?:inr|usd|eur|gbp)\b))|\d+")
+
+
 def _key(text: str) -> str:
-    return re.sub(r"\s+", " ", re.sub(r"\d+", "", text.casefold())).strip()
+    """Text without page numbers and dates, so a running header compares equal on every page. Amounts of money are kept:
+    a "Balance: $4,210" at the bottom of each page is content, not furniture."""
+    return re.sub(r"\s+", " ", _AMOUNT_OR_DIGITS.sub(lambda m: m[1] or "", text.casefold())).strip()
 
 
 def _mark_furniture(pages: list[_Page]) -> None:
