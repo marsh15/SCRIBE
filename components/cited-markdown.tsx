@@ -59,6 +59,9 @@ export function CitedMarkdown({
     <>
     <ReactMarkdown
       components={{
+        // Never load an image from an answer. A hostile document can steer the text, and an image URL is fetched without a
+        // click, so it could send private text to another server.
+        img: ({ alt }) => (alt ? <span>{alt}</span> : null),
         a: ({ href, children, ...props }) => {
           const claimIndex = parseClaimHref(href);
           if (claimIndex !== null) {

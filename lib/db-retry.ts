@@ -8,24 +8,29 @@ const RETRYABLE_DATABASE_MESSAGES = [
   "websocket is not open",
 ];
 
+/** Postgres undid the whole transaction: shutdown, deadlock, serialization failure. */
+const RETRYABLE_SQLSTATES = ["57P01", "40P01", "40001"];
+
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-export function isRetryableDatabaseError(error: unknown) {
+export function isRetryableDatabaseError(error: unknown): boolean {
   if (!error || typeof error !== "object") {
     return false;
   }
 
-  const details = error as { message?: string; code?: string };
+  const details = error as { message?: string; code?: string; cause?: unknown };
   const message = String(details.message ?? "").toLowerCase();
   const code = String(details.code ?? "").toUpperCase();
 
-  if (["ECONNRESET", "ETIMEDOUT", "57P01"].includes(code)) {
+  if (["ECONNRESET", "ETIMEDOUT", ...RETRYABLE_SQLSTATES].includes(code)) {
     return true;
   }
 
-  return RETRYABLE_DATABASE_MESSAGES.some((entry) => message.includes(entry));
+  if (RETRYABLE_DATABASE_MESSAGES.some((entry) => message.includes(entry))) return true;
+  // Drizzle wraps the driver's error, so the code is on its cause.
+  return isRetryableDatabaseError(details.cause);
 }
 
 export async function withDatabaseRetry<T>(

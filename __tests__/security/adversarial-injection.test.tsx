@@ -130,7 +130,8 @@ describe("a hostile document cannot change the tool call the server makes", () =
     const block = src.slice(src.indexOf("const userTools = {"), src.indexOf("const turn:"));
     expect(block.match(/\btool\(/g)).toHaveLength(1);
     expect(block).toMatch(/searchKnowledgeBase:\s*tool\(/);
-    expect(src).toMatch(/stopWhen:\s*stepCountIs\(3\)/);
+    expect(src).toMatch(/stopWhen:\s*stepCountIs\(MAX_STEPS\)/);
+    expect(src).toMatch(/const MAX_STEPS = 3;/);
     expect(src).not.toMatch(/\b(deleteFile|createChat|deleteChat|deleteSource)\s*:\s*tool\(/);
   });
 

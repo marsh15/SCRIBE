@@ -1,0 +1,79 @@
+// @vitest-environment jsdom
+
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+const chat = vi.hoisted(() => ({
+  error: null as Error | null,
+  regenerate: vi.fn(async () => {}),
+  clearError: vi.fn(),
+}));
+
+vi.mock("@ai-sdk/react", () => ({
+  useChat: () => ({
+    messages: [{ id: "u1", role: "user", parts: [{ type: "text", text: "What is the notice period?" }] }],
+    status: chat.error ? "error" : "ready",
+    sendMessage: vi.fn(),
+    regenerate: chat.regenerate,
+    error: chat.error,
+    clearError: chat.clearError,
+  }),
+}));
+vi.mock("@/components/chat-context", () => ({ useChatState: () => ({ setMessages: vi.fn(), setStatus: vi.fn() }) }));
+vi.mock("@/app/chat/actions", () => ({
+  getChatMessages: async () => ({ ok: true, data: [] }),
+  getChatVerifications: async () => ({}),
+}));
+vi.mock("next/navigation", () => ({ useParams: () => ({ id: "chat-1" }), useRouter: () => ({ replace: vi.fn() }) }));
+vi.mock("ai", () => ({ DefaultChatTransport: class { constructor(_options: unknown) {} } }));
+vi.mock("react-markdown", () => ({ default: ({ children }: { children: string }) => <div>{children}</div> }));
+
+import DynamicRagChatbot from "@/app/chat/[id]/page";
+
+async function open(error: Error | null) {
+  chat.error = error;
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  await act(async () => root.render(<DynamicRagChatbot />));
+  const retry = [...container.querySelectorAll("button")].find((b) => b.textContent === "Try again");
+  return { alert: container.querySelector('[role="alert"]')?.textContent ?? "", retry, root };
+}
+
+beforeEach(() => {
+  chat.regenerate.mockClear();
+  window.sessionStorage.clear();
+  window.matchMedia = vi.fn(() => ({ matches: false })) as unknown as typeof window.matchMedia;
+  window.IntersectionObserver = class { observe() {} disconnect() {} } as unknown as typeof IntersectionObserver;
+  Element.prototype.scrollIntoView = vi.fn();
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+});
+afterEach(() => {
+  document.body.innerHTML = "";
+});
+
+it("shows the message of a JSON error body, never the JSON", async () => {
+  // The AI SDK throws the raw response body; the 402 from /api/chat is JSON.
+  const { alert, root } = await open(
+    new Error(JSON.stringify({ error: "Free plan usage limit reached.", message: "You've used all your free quota.", upgradeUrl: "/pricing" })),
+  );
+  expect(alert).toContain("You've used all your free quota.");
+  expect(alert).not.toContain("{");
+  await act(async () => root.unmount());
+});
+
+it("keeps a plain-text error as it is and retries the same question on request", async () => {
+  const { alert, retry, root } = await open(new Error("Too many requests. Try again in 20 seconds."));
+  expect(alert).toContain("Too many requests. Try again in 20 seconds.");
+  await act(async () => retry!.click());
+  // regenerate() resends the stored message with the same id, which the server treats as a retry, not a second question.
+  expect(chat.regenerate).toHaveBeenCalledTimes(1);
+  await act(async () => root.unmount());
+});
+
+it("offers no retry while there is no error", async () => {
+  const { retry, root } = await open(null);
+  expect(retry).toBeUndefined();
+  await act(async () => root.unmount());
+});

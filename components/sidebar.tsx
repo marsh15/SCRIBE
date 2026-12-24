@@ -74,14 +74,11 @@ export function Sidebar({ onResetLayout }: { onResetLayout?: () => void } = {}) 
   const fetchData = useCallback(async () => {
     const generation = ++fetchGeneration.current;
     try {
-      const [filesResult, chatsData] = await Promise.all([getFiles(), getChats()]);
+      const [filesResult, chatsResult] = await Promise.all([getFiles(), getChats()]);
       if (generation !== fetchGeneration.current) return;
-      setChats(chatsData as SidebarChat[]);
-      if (!filesResult.ok) {
-        setLoadError(filesResult.error);
-        return;
-      }
-      setLoadError(null);
+      if (chatsResult.ok) setChats(chatsResult.data as SidebarChat[]);
+      setLoadError(!filesResult.ok ? filesResult.error : !chatsResult.ok ? chatsResult.error : null);
+      if (!filesResult.ok) return;
       const nextFiles = filesResult.data as SidebarFile[];
       // A source whose state changed after the first load keeps an "updated" marker until the user visits it.
       const previous = lastStatuses.current;
@@ -192,10 +189,17 @@ export function Sidebar({ onResetLayout }: { onResetLayout?: () => void } = {}) 
   }
 
   async function handleDeleteChat(id: string) {
+    const snapshot = chats;
     setDeletingChatId(id);
+    setNotice(null);
     setChats((current) => current.filter((chat) => chat.id !== id));
-    const deleted = await deleteChat(id);
-    if (deleted && activeChatId === id) router.push("/chat");
+    const deleted = await deleteChat(id).catch(() => false);
+    if (!deleted) {
+      setChats((current) => snapshot.filter((chat) => chat.id === id || current.some((c) => c.id === chat.id)));
+      setNotice("Could not delete that conversation. It is still in your list.");
+    } else if (activeChatId === id) {
+      router.push("/chat");
+    }
     await fetchData();
     setDeletingChatId(null);
   }

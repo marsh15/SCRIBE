@@ -227,9 +227,11 @@ export const Composer = forwardRef<
     busy?: boolean;
     placeholder?: string;
     error?: string | null;
+    /** Offered next to the error when the failed question can be sent again. */
+    onRetry?: () => void;
     hint?: ReactNode;
   }
->(function Composer({ value, onChange, onSubmit, disabled, busy, placeholder, error, hint }, ref) {
+>(function Composer({ value, onChange, onSubmit, disabled, busy, placeholder, error, onRetry, hint }, ref) {
   const areaRef = useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(ref, () => ({ focus: () => areaRef.current?.focus() }), []);
 
@@ -289,9 +291,20 @@ export const Composer = forwardRef<
         </div>
         <div className="mt-2 flex min-h-5 items-center justify-between gap-4 px-1 text-xs text-muted-foreground">
           {error ? (
-            <p id="composer-error" role="alert" className="text-destructive">
-              {error}
-            </p>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <p id="composer-error" role="alert" className="text-destructive">
+                {error}
+              </p>
+              {onRetry && (
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  className="relative font-medium text-foreground underline underline-offset-2 before:absolute before:-inset-x-2 before:-inset-y-3 before:content-['']"
+                >
+                  Try again
+                </button>
+              )}
+            </div>
           ) : (
             <span>{hint}</span>
           )}

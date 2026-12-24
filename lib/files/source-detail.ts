@@ -248,6 +248,8 @@ export interface OcrSummary {
   /** OCR pages of the active version: the larger of the durable progress table and pages that carry OCR blocks. */
   pages: number;
   blocks: number;
+  /** Scanned pages OCR returned no text for: blank, or refused by the provider. Questions cannot be answered from them. */
+  unreadablePages: number[];
 }
 
 export async function getOcrSummary(workspaceId: string, userId: string, sourceId: number): Promise<OcrSummary | null> {
@@ -256,6 +258,9 @@ export async function getOcrSummary(workspaceId: string, userId: string, sourceI
     SELECT
       (SELECT count(*) FROM "source_version_ocr_pages" o
         WHERE o."source_version_id" = f."active_version_id" AND o."workspace_id" = f."workspace_id") AS ocr_pages_done,
+      (SELECT array_to_string(array_agg(o."page" ORDER BY o."page"), ',') FROM "source_version_ocr_pages" o
+        WHERE o."source_version_id" = f."active_version_id" AND o."workspace_id" = f."workspace_id"
+          AND o."text" !~ '[^[:space:]]') AS ocr_unreadable_pages,
       (SELECT count(DISTINCT b."page") FROM "document_blocks" b
         WHERE b."source_version_id" = f."active_version_id" AND b."workspace_id" = f."workspace_id" AND b."ocr") AS ocr_block_pages,
       (SELECT count(*) FROM "document_blocks" b
@@ -266,7 +271,11 @@ export async function getOcrSummary(workspaceId: string, userId: string, sourceI
   `) as Row[];
   const r = rows[0];
   if (!r) return null;
-  return { pages: Math.max(Number(r.ocr_pages_done ?? 0), Number(r.ocr_block_pages ?? 0)), blocks: Number(r.ocr_blocks ?? 0) };
+  return {
+    pages: Math.max(Number(r.ocr_pages_done ?? 0), Number(r.ocr_block_pages ?? 0)),
+    blocks: Number(r.ocr_blocks ?? 0),
+    unreadablePages: String(r.ocr_unreadable_pages ?? "").split(",").filter(Boolean).map(Number),
+  };
 }
 
 export interface ResolvedBlob {

@@ -607,6 +607,7 @@ export default function FileViewer({ sourceId }: { sourceId: number }) {
                                 <HistoryPanel
                                     load={loadHistory}
                                     ocrPages={overview?.ocr.pages ?? 0}
+                                    unreadablePages={overview?.ocr.unreadablePages}
                                     reuploadRequiredAt={overview?.header.reuploadRequiredAt ?? null}
                                     reuploadReason={overview?.header.reuploadReason ?? null}
                                 />

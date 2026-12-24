@@ -6,21 +6,15 @@ import { useChatState } from "@/components/chat-context";
 import { AskEmptyState, Composer, Thread, ThreadHeader, messageText } from "@/components/workspace/thread";
 import { getChatMessages, getChatVerifications } from "@/app/chat/actions";
 import type { VerificationData } from "@/lib/evidence/verification";
-import { useParams, useSearchParams } from "next/navigation";
-import { Suspense } from "react";
+import { chatErrorText } from "@/lib/chat/error-text";
+import { takeFirstQuestion } from "@/lib/chat/first-question";
+import { useParams } from "next/navigation";
 import { DefaultChatTransport } from "ai";
 
 type StoredPart = {
   type?: string;
   text?: string;
 };
-
-function getChatErrorText(error: unknown) {
-  if (!error) return null;
-  if (error instanceof Error) return error.message;
-  if (typeof error === "string") return error;
-  return "The AI response failed. Please try again.";
-}
 
 /** Stored history for the chat. The chat is only interactive once it is known, so an error never looks like an empty chat. */
 type HistoryState =
@@ -124,14 +118,12 @@ export default function DynamicRagChatbot() {
   }
 
   return (
-    <Suspense fallback={<LoadingConversation />}>
-      <ChatInterface
-        key={chatId}
-        initialMessages={history.messages}
-        stored={history.stored}
-        chatId={chatId}
-      />
-    </Suspense>
+    <ChatInterface
+      key={chatId}
+      initialMessages={history.messages}
+      stored={history.stored}
+      chatId={chatId}
+    />
   );
 }
 
@@ -152,7 +144,7 @@ function ChatInterface({
     [chatId],
   );
 
-  const { messages, status, sendMessage, error, clearError } = useChat({
+  const { messages, status, sendMessage, regenerate, error, clearError } = useChat({
     messages: initialMessages,
     transport,
   });
@@ -175,31 +167,23 @@ function ChatInterface({
     "Draft a customer reply on the refund policy, with citations.",
   ];
   const isLoading = status === "submitted" || status === "streaming";
-  const searchParams = useSearchParams();
-  const initialSendDone = useRef(false);
-  const initialQuery = searchParams.get("q");
 
   useEffect(() => {
-    if (!initialQuery || initialMessages.length > 0 || initialSendDone.current) {
-      return;
-    }
+    // Taken before streaming, so a remount cannot send it again.
+    const firstQuestion = takeFirstQuestion(chatId);
+    if (!firstQuestion || initialMessages.length > 0) return;
 
     let cancelled = false;
-    initialSendDone.current = true;
-    // Consume the URL prompt before streaming so a remount cannot send it again.
-    const url = new URL(window.location.href);
-    url.searchParams.delete("q");
-    window.history.replaceState(window.history.state, "", url);
     setSubmitError(null);
     clearError();
 
     const sendInitialQuery = async () => {
       try {
-        await sendMessage({ text: initialQuery });
+        await sendMessage({ text: firstQuestion });
       } catch (error) {
         console.error("Failed to send initial chat message:", error);
         if (!cancelled) {
-          setSubmitError(getChatErrorText(error));
+          setSubmitError(chatErrorText(error));
         }
       }
     };
@@ -209,7 +193,7 @@ function ChatInterface({
     return () => {
       cancelled = true;
     };
-  }, [initialQuery, initialMessages.length, sendMessage, clearError]);
+  }, [chatId, initialMessages.length, sendMessage, clearError]);
 
   const submitMessage = async (text: string) => {
     const trimmedText = text.trim();
@@ -222,7 +206,7 @@ function ChatInterface({
       await sendMessage({ text: trimmedText });
     } catch (error) {
       console.error("Failed to send chat message:", error);
-      setSubmitError(getChatErrorText(error));
+      setSubmitError(chatErrorText(error));
     }
   };
 
@@ -252,7 +236,9 @@ function ChatInterface({
         }}
         busy={isLoading}
         placeholder={messages.length ? "Ask a follow-up…" : undefined}
-        error={submitError || (error ? getChatErrorText(error) : null)}
+        error={submitError || (error ? chatErrorText(error) : null)}
+        // Resends the last question with its own message id, which the server treats as a retry.
+        onRetry={error && !isLoading ? () => void regenerate() : undefined}
         hint={isLoading ? "Answering…" : "Answers cite only your sources."}
       />
     </div>
