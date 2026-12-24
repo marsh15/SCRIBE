@@ -8,7 +8,7 @@ Use this list for the remaining owner work. Keep secrets, private hostnames, ses
 2. [ ] Review the release branch and run CI on the selected commit. Check the Node, Python and retrieval jobs, including the uploaded gate verdict. The existing validation baseline excludes OCR for the scanned facility notice. Recheck that the three jobs remain required on main.
 3. [ ] Repeat the [1.0 baseline](benchmarks/baseline-1.0-howto.md) on reviewed labels in a disposable database. Use Node 18 for the legacy PDF script and Node 22 for the application. Check the ledger before any provider calls. Keep the combined evaluation within the existing $10 limit.
 4. [ ] Follow the [final report](benchmarks/final.md) preconditions. Complete missing standalone lexical comparisons on dev and validation if reporting them. Freeze the selected configuration before running the held-out milestone once. Preserve the lock, run IDs and raw results. Resume interrupted work with the same milestone ID. Label 60 blinded answers for judge agreement or mark it unmeasured. Include five failures and limitations. Remove temporary credentials.
-5. [ ] Complete phases 1–11 of the [Neon rehearsal](neon-rehearsal.md) on a disposable branch. Verify migrations 0008–0021 twice, schema diff, journal, ownership, backfill repeatability, rollback build and restore. Record the go/no-go decision. Never use the local schema reset script on a shared database.
+5. [ ] Complete phases 1–11 of the [Neon rehearsal](neon-rehearsal.md) on a disposable branch. Verify migrations 0008–0022 twice, schema diff, journal, ownership, backfill repeatability, rollback build and restore. Record the go/no-go decision. Never use the local schema reset script on a shared database.
 
 ## Isolated Preview
 
