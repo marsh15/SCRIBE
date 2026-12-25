@@ -272,3 +272,29 @@ async def test_what_could_not_be_read_is_stored_with_the_index(env):
     doc.blocks = few
     await persist_chunks(conn, wid, fid, v.id, gen, doc, chunk_document(doc))
     assert (await one(conn, "select warnings from index_generations where id=%s", gen))[0] == ["CSV_ROWS_TRUNCATED:3"]
+
+
+async def test_a_long_document_is_stored_in_batches(env, monkeypatch):
+    """One statement for each block, chunk and span took a minute for a CSV of 5,000 rows, all of it waiting for the network."""
+    conn, wid, fid = env
+    statements = 0
+    execute = type(conn).execute
+
+    async def counting(self, *args, **kwargs):
+        nonlocal statements
+        statements += 1
+        return await execute(self, *args, **kwargs)
+
+    counts = []
+    for rows in (20, 400):
+        data = b"id,note\n" + b"".join(b"%d,note number %d of this file\n" % (i, i) for i in range(rows))
+        doc = parse_for_index(data, "text/csv", "x.csv")
+        v = await register_version(conn, wid, fid, data, "text/csv")
+        gen, _ = await ensure_generation(conn, wid, fid, v.id, await load_index_profile(conn))
+        monkeypatch.setattr(type(conn), "execute", counting)
+        statements = 0
+        await persist_chunks(conn, wid, fid, v.id, gen, doc, chunk_document(doc))
+        counts.append(statements)
+        monkeypatch.undo()
+        assert len(await _stored(conn, v)) == rows
+    assert counts[0] == counts[1] < 12, counts

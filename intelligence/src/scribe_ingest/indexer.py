@@ -33,7 +33,7 @@ from . import parse
 from .chunking import STRUCTURAL_V1, ChunkProfile, ChunkSet, chunk_document
 from .embedding import BATCH_SIZE, Embedder, EmbeddingError
 from .errors import IngestError
-from .model import ParsedDocument
+from .model import Block, ParsedDocument
 from .ocr import OCR_PAGES_PER_STEP, OcrClient, OcrError, apply_ocr, check_ocr_limit, clean_ocr_text, render_page_png
 
 T = TypeVar("T")
@@ -434,6 +434,10 @@ async def resolve_ocr(
     return apply_ocr(doc, done)
 
 
+def _block_meta(b: Block) -> dict[str, Any]:
+    return {**b.meta, **({"furniture": True} if b.furniture else {}), **({"page_size": list(b.page_size)} if b.page_size else {})}
+
+
 async def _drop_outdated_blocks(conn: psycopg.AsyncConnection, workspace_id: str, version_id: uuid.UUID,
                                 generation_id: uuid.UUID) -> None:
     """An attempt before an upgrade of Scribe stored these blocks, and the file is read better now. Chunks point into the
@@ -474,21 +478,16 @@ async def persist_chunks(
         if stored and [r[2] for r in stored] != [hashlib.md5(b.text.encode()).hexdigest() for b in doc.blocks]:
             await _drop_outdated_blocks(conn, workspace_id, version_id, generation_id)
             block_ids = {}
+        # Ids are made here and rows are sent in batches: one round trip for each of the 15,000 rows of a long CSV took a
+        # minute, with the source locked all the time.
         if not block_ids:
-            for b in doc.blocks:
-                meta = dict(b.meta)
-                if b.furniture:
-                    meta["furniture"] = True
-                if b.page_size:
-                    meta["page_size"] = list(b.page_size)
-                cur = await conn.execute(
-                    "insert into document_blocks(source_version_id, workspace_id, block_index, type, text, "
-                    "heading_path, page, bbox, ocr, row_number, char_start, char_end, meta) "
-                    "values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) returning id",
-                    (version_id, workspace_id, b.index, b.type, b.text, list(b.heading_path), b.page,
-                     list(b.bbox) if b.bbox else None, b.ocr, b.row_number, b.char_start, b.char_end,
-                     Jsonb(meta)))
-                block_ids[b.index] = (await cur.fetchone())[0]
+            block_ids = {b.index: uuid.uuid4() for b in doc.blocks}
+            await conn.cursor().executemany(
+                "insert into document_blocks(id, source_version_id, workspace_id, block_index, type, text, heading_path, page, "
+                "bbox, ocr, row_number, char_start, char_end, meta) values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                [(block_ids[b.index], version_id, workspace_id, b.index, b.type, b.text, list(b.heading_path), b.page,
+                  list(b.bbox) if b.bbox else None, b.ocr, b.row_number, b.char_start, b.char_end, Jsonb(_block_meta(b)))
+                 for b in doc.blocks])
 
         cur = await conn.execute(
             "select count(*) from chunks where generation_id = %s and workspace_id = %s", (generation_id, workspace_id))
@@ -497,22 +496,18 @@ async def persist_chunks(
             if have:
                 await conn.execute("delete from chunks where generation_id = %s and workspace_id = %s",
                                    (generation_id, workspace_id))
-            ids: dict[int, uuid.UUID] = {}
-            for c in chunkset.chunks:  # parents precede their children
-                parent_id = ids[c.parent_index] if c.parent_index is not None else None
-                cur = await conn.execute(
-                    "insert into chunks(generation_id, source_version_id, workspace_id, parent_id, chunk_index, "
-                    "content, heading_text, content_hash, token_count) values (%s,%s,%s,%s,%s,%s,%s,%s,%s) "
-                    "returning id",
-                    (generation_id, version_id, workspace_id, parent_id, c.chunk_index, c.content,
-                     c.heading_text or None, c.content_hash, c.token_count))
-                ids[c.chunk_index] = (await cur.fetchone())[0]
-                for s in c.spans:
-                    await conn.execute(
-                        "insert into chunk_source_spans(chunk_id, block_id, workspace_id, char_start, char_end, "
-                        "page, bbox) values (%s,%s,%s,%s,%s,%s,%s)",
-                        (ids[c.chunk_index], block_ids[s.block_index], workspace_id, s.char_start, s.char_end,
-                         s.page, list(s.bbox) if s.bbox else None))
+            ids = {c.chunk_index: uuid.uuid4() for c in chunkset.chunks}
+            await conn.cursor().executemany(  # parents precede their children
+                "insert into chunks(id, generation_id, source_version_id, workspace_id, parent_id, chunk_index, content, "
+                "heading_text, content_hash, token_count) values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                [(ids[c.chunk_index], generation_id, version_id, workspace_id,
+                  None if c.parent_index is None else ids[c.parent_index], c.chunk_index, c.content, c.heading_text or None,
+                  c.content_hash, c.token_count) for c in chunkset.chunks])
+            await conn.cursor().executemany(
+                "insert into chunk_source_spans(chunk_id, block_id, workspace_id, char_start, char_end, page, bbox) "
+                "values (%s,%s,%s,%s,%s,%s,%s)",
+                [(ids[c.chunk_index], block_ids[s.block_index], workspace_id, s.char_start, s.char_end, s.page,
+                  list(s.bbox) if s.bbox else None) for c in chunkset.chunks for s in c.spans])
         await conn.execute(
             "update index_generations set expected_chunks = %s, warnings = %s, updated_at = now() "
             "where id = %s and workspace_id = %s", (len(children), doc.warnings, generation_id, workspace_id))
