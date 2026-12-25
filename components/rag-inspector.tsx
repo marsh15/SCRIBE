@@ -453,7 +453,7 @@ function ExhibitsEmptyState() {
             </div>
           </div>
         </div>
-        <figcaption className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 font-mono text-[10.5px] leading-4 text-muted-foreground">
+        <figcaption className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 font-mono text-[11px] leading-4 text-muted-foreground">
           <span>tag</span><span>where it appears in the answer</span>
           <span>source</span><span>the file it came from</span>
           <span>locator</span><span>page or section of the passage</span>
@@ -570,7 +570,7 @@ export function RetrievalDetails({
         })}
       </ol>
       {chunks.length > 0 && (
-        <div className="overflow-x-auto rounded-md border border-border bg-background"><table className="w-full border-collapse font-mono text-[10.5px]" aria-label="Candidates">
+        <div className="overflow-x-auto rounded-md border border-border bg-background" tabIndex={0} role="region" aria-label="Candidates, scrollable"><table className="w-full border-collapse font-mono text-[11px]" aria-label="Candidates">
           <thead>
             <tr className="text-left text-muted-foreground [&>th]:px-1.5 [&>th]:font-medium">
               <th className="py-1 pr-1">#</th>

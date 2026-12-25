@@ -5,7 +5,8 @@ import { deleteFile, getFiles } from "@/app/files/actions";
 import { SourcesContext, type Sources } from "@/components/sources-context";
 import { postJson } from "@/lib/ingestion/intake-client";
 
-const POLL_MS = 5000;
+/** A short document is ready within seconds, so look often at first. A long one is worth fewer requests. */
+const pollDelay = (looked: number) => (looked < 10 ? 1500 : 5000);
 const ASK_AGAIN_MS = 30_000;
 const ASK_AGAIN_MAX_MS = 10 * 60_000;
 const LOAD_FAILED = "Could not load your sources.";
@@ -72,13 +73,13 @@ export function SourcesProvider({ children }: { children: ReactNode }) {
     if (!polling) return;
     let timer: ReturnType<typeof setTimeout>;
     let stopped = false;
-    const wait = () => {
+    const wait = (looked: number) => {
       timer = setTimeout(async () => {
         if (!document.hidden) await refresh();
-        if (!stopped) wait();
-      }, POLL_MS);
+        if (!stopped) wait(looked + 1);
+      }, pollDelay(looked));
     };
-    wait();
+    wait(0);
     return () => {
       stopped = true;
       clearTimeout(timer);

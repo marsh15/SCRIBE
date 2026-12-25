@@ -85,16 +85,16 @@ export function ExhibitDemo() {
         <div className="mt-5 space-y-3 text-[15px] leading-7">
           <p>
             A confirmed incident goes to the Security Lead within 24 hours of discovery{tag(0)}
-            <span className="stamp ml-1 align-[0.12em] text-[9.5px] text-ok">✓ Verified</span>
+            <span className="stamp ml-1 align-[0.12em] text-ok">✓ Verified</span>
           </p>
           <p>
             If customer data may be affected, the vendor must also notify the customer in writing within 72 hours
             {tag(1)}
-            <span className="stamp ml-1 align-[0.12em] text-[9.5px] text-ok">✓ Verified</span>
+            <span className="stamp ml-1 align-[0.12em] text-ok">✓ Verified</span>
           </p>
           <p className="text-muted-foreground">
             Neither source sets a deadline for suspected incidents.
-            <span className="stamp ml-1 align-[0.12em] text-[9.5px]">○ Uncited</span>
+            <span className="stamp ml-1 align-[0.12em]">○ Uncited</span>
           </p>
         </div>
         <p className="mt-auto pt-6 text-xs text-muted-foreground">Point at a tag to open its passage. Example documents.</p>
@@ -124,7 +124,7 @@ export function ExhibitDemo() {
               <span className="text-sheet-muted">{item.after}</span>
             </p>
           ))}
-          <span className="absolute bottom-3 right-4 font-mono text-[10.5px] tracking-wider text-sheet-muted">{exhibit.page}</span>
+          <span className="absolute bottom-3 right-4 font-mono text-[11px] tracking-wider text-sheet-muted">{exhibit.page}</span>
         </div>
       </div>
       <figcaption className="sr-only">

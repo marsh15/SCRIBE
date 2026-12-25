@@ -244,17 +244,17 @@ export function SidebarView({
                         <span className="block truncate text-[13px] leading-5 text-rail-foreground" title={file.name}>
                           {file.name}
                         </span>
-                        <span className="mt-0.5 flex items-center gap-2 font-mono text-[10.5px] leading-4 text-rail-muted">
+                        <span className="mt-0.5 flex items-center gap-2 font-mono text-[11px] leading-4 text-rail-muted">
                           <span>{extensionOf(file.name) || "FILE"}</span>
                           <span
-                            className={cn("stamp border-current/50 px-1 text-[9.5px]", TONE_CLASS[meta.tone])}
+                            className={cn("stamp border-current/50 px-1", TONE_CLASS[meta.tone])}
                             title={meta.description}
                           >
                             {meta.label}
                             {progress !== null ? ` ${progress}%` : ""}
                           </span>
                           {changed && (
-                            <span className="stamp border-dashed px-1 text-[9.5px] text-rail-foreground">
+                            <span className="stamp border-dashed px-1 text-rail-foreground">
                               <span className="sr-only">Status changed since you last looked</span>
                               <span aria-hidden="true">Updated</span>
                             </span>
@@ -270,7 +270,7 @@ export function SidebarView({
           )}
 
           {loaded && files.length > 1 && onDeleteAllFiles && (
-            <div className="mt-1 flex items-center justify-between px-3 font-mono text-[10.5px] text-rail-muted">
+            <div className="mt-1 flex items-center justify-between px-3 font-mono text-[11px] text-rail-muted">
               <span>
                 {readyCount} of {files.length} searchable
               </span>

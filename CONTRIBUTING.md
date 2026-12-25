@@ -10,7 +10,10 @@ Run what CI runs:
 npm run check                                   # lint, typecheck, vitest, next build (needs Clerk keys; CI uses placeholders)
 cd intelligence
 DATABASE_URL_TEST=postgresql://scribe:scribe@localhost:54329/<db with "test" in its name> uv run pytest -q
+cd .. && npm run test:e2e                       # the whole product in a browser, no keys (docs/scribe2/local-journey.md)
 ```
+
+To see a change for yourself, `npm run local` starts everything without accounts or keys. When the wire format of a provider call or of the evidence that the chat model reads changes, change the stand-in in `scripts/local-stack/` with it.
 
 Database-backed Python tests are skipped without `DATABASE_URL_TEST`, and a skipped test proves nothing, so run them with a database when you touch SQL, ingestion or retrieval. Build that database with `scripts/apply-migrations.sh <url>` (it drops and recreates schema `public`; use a disposable database).
 

@@ -86,6 +86,8 @@ export const AnswerEntry = memo(function AnswerEntry({
   const evidence = useMemo(() => collectEvidenceByLabel(message.parts), [message]);
   // The same rule the server applies before it stores the answer, so a live answer and its reloaded copy never differ.
   const text = searchOutage(retrievalResults)?.message ?? messageText(message);
+  // The model failed before its first word. The error is at the composer; an empty answer to inspect would only confuse.
+  if (!text && !streaming && evidence.size === 0) return null;
   return (
     <article aria-label="Answer" className="mt-5 animate-file-in">
       <CitedMarkdown
@@ -312,7 +314,7 @@ export const Composer = forwardRef<
           ) : (
             <span>{hint}</span>
           )}
-          <span className="hidden items-center gap-1 sm:inline-flex">
+          <span className={cn("hidden shrink-0 items-center gap-1", !error && "sm:inline-flex")}>
             <CornerDownLeft className="size-3" aria-hidden="true" /> to send · Shift
             <CornerDownLeft className="size-3" aria-hidden="true" /> for a new line
           </span>

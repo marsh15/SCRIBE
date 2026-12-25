@@ -30,7 +30,7 @@ it("names the page after the question, looked up in the caller's own workspace",
 
 it("is a 404 for a chat that was deleted or belongs to someone else, not an empty chat to type into", async () => {
   m.batch.mockResolvedValue([undefined]);
-  expect(await generateMetadata(props("gone"))).toEqual({ title: "Conversation not found" });
+  await expect(generateMetadata(props("gone"))).rejects.toThrow("404"); // so the 404 page is the only one with a title
   await expect(ConversationPage(props("gone"))).rejects.toThrow("404");
 });
 

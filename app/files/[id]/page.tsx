@@ -18,7 +18,8 @@ const loadHeader = cache(async (id: string) => {
 });
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-    return { title: (await loadHeader((await params).id))?.name ?? "Source not found" };
+    // A title of its own for a missing Source would compete with the title of the 404 page: the last one to arrive wins.
+    return { title: ((await loadHeader((await params).id)) ?? notFound()).name };
 }
 
 /**

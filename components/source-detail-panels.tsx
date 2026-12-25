@@ -178,7 +178,7 @@ function BlockLine({ block, paged }: { block: StructureBlock; paged: boolean }) 
 function Section({ node, paged }: { node: BlockTreeNode; paged: boolean }) {
   return (
     <li data-testid="section" data-depth={node.depth}>
-      <p className="mt-2 font-semibold tracking-[-0.02em] text-base text-foreground" role="heading" aria-level={Math.min(6, node.depth + 2)}>
+      <p className="mt-2 font-semibold tracking-[-0.02em] text-base text-foreground" role="heading" aria-level={Math.min(6, node.depth + 1)}>
         {node.title}
       </p>
       <div className="ml-3 border-l border-border/60 pl-3">

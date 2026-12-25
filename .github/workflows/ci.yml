@@ -76,6 +76,50 @@ jobs:
       - run: uv run pytest -v
         working-directory: intelligence
 
+  # The whole product in a browser: production build, real Python service, real Postgres. Only the hosted providers are
+  # replaced (scripts/local-stack), so it needs no keys. See docs/scribe2/local-journey.md.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      db:
+        image: pgvector/pgvector:0.8.7-pg17
+        env:
+          POSTGRES_USER: scribe
+          POSTGRES_PASSWORD: scribe
+          POSTGRES_DB: scribe_test
+        ports:
+          - 54329:5432
+        options: >-
+          --health-cmd "pg_isready -U scribe -d scribe_test"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv sync
+        working-directory: intelligence
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npm run test:e2e
+      - name: Keep the traces and screenshots of failed tests
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-${{ github.run_attempt }}
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 14
+
   # T31: blocks PRs that make retrieval worse. Replays CACHED embedding + rerank responses only: no provider keys are
   # set (and none must be), a cache miss fails the job. Until a REAL baseline is committed (benchmarks/gate/baseline.json)
   # the final step prints a loud "GATE NOT ARMED" warning annotation and exits 0. Rules: docs/scribe2/release-rules.md.

@@ -9,9 +9,11 @@ vi.mock("@/app/files/actions", () => ({ getFiles: m.getFiles, deleteFile: m.dele
 
 import { SourcesProvider } from "@/components/sources-provider";
 
+/** Long enough for the list to be loaded once more, however long it has been polled. */
+const POLL_MS = 5_000;
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const POLL_MS = 5000;
 let host: HTMLDivElement;
 let root: Root;
 const fetchMock = vi.fn();
@@ -43,12 +45,16 @@ const open = async () => {
 it("keeps loading the list while a new version of a ready source is on its way, and no longer", async () => {
   list({ id: 1, busy: true });
   await open();
-  await wait(POLL_MS);
+  expect(m.getFiles).toHaveBeenCalledTimes(1);
+  await wait(2_000); // a short document is ready by now, so the first look comes soon
   expect(m.getFiles).toHaveBeenCalledTimes(2);
+  await wait(60_000); // a long one is not worth a request every second and a half
+  expect(m.getFiles.mock.calls.length).toBeLessThan(22);
   list({ id: 1 });
-  await wait(POLL_MS);
-  await wait(4 * POLL_MS);
-  expect(m.getFiles).toHaveBeenCalledTimes(3);
+  await wait(6_000);
+  const looked = m.getFiles.mock.calls.length;
+  await wait(60_000);
+  expect(m.getFiles).toHaveBeenCalledTimes(looked);
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
@@ -84,5 +90,5 @@ it("keeps going when asking fails", async () => {
   list({ id: 7, busy: true, overdue: true });
   await open();
   await wait(POLL_MS);
-  expect(m.getFiles).toHaveBeenCalledTimes(2);
+  expect(m.getFiles.mock.calls.length).toBeGreaterThan(1);
 });

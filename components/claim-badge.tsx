@@ -17,7 +17,7 @@ export function ClaimBadge({ status }: { status: ClaimStatus }) {
       data-testid="claim-badge"
       data-status={status}
       title={meta.description}
-      className={`stamp ml-1 align-[0.12em] text-[9.5px] ${TONE[status]}`}
+      className={`stamp ml-1 align-[0.12em] ${TONE[status]}`}
     >
       <span aria-hidden="true">{meta.icon}</span>
       {meta.label}

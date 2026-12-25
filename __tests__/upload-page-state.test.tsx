@@ -197,7 +197,7 @@ it("keeps the last good list when a poll fails", async () => {
   vi.useFakeTimers();
   m.getFiles
     .mockResolvedValueOnce(loaded(source({ status: "processing" })))
-    .mockResolvedValueOnce({ ok: false, error: "Could not load your sources." });
+    .mockResolvedValue({ ok: false, error: "Could not load your sources." });
   await render();
   await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
   expect(text()).toContain("contract.pdf");

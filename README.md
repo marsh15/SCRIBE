@@ -12,7 +12,7 @@ Scribe is an evidence-first workspace for private documents. Upload a PDF, DOCX,
 
 ## Results
 
-- The local PostgreSQL journey exercises ingestion, retrieval, citation lookup, verification and workspace isolation with fake providers. [Reproduce the local journey](docs/scribe2/local-journey.md).
+- `npm run local` runs the whole product on your machine without accounts or API keys, and `npm run test:e2e` tests it in Chromium, Firefox and WebKit. Only the hosted providers are replaced by stand-ins. [How that works](docs/scribe2/local-journey.md).
 - The evaluation harness compares retrieval profiles on a labeled document corpus. [Preliminary retrieval results](docs/scribe2/benchmarks/m1-prelim.md) and [synthetic scaling measurements](docs/scribe2/benchmarks/performance.md) document the test conditions. The [final held-out report](docs/scribe2/benchmarks/final.md) is pending. See the [release checklist](docs/scribe2/release-checklist.md) before testing a deployment.
 
 ## Problem and approach
@@ -108,21 +108,21 @@ Prerequisites: Node 22, [uv](https://docs.astral.sh/uv/) (Python 3.12 is pinned 
 git clone https://github.com/marsh15/SCRIBE.git && cd SCRIBE
 npm ci
 (cd intelligence && uv sync)
+docker compose up -d db        # pgvector/pgvector:0.8.7-pg17 on localhost:54329
 
-docker compose up -d db        # pgvector/pgvector:0.8.7-pg17 on localhost:54329, user/password/db "scribe"
+npm run local                  # http://localhost:3100, no accounts and no API keys
+```
+
+Sign in with one click, add a document from `fixtures/corpus/` and ask about it. The app, the Python service and the database are the real ones; Clerk, Vercel Blob, Gemini and Voyage are replaced by local stand-ins. [`docs/scribe2/local-journey.md`](docs/scribe2/local-journey.md) explains what is real, how the end-to-end tests use it, and what still needs the real services.
+
+### With the real providers
+
+```bash
 cp .env.example .env.local     # fill in values; see Configuration
-
-# Disposable database only: DROPS schema public, rebuilds it from lib/db-schema.ts, replays migrations 0010+.
-scripts/apply-migrations.sh postgresql://scribe:scribe@localhost:54329/scribe
-
 npm run dev                    # http://localhost:3000
 ```
 
-The app needs real Clerk keys, a Neon (or local Postgres) URL, a Gemini key and a Blob token to do anything useful. The Python service is not started by `npm run dev`: in deployment it is reached through the `/api/py/*` rewrite, and the Python tests call it in-process. To run it standalone, `cd intelligence && uv run uvicorn scribe_intel.app:app` (uvicorn is a dev dependency); set `INTERNAL_SERVICE_SECRET` and `DATABASE_URL`. Do not expect the browser app to use it that way: `INTELLIGENCE_BASE_URL` is the base for both the `/api/py/*` calls and the ingestion tick (a Next route), and the `/api/py` rewrite exists only in `vercel.json`, so locally the Python engine needs a same-origin reverse proxy.
-
-What can be run without Clerk, Blob or Gemini keys, and what cannot, is in [`docs/scribe2/local-journey.md`](docs/scribe2/local-journey.md): a disposable-database configuration plus `scripts/local-journey-check.py`, which ingests a document, retrieves, opens a citation, verifies and denies a second workspace in-process. The browser journey itself has not been run.
-
-On the author's Mac the local runs used a container named `scribe-db-bridge` on port 54329 instead of the compose-created one, because of a compose network problem that was not investigated. If the database is unreachable, check that Docker (OrbStack) is running.
+This needs Clerk keys, a Gemini key, a Blob token and a Neon database: the web app speaks Neon's HTTP protocol, so a plain Postgres URL does not work here. `scripts/apply-migrations.sh <url>` prepares a new, empty one (it drops and rebuilds schema `public`). `npm run dev` does not start the Python service: in a deployment it is reached through the `/api/py/*` rewrite in `vercel.json`, and `INTELLIGENCE_BASE_URL` is one base for both that service and the ingestion tick (a Next route). So use `npm run local` to work on the Python engine, and a Vercel preview to test it with real providers.
 
 ## Configuration
 
@@ -187,8 +187,12 @@ Personal workspace resolution uses the restricted-role bootstrap function from m
 ## Commands
 
 ```bash
+# Everything on this machine, no accounts or keys (docs/scribe2/local-journey.md)
+npm run local                 # add -- --prod for the production build, -- --reset for an empty database
+npx playwright install chromium firefox webkit && npm run test:e2e
+
 # Web app
-npm run dev          # next dev --webpack
+npm run dev          # next dev --webpack, with the real providers from .env.local
 npm run build        # next build (needs Clerk keys; CI uses placeholders)
 npm run lint         # eslint
 npm run typecheck    # tsc --noEmit
@@ -211,7 +215,6 @@ scripts/apply-migrations.sh <url>
 scripts/test-migrations-nosuperuser.sh [admin-url]
 uv run --project intelligence python scripts/test-chat-rls.py <local-test-admin-url>
 uv run --project intelligence python scripts/test-python-rls.py <local-test-admin-url>
-uv run --project intelligence python scripts/local-journey-check.py <local-test-url>   # seeded Source -> retrieve -> citation -> verify -> second workspace denied, no keys
 scripts/arm-gate.sh --check        # preflight for arming the retrieval gate; spends nothing
 npx tsx scripts/smoke.ts --base-url <url> --lifecycle   # deployment smoke: ingest, ask, cite, update, delete
 npx tsx scripts/backfill-legacy-generations.ts --dry-run   # tsx is not a dependency; npx downloads it
@@ -222,10 +225,11 @@ python3 scripts/gen_architecture_diagram.py
 
 ## Testing
 
+- **End to end:** `npm run test:e2e` runs the production build, the real Python service and a real Postgres, with stand-ins for the hosted providers, in Chromium, Firefox, WebKit and a phone screen. It covers the journey from sign-in to an opened citation, every file format, provider outages, isolation between two people, and accessibility with axe. See [`local-journey.md`](docs/scribe2/local-journey.md#end-to-end-tests).
 - **TypeScript:** `npm test` runs vitest (Node environment, jsdom for `.tsx` files that opt in). `__tests__/security/` holds the route-table guard, IDOR sweep, proxy access rules, log-capture canaries and adversarial documents. Database-specific suites skip without their explicit test configuration.
 - **Non-owner isolation:** `uv run --project intelligence python scripts/test-chat-rls.py <local-test-admin-url>` creates a temporary database and restricted login, applies migrations, runs the exported chat, search, trace, file, ingestion, version and queue functions, checks two tenants, guessed ids from another workspace, revoked privileges and same-connection context cleanup after commit/rollback, then removes the temporary database and login. `scripts/test-python-rls.py` does the same for the Python service: eight endpoint suites run with the service connected as a real `scribe_app` member. `__tests__/security/db-boundary.test.ts` fails if any module other than the documented allow-list uses the owner connection. It refuses remote URLs and requires a local superuser test connection. The SQL bridge preserves parameter binding; it is a local PostgreSQL adapter, not a test of Neon's HTTP transport.
 - **Python:** `uv run --project intelligence pytest` covers ingestion, retrieval, integration, security, evaluation, perf and schema. Database tests require `DATABASE_URL_TEST`; use a disposable local database whose name contains `test`. CI runs them against pgvector.
-- **CI** (`.github/workflows/ci.yml`): `node` (`npm run check`), `python` (migration checks, real-login isolation for the TypeScript and Python code, bundle check and `pytest`) and `retrieval-gate` (cached replay, no keys). The gate is armed on the reviewed validation set ([`release-rules.md`](docs/scribe2/release-rules.md)).
+- **CI** (`.github/workflows/ci.yml`): `node` (`npm run check`), `python` (migration checks, real-login isolation for the TypeScript and Python code, bundle check and `pytest`), `e2e` (the end-to-end tests) and `retrieval-gate` (cached replay, no keys). The gate is armed on the reviewed validation set ([`release-rules.md`](docs/scribe2/release-rules.md)).
 
 Passing tests show that code behaves as specified against fakes or recorded responses. They are not retrieval-quality measurements.
 
@@ -303,7 +307,8 @@ intelligence/         Python package: scribe_intel (service), scribe_ingest, scr
 drizzle/              Migrations 0000-0025, rollback/, deferred/
 benchmarks/           golden-v1 dataset, gate/ (baseline and provider cache), perf/ results
 fixtures/             Northwind corpus (24 docs), adversarial documents, distractor generators
-scripts/              Migration helpers, eval baseline, legacy backfill, demo seed, diagram generator
+e2e/                  End-to-end tests of the whole product (Playwright)
+scripts/              Local stack, migration helpers, eval baseline, legacy backfill, demo seed, diagram generator
 docs/                 adr/, scribe2/ (design, architecture, handover, threat model, benchmarks), assets/
 ```
 

@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any, AsyncIterator, Iterator
 
 import httpx
+import psycopg
 import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
@@ -176,6 +177,16 @@ def create_app(database_url: str, blob_token: str, data: Path, clerk: dict[str, 
     @app.post("/control/reset")
     async def reset() -> dict[str, bool]:
         controls.reset()
+        return {"ok": True}
+
+    @app.post("/control/forget")
+    async def forget() -> dict[str, bool]:
+        """Delete every source, conversation and request count, so that a test starts like a new account."""
+        def empty_tables() -> None:
+            with psycopg.connect(database_url, autocommit=True) as conn:
+                conn.execute("truncate files, chats, rate_limits, usage_events cascade")
+
+        await run_in_threadpool(empty_tables)
         return {"ok": True}
 
     @app.post("/control/fault")
