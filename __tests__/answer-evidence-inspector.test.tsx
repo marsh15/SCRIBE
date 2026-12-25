@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { CitedMarkdown } from "@/components/cited-markdown";
-import { collectEvidenceByLabel } from "@/lib/evidence/citations";
+import { collectEvidenceByLabel, type CitationEvidence } from "@/lib/evidence/citations";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root | undefined;
@@ -33,13 +33,25 @@ describe("answer evidence inspector", () => {
     expect(details).toHaveLength(2);
     expect(details[0].querySelector("summary")?.textContent).toContain("Evidence inspector");
     expand(details[0]);
-    expect(details[0].textContent).toContain("First.pdf · Page 3");
+    expect(details[0].textContent).toContain("First.pdfPage 3[E1]");
     expect(details[0].textContent).toContain("Partly supported · [E1]");
     expect(details[0].textContent).not.toContain("Second.pdf");
     expect(details[0].querySelector('button[aria-label*="First.pdf"]')).not.toBeNull();
     expand(details[1]);
-    expect(details[1].textContent).toContain("Second.pdf · Page unavailable");
+    expect(details[1].textContent).toContain("Second.pdfpage unavailable[E1]");
     expect(details[1].textContent).toContain("Verification is unavailable");
+  });
+
+  it("lists the passages of a file by page, and shows which of them the answer cites", () => {
+    const at = (label: string, sourceName: string, page: number | null): [string, CitationEvidence] => [label, { itemId: label, label, sourceName, page }];
+    const evidence = new Map([at("E1", "Lease.pdf", 1), at("E2", "Lease.pdf", 1), at("E3", "Lease.pdf", 2), at("E4", "notes.md", null)]);
+    const el = render(<CitedMarkdown text="The rent is due monthly [E2]." evidence={evidence} />);
+    expand(el.querySelector("details")!);
+    const list = el.querySelector('ul[aria-label="Retrieved evidence"]')!;
+    expect([...list.querySelectorAll("p, li li")].map((line) => line.textContent)).toEqual(["Lease.pdf", "Page 1[E1][E2]", "Page 2[E3]", "notes.md", "[E4]"]);
+    expect([...list.querySelectorAll("button:not(.exhibit-tag-quiet)")].map((b) => b.textContent)).toEqual(["[E2]"]);
+    // The bullets, indents and heading sizes of the answer's text are not for the inspector.
+    expect([...el.querySelectorAll(".answer-prose")].map((prose) => prose.textContent)).toEqual(["The rent is due monthly [E2]."]);
   });
 
   it("does not call the page of a Markdown file unavailable: it has none", () => {
@@ -75,7 +87,7 @@ describe("answer evidence inspector", () => {
     expect(el.textContent).toContain("Waiting for verification");
     const evidence = new Map([["E1", { itemId: "one", label: "E1", sourceName: "Source.pdf", page: 2 }]]);
     act(() => root!.render(<CitedMarkdown text="Answer [E1]." evidence={evidence} streaming verification={{ state: "verifying" }} />));
-    expect(el.querySelector('[data-testid="answer-evidence-inspector"]')?.textContent).toContain("Source.pdf · Page 2");
+    expect(el.querySelector('[data-testid="answer-evidence-inspector"]')?.textContent).toContain("Source.pdfPage 2[E1]");
     expect(el.querySelector('[data-testid="answer-evidence-inspector"]')?.textContent).toContain("Verifying citations");
     act(() => root!.render(<CitedMarkdown text="Answer [E1]." evidence={evidence} verification={{ state: "done", claims: [{ text: "Answer [E1].", status: "VERIFIED", labels: ["E1"] }] }} />));
     expect(el.querySelector('[data-testid="answer-evidence-inspector"]')?.textContent).toContain("Verified · [E1]");
@@ -90,7 +102,7 @@ describe("answer evidence inspector", () => {
     } }]);
     const el = render(<CitedMarkdown text="Stored answer [E2]." evidence={evidence} />);
     expand(el.querySelector("details")!);
-    expect(el.querySelector('[data-testid="answer-evidence-inspector"]')?.textContent).toContain("Saved.pdf · Page 4");
+    expect(el.querySelector('[data-testid="answer-evidence-inspector"]')?.textContent).toContain("Saved.pdfPage 4[E2]");
     expect(el.querySelector('details button[aria-label*="Saved.pdf"]')).not.toBeNull();
   });
 });

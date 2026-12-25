@@ -1,4 +1,6 @@
 import { isValidBbox, type Bbox } from "@/lib/evidence/geometry";
+import type { TextRange } from "@/lib/evidence/quote-match";
+import { spansInQuote, supportingParts } from "@/lib/evidence/supporting-part";
 import {
   OCR_NOTICE,
   PAGE_UNAVAILABLE,
@@ -8,7 +10,7 @@ import {
 export type EvidenceFormat = "pdf" | "docx" | "md" | "txt" | "csv" | "other";
 
 export type Highlight =
-  | { kind: "bbox"; boxes: Bbox[] }
+  | { kind: "bbox"; boxes: { box: Bbox; supporting: boolean }[] }
   | { kind: "text"; lines: { first: number; last: number } | null }; // `lines` of the original file, when they are known
 
 export type OpenPlan = {
@@ -18,6 +20,8 @@ export type OpenPlan = {
   pageLabel: string | null;
   /** Where the passage is in a file without pages: "row 3", "rows 3 to 9", "line 12". */
   placeLabel: string | null;
+  /** The parts of the quote that back the sentence the reader came from. Empty: no part stands out, so all of it is marked. */
+  supporting: TextRange[];
   highlight: Highlight;
   ocrNotice: string | null;
   /** Screen-reader name for the citation link and the viewer. */
@@ -56,12 +60,17 @@ function extent(numbers: (number | null)[]): { first: number; last: number } | n
   return known.length ? { first: Math.min(...known), last: Math.max(...known) } : null;
 }
 
-export function planOpen(ev: EvidenceAvailable): OpenPlan {
+/** `claim`: the sentence of the answer that the citation was opened from, when it was opened from one. */
+export function planOpen(ev: EvidenceAvailable, claim?: string): OpenPlan {
   const format = detectFormat(ev.mimeType, ev.sourceName);
   const page = typeof ev.page === "number" && ev.page > 0 ? ev.page : null;
   const ocr = ev.ocr || ev.spans.some((s) => s.ocr);
-  const lines = extent(ev.spans.flatMap((s) => [s.lineStart, s.lineEnd]));
-  const rows = extent(ev.spans.map((s) => s.rowNumber));
+  const supporting = claim ? supportingParts(claim, ev.quote) : [];
+  // The blocks that hold those parts, or all blocks when no part stands out or the blocks do not add up to the quote.
+  const inQuote = supporting.length > 0 ? spansInQuote(ev.quote, ev.spans) : null;
+  const spans = ev.spans.filter((_, i) => !inQuote || supporting.some((p) => p.start < inQuote[i].end && p.end > inQuote[i].start));
+  const lines = extent(spans.flatMap((s) => [s.lineStart, s.lineEnd]));
+  const rows = extent(spans.map((s) => s.rowNumber));
   let highlight: Highlight = { kind: "text", lines };
 
   if (format === "pdf") {
@@ -70,7 +79,7 @@ export function planOpen(ev: EvidenceAvailable): OpenPlan {
       ? []
       : ev.spans
           .filter((s) => !s.ocr && s.page === page && isValidBbox(s.bbox))
-          .map((s) => s.bbox as Bbox);
+          .map((s) => ({ box: s.bbox as Bbox, supporting: spans.includes(s) }));
     if (page !== null && boxes.length) highlight = { kind: "bbox", boxes };
   }
   const [unit, place] = rows ? ["row", rows] : ["line", lines];
@@ -80,6 +89,7 @@ export function planOpen(ev: EvidenceAvailable): OpenPlan {
     page,
     pageLabel: pageLabel(page, format === "pdf" || format === "other"),
     placeLabel: place && (place.first === place.last ? `${unit} ${place.first}` : `${unit}s ${place.first} to ${place.last}`),
+    supporting,
     highlight,
     ocrNotice: ocr ? (ev.ocrNotice ?? OCR_NOTICE) : null,
     accessibleName: citationAccessibleName(ev.sourceName, page, ev.label),

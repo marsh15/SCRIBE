@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { CitationLink } from "@/components/evidence-viewer";
+import { PassageIndex } from "@/components/passage-index";
 import type { EvidenceByLabel } from "@/lib/evidence/citations";
-import { hasPages } from "@/lib/evidence/open-plan";
 import { STATUS_META, type VerificationData } from "@/lib/evidence/verification";
 import type { RagToolResult } from "@/lib/rag-types";
 import { AnswerRetrievalDiagnostics } from "@/components/answer-retrieval-diagnostics";
@@ -12,18 +12,21 @@ import { AnswerRetrievalDiagnostics } from "@/components/answer-retrieval-diagno
 /** Evidence and claim results belong to this answer, not the latest search in the chat. */
 export function AnswerEvidenceInspector({
   evidence,
+  cited,
   verification,
   streaming,
   retrievalResults,
 }: {
   evidence: EvidenceByLabel;
+  /** The labels that stand in the answer's text. */
+  cited: ReadonlySet<string>;
   verification?: VerificationData;
   streaming: boolean;
   retrievalResults: RagToolResult[];
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <details className="group/insp mt-5 border-t border-border not-prose" onToggle={(event) => setOpen(event.currentTarget.open)}>
+    <details className="group/insp mt-5 border-t border-border" onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
         <ChevronRight className="size-3.5 transition-transform duration-200 group-open/insp:rotate-90" aria-hidden="true" />
         Evidence inspector
@@ -33,17 +36,7 @@ export function AnswerEvidenceInspector({
           <section>
             <h3 className="text-xs font-semibold text-muted-foreground">Retrieved evidence</h3>
             {evidence.size ? (
-              <ul className="mt-1.5 divide-y divide-border">
-                {[...evidence.values()].map((item) => (
-                  <li key={item.label} className="flex flex-wrap items-center gap-x-2 py-1">
-                    <CitationLink itemId={item.itemId} label={item.label} sourceName={item.sourceName} page={item.page} />
-                    <span className="min-w-0 break-words">
-                      {item.sourceName}
-                      {item.page != null ? ` · Page ${item.page}` : hasPages(item.sourceName) ? " · Page unavailable" : ""}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              <PassageIndex label="Retrieved evidence" passages={[...evidence.values()]} cited={cited} />
             ) : <p className="mt-1 text-muted-foreground">{streaming ? "Evidence is not yet available." : "No evidence is available for this answer."}</p>}
           </section>
           <AnswerRetrievalDiagnostics results={retrievalResults} />

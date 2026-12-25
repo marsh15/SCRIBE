@@ -4,11 +4,13 @@ import type { UIMessage } from "@ai-sdk/react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { AlertTriangle, ChevronRight, ExternalLink, Loader2 } from "lucide-react";
 import { CitationLink, EvidenceViewer } from "@/components/evidence-viewer";
-import { useState, useEffect } from "react";
+import { PassageIndex } from "@/components/passage-index";
+import { useState, useEffect, type ReactNode } from "react";
 import {
   countKnowledgeBaseInvocations,
   getLastKnowledgeBaseInvocation,
 } from "@/lib/chat-tools";
+import { collectEvidenceByLabel, type CitationEvidence } from "@/lib/evidence/citations";
 import { extractLabels } from "@/lib/evidence/claims";
 import { hasPages, pageLabel } from "@/lib/evidence/open-plan";
 import {
@@ -71,10 +73,12 @@ export function RAGInspector({ messages, status, chatId }: RAGInspectorProps) {
   const lastToolInvocation = getLastKnowledgeBaseInvocation(messages);
   const liveToolResult = extractRagToolResult(lastToolInvocation?.result);
 
+  // Only the legacy engine stores a trace here. What a Python answer read came with the answer itself.
+  const tracedChatId = messages.length > 0 && liveToolResult?.engine !== "python" ? chatId : undefined;
   const [persistedTrace, setPersistedTrace] = useState<PersistedTrace | null>(null);
 
   useEffect(() => {
-    if (!chatId) {
+    if (!tracedChatId) {
       setPersistedTrace(null);
       return;
     }
@@ -84,7 +88,7 @@ export function RAGInspector({ messages, status, chatId }: RAGInspectorProps) {
 
     const fetchTrace = async (attempt = 0) => {
       try {
-        const response = await fetch(`/api/rag/latest?chatId=${encodeURIComponent(chatId)}`, {
+        const response = await fetch(`/api/rag/latest?chatId=${encodeURIComponent(tracedChatId)}`, {
           cache: "no-store",
         });
         if (!response.ok) return;
@@ -104,7 +108,7 @@ export function RAGInspector({ messages, status, chatId }: RAGInspectorProps) {
           retry = setTimeout(() => void fetchTrace(attempt + 1), 1200);
         }
       } catch (error) {
-        console.error("[RAGInspector] Failed to load trace:", error);
+        if (!cancelled) console.error("[RAGInspector] Failed to load trace:", error);
       }
     };
 
@@ -116,7 +120,7 @@ export function RAGInspector({ messages, status, chatId }: RAGInspectorProps) {
       cancelled = true;
       if (retry) clearTimeout(retry);
     };
-  }, [chatId, isLoading, liveToolResult?.traceId, messages.length]);
+  }, [tracedChatId, isLoading, liveToolResult?.traceId, messages.length]);
 
   const totalMessages = messages.length;
   const toolInvocations = countKnowledgeBaseInvocations(messages);
@@ -145,7 +149,8 @@ export function RAGInspector({ messages, status, chatId }: RAGInspectorProps) {
   const evalPending = !isLoading && !!trace && !evaluation;
 
   const lastAssistant = [...messages].reverse().find((m) => m.role === "assistant");
-  const exhibits = collectExhibits(lastAssistant?.parts);
+  // What this answer's own searches handed to it. It does not have to cite all of it.
+  const exhibits = [...collectEvidenceByLabel(lastAssistant?.parts).values()];
   const labelsInAnswer = new Set(
     (lastAssistant?.parts ?? []).flatMap((part) => (part.type === "text" ? extractLabels(part.text) : [])),
   );
@@ -199,12 +204,9 @@ export function RAGInspector({ messages, status, chatId }: RAGInspectorProps) {
             <EvidenceViewer>
               {cited.length > 0 && <ExhibitList label="Exhibits cited in the latest answer" items={cited} />}
               {notCited.length > 0 && !isLoading && (
-                <section aria-labelledby="not-cited-heading" className={cited.length > 0 ? "mt-6" : undefined}>
-                  <h3 id="not-cited-heading" className="mb-2 text-xs font-semibold text-muted-foreground">
-                    Read for the latest answer, not cited
-                  </h3>
-                  <ExhibitList label="Passages that were read but not cited" items={notCited} />
-                </section>
+                <Fold title="Read but not cited" note={notCited.length === 1 ? "1 passage" : `${notCited.length} passages`}>
+                  <PassageIndex label="Passages that were read but not cited" passages={notCited} />
+                </Fold>
               )}
             </EvidenceViewer>
           )}
@@ -245,15 +247,7 @@ export function RAGInspector({ messages, status, chatId }: RAGInspectorProps) {
           {!lastToolInvocation && !persistedTrace && !isLoading && <ExhibitsEmptyState />}
 
           {hasRecord && (
-            <details className="group/rec border-t border-border pt-1" open={false}>
-              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
-                <span className="flex items-center gap-1.5">
-                  <ChevronRight className="size-3.5 transition-transform duration-200 group-open/rec:rotate-90" aria-hidden="true" />
-                  Retrieval record
-                </span>
-                {timings?.totalMs != null && <span className="font-mono font-normal">{formatMs(timings.totalMs)}</span>}
-              </summary>
-
+            <Fold title="Retrieval record" note={timings?.totalMs != null ? formatMs(timings.totalMs) : undefined}>
               <div className="space-y-6 pb-4 pt-2">
                 <section>
                   <h3 className="mb-2 text-xs font-semibold text-muted-foreground">Session</h3>
@@ -336,11 +330,27 @@ export function RAGInspector({ messages, status, chatId }: RAGInspectorProps) {
                   </section>
                 )}
               </div>
-            </details>
+            </Fold>
           )}
         </div>
       </ScrollArea>
     </div>
+  );
+}
+
+/** Closed until someone wants it: a title, and what is inside in a few words. */
+function Fold({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+  return (
+    <details className="group/fold border-t border-border pt-1">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
+        <span className="flex items-center gap-1.5">
+          <ChevronRight className="size-3.5 transition-transform duration-200 group-open/fold:rotate-90" aria-hidden="true" />
+          {title}
+        </span>
+        {note && <span className="font-mono font-normal">{note}</span>}
+      </summary>
+      {children}
+    </details>
   );
 }
 
@@ -353,40 +363,7 @@ function currentActivity(messages: UIMessage[], status: string): string | null {
   return search.result === undefined && search.state !== "output-error" ? "Searching your sources" : "Writing the answer";
 }
 
-type ExhibitItem = {
-  id: string;
-  label: string;
-  sourceName: string;
-  pageStart: number | null;
-  pageEnd: number | null;
-  headingPath: string[];
-};
-
-/** The evidence items one answer's own searches handed to it, in label order. It does not have to cite all of them. */
-function collectExhibits(parts: readonly unknown[] | undefined): ExhibitItem[] {
-  const seen = new Map<string, ExhibitItem>();
-  for (const raw of parts ?? []) {
-    const part = raw as { type?: string; output?: unknown; result?: unknown };
-    if (typeof part?.type !== "string" || !(part.type.startsWith("tool-") || part.type === "tool-invocation")) continue;
-    const result = extractRagToolResult(part.output ?? part.result);
-    for (const item of result?.evidence?.items ?? []) {
-      if (!seen.has(item.label)) {
-        seen.set(item.label, {
-          id: item.id,
-          label: item.label,
-          sourceName: item.sourceName,
-          pageStart: item.pageStart,
-          pageEnd: item.pageEnd,
-          headingPath: item.headingPath ?? [],
-        });
-      }
-    }
-  }
-  const labelNumber = (label: string) => Number(label.replace(/\D/g, "")) || 0;
-  return [...seen.values()].sort((a, b) => labelNumber(a.label) - labelNumber(b.label));
-}
-
-function ExhibitList({ label, items }: { label: string; items: ExhibitItem[] }) {
+function ExhibitList({ label, items }: { label: string; items: CitationEvidence[] }) {
   return (
     <ol aria-label={label} className="space-y-2">
       {items.map((item, i) => (
@@ -396,7 +373,7 @@ function ExhibitList({ label, items }: { label: string; items: ExhibitItem[] }) 
           style={{ animationDelay: `${Math.min(i, 6) * 40}ms` }}
         >
           <div className="flex items-start gap-2.5">
-            <CitationLink itemId={item.id} label={item.label} sourceName={item.sourceName} page={item.pageStart} className="exhibit-tag ml-0 mt-0.5 shrink-0" />
+            <CitationLink itemId={item.itemId} label={item.label} sourceName={item.sourceName} page={item.page} className="exhibit-tag ml-0 mt-0.5 shrink-0" />
             <div className="min-w-0 flex-1">
               <p className="truncate text-[13px] font-medium leading-5" title={item.sourceName}>
                 {item.sourceName}
@@ -406,8 +383,8 @@ function ExhibitList({ label, items }: { label: string; items: ExhibitItem[] }) 
               )}
             </div>
           </div>
-          <ExhibitQuote itemId={item.id} />
-          {item.headingPath.length > 0 && (
+          <ExhibitQuote itemId={item.itemId} />
+          {!!item.headingPath?.length && (
             <p className="mt-2 border-t border-border pt-2 text-xs leading-5 text-muted-foreground">
               {item.headingPath.join(" › ")}
             </p>
@@ -418,10 +395,9 @@ function ExhibitList({ label, items }: { label: string; items: ExhibitItem[] }) 
   );
 }
 
-function locatorFor(item: ExhibitItem) {
-  if (item.pageStart == null) return pageLabel(null, hasPages(item.sourceName));
-  if (item.pageEnd != null && item.pageEnd !== item.pageStart) return `pp. ${item.pageStart}–${item.pageEnd}`;
-  return `p. ${item.pageStart}`;
+function locatorFor({ sourceName, page, pageEnd }: CitationEvidence) {
+  if (page == null) return pageLabel(null, hasPages(sourceName));
+  return pageEnd != null && pageEnd !== page ? `pp. ${page}–${pageEnd}` : `p. ${page}`;
 }
 
 /**

@@ -290,7 +290,7 @@ textarea {
   background: var(--exhibit);
   color: var(--exhibit-ink);
   font-family: var(--font-mono);
-  font-size: 0.72em;
+  font-size: max(0.72em, 11px);
   font-weight: 600;
   line-height: 1.5;
   letter-spacing: 0.02em;
@@ -316,6 +316,16 @@ textarea {
 .exhibit-tag[data-state="open"],
 .exhibit-tag[data-active="true"] {
   box-shadow: 0 0 0 1.5px var(--exhibit-ink);
+}
+/* A passage that was read but is not cited: the same sticker without the yellow. */
+.exhibit-tag-quiet {
+  background: transparent;
+  color: var(--muted-foreground);
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+.exhibit-tag-quiet:hover {
+  color: var(--foreground);
+  box-shadow: inset 0 0 0 1px currentColor;
 }
 
 /* A status stamp: mono caps in a 1px frame. Colour follows meaning. */

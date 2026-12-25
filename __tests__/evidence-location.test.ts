@@ -98,7 +98,7 @@ const TEXT = { kind: "text", lines: null };
 describe("planOpen", () => {
   it("draws the bbox for a text-layer PDF page", () => {
     const p = planOpen(base);
-    expect(p.highlight).toEqual({ kind: "bbox", boxes: [[1, 2, 3, 4]] });
+    expect(p.highlight).toEqual({ kind: "bbox", boxes: [{ box: [1, 2, 3, 4], supporting: true }] });
     expect(p.pageLabel).toBe("Page 3");
     expect(p.ocrNotice).toBeNull();
   });
@@ -149,6 +149,31 @@ describe("planOpen", () => {
     }
     expect(detectFormat(null, "x.PDF")).toBe("pdf");
     expect(detectFormat(null, "x.bin")).toBe("other");
+  });
+  it("marks what backs the sentence the reader came from, in the quote, on the page and in the file", () => {
+    const [heading, fees, term] = ["Terms", "The storage fee is 14 euros a month.", "The notice period is ninety days."];
+    const quote = [heading, fees, term].join("\n\n");
+    let line = 1;
+    const spans = [heading, fees, term].map((text, i) => ({
+      blockIndex: i, page: 3, bbox: [i, 10, i + 1, 20] as [number, number, number, number], ocr: false, rowNumber: null,
+      charStart: 0, charEnd: text.length, lineStart: (line += 2), lineEnd: line,
+    }));
+    const claim = "Notice must be given ninety days ahead [E1].";
+    const pdf = planOpen({ ...base, quote, spans }, claim);
+    expect(pdf.supporting.map((r) => quote.slice(r.start, r.end))).toEqual([term]);
+    expect(pdf.highlight).toMatchObject({ kind: "bbox", boxes: [{ supporting: false }, { supporting: false }, { supporting: true }] });
+    const text = planOpen({ ...base, sourceName: "terms.md", mimeType: null, page: null, quote, spans }, claim);
+    expect(text).toMatchObject({ highlight: { kind: "text", lines: { first: 7, last: 7 } }, placeLabel: "line 7" });
+
+    // opened from the list of exhibits, or when no part stands out: the whole passage
+    for (const plan of [planOpen({ ...base, quote, spans }), planOpen({ ...base, quote, spans }, "Etwas ganz anderes.")]) {
+      expect(plan.supporting).toEqual([]);
+      expect(plan.highlight).toMatchObject({ boxes: [{ supporting: true }, { supporting: true }, { supporting: true }] });
+    }
+    // the stored blocks do not add up to the quote: mark the words, but keep every box
+    const odd = planOpen({ ...base, quote, spans: spans.slice(1) }, claim);
+    expect(odd.supporting).toHaveLength(1);
+    expect(odd.highlight).toMatchObject({ boxes: [{ supporting: true }, { supporting: true }] });
   });
   it("names the citation for screen readers with source and page", () => {
     expect(citationAccessibleName("Handbook.pdf", 3)).toBe("Open citation: Handbook.pdf, page 3");

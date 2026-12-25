@@ -265,7 +265,16 @@ describe("citation rendering", () => {
   it.each(["live", "stored"] as const)("collects items from %s tool parts", (shape) => {
     const map = collectEvidenceByLabel([{ type: "text", text: "x" }, toolPart(shape)]);
     expect([...map.keys()]).toEqual(["E1"]);
-    expect(map.get("E1")).toEqual({ itemId: "i1", label: "E1", sourceName: "Handbook.pdf", page: null });
+    expect(map.get("E1")).toEqual({ itemId: "i1", label: "E1", sourceName: "Handbook.pdf", page: null, pageEnd: null, headingPath: [] });
+  });
+
+  it("collects the items of all searches of an answer in the order of their labels", () => {
+    const search = (...labels: string[]) => ({
+      type: "tool-invocation",
+      result: { type: "rag_search_result", chunks: [], timings: {}, evidence: { items: labels.map((label) => ({ id: label, label, sourceName: "a.md", pageStart: null })) } },
+    });
+    // two searches of one step can finish in either order
+    expect([...collectEvidenceByLabel([search("E10", "E11"), search("E2", "E9")]).keys()]).toEqual(["E2", "E9", "E10", "E11"]);
   });
 
   it("links known labels and marks unknown ones invalid", () => {
@@ -273,7 +282,8 @@ describe("citation rendering", () => {
     expect(linkCitations("A [E1] B [E9] C [E1](http://x)", map)).toBe(
       "A [E1](#cite-E1) B [E9](#invalid-cite-E9) C [E1](http://x)",
     );
-    expect(parseCitationHref("#cite-E1")).toEqual({ kind: "valid", label: "E1" });
+    expect(parseCitationHref("#cite-E1")).toEqual({ kind: "valid", label: "E1", claim: null });
+    expect(parseCitationHref("#cite-E12@3")).toEqual({ kind: "valid", label: "E12", claim: 3 });
     expect(parseCitationHref("#invalid-cite-E9")).toEqual({ kind: "invalid", label: "E9" });
     expect(parseCitationHref("/files/1")).toBeNull();
   });

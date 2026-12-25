@@ -236,7 +236,7 @@ it.each(["python", "legacy"])("%s engine: a saved answer still has its evidence 
   expect(result).toMatchObject({ type: "rag_search_result", query: "q" });
   expect(parts).toContainEqual(expect.objectContaining({ toolCallId: "t1", args: { query: "q" } }));
   if (engine === "python") {
-    expect(collectEvidenceByLabel(parts).get("E1")).toEqual({ itemId: "item-1", label: "E1", sourceName: "Handbook.pdf", page: 3 });
+    expect(collectEvidenceByLabel(parts).get("E1")).toEqual({ itemId: "item-1", label: "E1", sourceName: "Handbook.pdf", page: 3, pageEnd: 3, headingPath: [] });
   }
   // The chat keeps references and short previews, never a second full copy of the document text.
   expect(JSON.stringify(parts)).not.toContain("FULL PASSAGE");

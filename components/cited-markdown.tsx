@@ -7,11 +7,12 @@ import type { RagToolResult } from "@/lib/rag-types";
 import { ClaimBadge, VerificationStatus } from "@/components/claim-badge";
 import { CitationLink, EvidenceViewer } from "@/components/evidence-viewer";
 import {
+  claimsOfLabels,
   linkCitations,
   parseCitationHref,
   type EvidenceByLabel,
 } from "@/lib/evidence/citations";
-import { splitClaims } from "@/lib/evidence/claims";
+import { extractLabels, splitClaims, type Claim } from "@/lib/evidence/claims";
 import {
   annotateClaims,
   matchClaims,
@@ -35,13 +36,13 @@ export function InvalidCitation({ label }: { label: string }) {
   );
 }
 
-type AnswerData = { evidence: EvidenceByLabel; verdicts: ReadonlyMap<number, VerifiedClaim> };
+type AnswerData = { evidence: EvidenceByLabel; claims: readonly Claim[]; verdicts: ReadonlyMap<number, VerifiedClaim> };
 const NO_VERDICTS: AnswerData["verdicts"] = new Map();
-const AnswerContext = createContext<AnswerData>({ evidence: new Map(), verdicts: NO_VERDICTS });
+const AnswerContext = createContext<AnswerData>({ evidence: new Map(), claims: [], verdicts: NO_VERDICTS });
 
 /** A link in an answer is a citation, a claim's verdict (both inserted as links by lib/evidence), or an ordinary link. */
 const AnswerLink: Components["a"] = ({ href, children }) => {
-  const { evidence, verdicts } = useContext(AnswerContext);
+  const { evidence, claims, verdicts } = useContext(AnswerContext);
   const claimIndex = parseClaimHref(href);
   if (claimIndex !== null) {
     const claim = verdicts.get(claimIndex);
@@ -50,8 +51,9 @@ const AnswerLink: Components["a"] = ({ href, children }) => {
   const cite = parseCitationHref(href);
   if (cite) {
     const item = cite.kind === "valid" ? evidence.get(cite.label) : undefined;
+    const claim = cite.kind === "valid" && cite.claim !== null ? claims[cite.claim]?.text : undefined;
     return item ? (
-      <CitationLink itemId={item.itemId} label={item.label} sourceName={item.sourceName} page={item.page} />
+      <CitationLink itemId={item.itemId} label={item.label} sourceName={item.sourceName} page={item.page} claim={claim} />
     ) : (
       <InvalidCitation label={cite.label} />
     );
@@ -92,22 +94,26 @@ export function CitedMarkdown({
   retrievalResults?: RagToolResult[];
 }) {
   const phase = verificationPhase(streaming, verification);
-  const { markdown, answer } = useMemo(() => {
-    const claims = verification?.state === "done" ? splitClaims(text) : [];
+  const { markdown, answer, cited } = useMemo(() => {
+    const claims = splitClaims(text);
     const verdicts = verification?.state === "done" ? matchClaims(claims, verification.claims) : NO_VERDICTS;
+    const annotated = verdicts.size > 0 ? annotateClaims(text, claims, verdicts) : text;
     return {
-      markdown: linkCitations(verdicts.size > 0 ? annotateClaims(text, claims, verdicts) : text, evidence),
-      answer: { evidence, verdicts },
+      markdown: linkCitations(annotated, evidence, claimsOfLabels(text, claims)),
+      answer: { evidence, claims, verdicts },
+      cited: new Set(extractLabels(text)),
     };
   }, [text, evidence, verification]);
   return (
     <EvidenceViewer>
       <AnswerContext value={answer}>
-        <ReactMarkdown components={COMPONENTS}>{markdown}</ReactMarkdown>
+        <div className="answer-prose">
+          <ReactMarkdown components={COMPONENTS}>{markdown}</ReactMarkdown>
+        </div>
       </AnswerContext>
       {verification || phase === "generating" ? <VerificationStatus phase={phase} data={verification} /> : null}
       {(inspectable ?? (!!evidence.size || !!verification || streaming)) && (
-        <AnswerEvidenceInspector evidence={evidence} verification={verification} streaming={streaming} retrievalResults={retrievalResults} />
+        <AnswerEvidenceInspector evidence={evidence} cited={cited} verification={verification} streaming={streaming} retrievalResults={retrievalResults} />
       )}
     </EvidenceViewer>
   );

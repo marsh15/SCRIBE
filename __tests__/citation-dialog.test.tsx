@@ -73,3 +73,27 @@ it("keeps keyboard focus on a tag when the answer renders again", async () => {
   await render({});
   expect(document.activeElement).toBe(tag("E1"));
 });
+
+it("marks the part of the passage that backs the sentence of the tag, before and after the verdicts arrive", async () => {
+  const quote = "Travel policy\n\nStaff may book trains in standard class.\n\nTaxis are paid back up to forty euros a day.\n\nMeals need a receipt.";
+  vi.mocked(fetch).mockImplementation(async () => Response.json({
+    sourceDeleted: false, itemId: "item-E1", label: "E1", sourceId: 7, sourceName: "Policy.docx", sourceVersionId: "v1", versionNumber: 1,
+    mimeType: null, quote, headingPath: [], page: null, ocr: false, ocrNotice: null, spans: [],
+  }));
+  const text = "Trains are booked in standard class [E1]. For taxis, up to forty euros a day are paid back [E1].";
+  const claims = text.split(/(?<=\.) /).map((claim) => ({ text: claim, status: "VERIFIED" as const, labels: ["E1"] }));
+  const marks = () => [...dialog()!.querySelectorAll("mark")].map((mark) => mark.textContent);
+  for (const verification of [undefined, { state: "done" as const, claims }]) {
+    await render({ text, verification });
+    const tags = [...host.querySelectorAll<HTMLButtonElement>("p button")];
+    for (const [i, part] of ["Staff may book trains in standard class.", "Taxis are paid back up to forty euros a day."].entries()) {
+      await act(async () => tags[i].click());
+      await flush();
+      expect(marks()).toEqual([part]);
+      expect(dialog()!.querySelector("blockquote")!.textContent).toBe(quote); // the passage is still shown as a whole
+      expect(dialog()!.textContent).toContain("The citation covers the whole passage.");
+      await act(async () => void document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+      await flush();
+    }
+  }
+});

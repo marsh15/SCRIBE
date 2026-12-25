@@ -1,24 +1,26 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, FileWarning, Loader2 } from "lucide-react";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { bboxToViewportRect, type ViewportRect } from "@/lib/evidence/geometry";
 import { citationAccessibleName, citedFileUrl, planOpen, type OpenPlan } from "@/lib/evidence/open-plan";
-import { findQuoteInTextItems, splitAtPassage } from "@/lib/evidence/quote-match";
+import { findQuoteInTextItems, splitAtPassage, type TextRange } from "@/lib/evidence/quote-match";
 import type { EvidenceAvailable, EvidenceOpen } from "@/lib/evidence/types";
 import { useStoredText } from "@/lib/files/stored-text";
 
 /** Highlight: contrast >= 3:1 against the page in both themes, plus an outline so it is never colour-only. */
 const MARK = "passage-mark";
 const BOX = "absolute rounded-[2px] bg-exhibit/45 outline outline-2 outline-offset-1 outline-exhibit-ink mix-blend-multiply dark:mix-blend-normal";
+/** Cited too, but not what backs the sentence the reader came from. */
+const REST_OF_PASSAGE = "absolute rounded-[2px] bg-exhibit/15 pointer-events-none";
 
 function prefersReducedMotion() {
   return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 const scrollBehavior = (): ScrollBehavior => (prefersReducedMotion() ? "auto" : "smooth");
 
-type OpenEvidence = (itemId: string, link: HTMLElement) => void;
+type OpenEvidence = (itemId: string, link: HTMLElement, claim?: string) => void;
 const EvidenceViewerContext = createContext<OpenEvidence | null>(null);
 
 /**
@@ -26,11 +28,11 @@ const EvidenceViewerContext = createContext<OpenEvidence | null>(null);
  * links while it streams and again when its verdicts arrive, and that must not close what the reader is looking at.
  */
 export function EvidenceViewer({ children }: { children: ReactNode }) {
-  const [itemId, setItemId] = useState<string | null>(null);
+  const [shown, setShown] = useState<{ itemId: string; claim?: string } | null>(null);
   const opened = useRef<{ itemId: string; link: HTMLElement } | null>(null);
-  const open = useCallback<OpenEvidence>((id, link) => {
-    opened.current = { itemId: id, link };
-    setItemId(id);
+  const open = useCallback<OpenEvidence>((itemId, link, claim) => {
+    opened.current = { itemId, link };
+    setShown({ itemId, claim });
   }, []);
   const returnFocus = useCallback((event: Event) => {
     event.preventDefault();
@@ -44,8 +46,8 @@ export function EvidenceViewer({ children }: { children: ReactNode }) {
   return (
     <EvidenceViewerContext value={open}>
       {children}
-      <Dialog open={itemId !== null} onOpenChange={(next) => !next && setItemId(null)}>
-        {itemId !== null && <EvidenceViewerBody itemId={itemId} onCloseAutoFocus={returnFocus} />}
+      <Dialog open={shown !== null} onOpenChange={(next) => !next && setShown(null)}>
+        {shown && <EvidenceViewerBody {...shown} onCloseAutoFocus={returnFocus} />}
       </Dialog>
     </EvidenceViewerContext>
   );
@@ -57,11 +59,13 @@ type Props = {
   /** Known before opening (from the answer): used for the screen-reader name only. */
   sourceName?: string;
   page?: number | null;
+  /** The sentence of the answer it stands in. The viewer marks what backs that sentence. */
+  claim?: string;
   className?: string;
 };
 
 /** Keyboard-operable citation link. Every open re-fetches /api/evidence/[id], so access is re-checked each time. */
-export function CitationLink({ itemId, label, sourceName, page, className }: Props) {
+export function CitationLink({ itemId, label, sourceName, page, claim, className }: Props) {
   const open = useContext(EvidenceViewerContext);
   if (!open) throw new Error("CitationLink must be inside an EvidenceViewer");
   return (
@@ -71,7 +75,7 @@ export function CitationLink({ itemId, label, sourceName, page, className }: Pro
       aria-label={sourceName ? citationAccessibleName(sourceName, page, label) : `Open citation ${label}`}
       aria-haspopup="dialog"
       className={className ?? "exhibit-tag"}
-      onClick={(event) => open(itemId, event.currentTarget)}
+      onClick={(event) => open(itemId, event.currentTarget, claim)}
     >
       <span className="sr-only">[</span>
       {label}
@@ -86,7 +90,7 @@ type Load =
   | { state: "notFound" }
   | { state: "ready"; evidence: EvidenceOpen };
 
-function EvidenceViewerBody({ itemId, onCloseAutoFocus }: { itemId: string; onCloseAutoFocus: (event: Event) => void }) {
+function EvidenceViewerBody({ itemId, claim, onCloseAutoFocus }: { itemId: string; claim?: string; onCloseAutoFocus: (event: Event) => void }) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [attempt, setAttempt] = useState(0);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -152,14 +156,14 @@ function EvidenceViewerBody({ itemId, onCloseAutoFocus }: { itemId: string; onCl
             <FileWarning className="size-4" aria-hidden /> {load.evidence.notice}
           </p>
         )}
-        {load.state === "ready" && !load.evidence.sourceDeleted && <EvidenceContent evidence={load.evidence} />}
+        {load.state === "ready" && !load.evidence.sourceDeleted && <EvidenceContent evidence={load.evidence} claim={claim} />}
       </div>
     </DialogContent>
   );
 }
 
-function EvidenceContent({ evidence }: { evidence: EvidenceAvailable }) {
-  const plan = planOpen(evidence);
+function EvidenceContent({ evidence, claim }: { evidence: EvidenceAvailable; claim?: string }) {
+  const plan = useMemo(() => planOpen(evidence, claim), [evidence, claim]);
   return (
     <div className="grid gap-4">
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-xs text-muted-foreground">
@@ -182,8 +186,13 @@ function EvidenceContent({ evidence }: { evidence: EvidenceAvailable }) {
         </p>
       )}
       <blockquote className="text-[15px] leading-7 whitespace-pre-wrap">
-        <mark className={MARK}>{evidence.quote}</mark>
+        <Marked text={evidence.quote} parts={plan.supporting} />
       </blockquote>
+      {plan.supporting.length > 0 && (
+        <p className="text-xs text-muted-foreground">
+          Marked: the part closest to the sentence you came from. The citation covers the whole passage.
+        </p>
+      )}
       {plan.format === "pdf" ? (
         plan.page === null ? (
           <p className="text-sm" role="status">Page unavailable: the quoted passage above is shown without a page preview.</p>
@@ -195,6 +204,18 @@ function EvidenceContent({ evidence }: { evidence: EvidenceAvailable }) {
       )}
     </div>
   );
+}
+
+/** The quote with some of its parts marked, or all of it when there are none. */
+function Marked({ text, parts }: { text: string; parts: TextRange[] }) {
+  if (parts.length === 0) return <mark className={MARK}>{text}</mark>;
+  return parts.map(({ start, end }, i) => (
+    <Fragment key={start}>
+      {text.slice(parts[i - 1]?.end ?? 0, start)}
+      <mark className={MARK}>{text.slice(start, end)}</mark>
+      {i === parts.length - 1 && text.slice(end)}
+    </Fragment>
+  ));
 }
 
 // ---------------------------------------------------------------- text, markdown, CSV, DOCX
@@ -217,7 +238,9 @@ function TextPassage({ evidence, plan }: { evidence: EvidenceAvailable; plan: Op
   if (stored.status === "loading") return <p className="text-sm text-muted-foreground">Loading the original…</p>;
   const { text } = stored;
 
-  const parts = splitAtPassage(text, evidence.quote, plan.highlight.kind === "text" ? plan.highlight.lines : null);
+  const [only] = plan.supporting;
+  const wanted = plan.supporting.length === 1 ? evidence.quote.slice(only.start, only.end) : evidence.quote;
+  const parts = splitAtPassage(text, wanted, plan.highlight.kind === "text" ? plan.highlight.lines : null);
   if (!parts) {
     return <p className="text-sm" role="status">The passage was not found in the stored file (it may have changed since it was cited).</p>;
   }
@@ -240,7 +263,8 @@ function TextPassage({ evidence, plan }: { evidence: EvidenceAvailable; plan: Op
 type PdfState =
   | { state: "loading" }
   | { state: "error" }
-  | { state: "ready"; width: number; height: number; rects: ViewportRect[]; located: boolean };
+  | { state: "ready"; width: number; height: number; rects: Located[]; located: boolean };
+type Located = ViewportRect & { supporting: boolean };
 
 function PdfPassage({ evidence, plan, page }: { evidence: EvidenceAvailable; plan: OpenPlan; page: number }) {
   const url = citedFileUrl(evidence);
@@ -263,15 +287,21 @@ function PdfPassage({ evidence, plan, page }: { evidence: EvidenceAvailable; pla
       const viewport = pg.getViewport({ scale });
       const canvas = canvasRef.current;
       if (!canvas) return;
-      canvas.width = Math.floor(viewport.width);
-      canvas.height = Math.floor(viewport.height);
-      await pg.render({ canvasContext: canvas.getContext("2d")!, canvas, viewport }).promise;
+      // More pixels than points on a high-density screen, where the page would be blurred otherwise.
+      const density = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(viewport.width * density);
+      canvas.height = Math.floor(viewport.height * density);
+      canvas.style.width = `${Math.floor(viewport.width)}px`;
+      await pg.render({ canvasContext: canvas.getContext("2d")!, canvas, viewport, transform: [density, 0, 0, density, 0, 0] }).promise;
 
-      let rects: ViewportRect[] = [];
+      let rects: Located[] = [];
       if (plan.highlight.kind === "bbox") {
         // Boxes are top-left-origin points in the upright page frame; scale == px per point.
         const geometry = { pageWidth: base.width, pageHeight: base.height, scale };
-        rects = plan.highlight.boxes.map((b) => bboxToViewportRect(b, geometry)).filter((r): r is ViewportRect => r !== null);
+        rects = plan.highlight.boxes.flatMap(({ box, supporting }) => {
+          const rect = bboxToViewportRect(box, geometry);
+          return rect ? [{ ...rect, supporting }] : [];
+        });
       } else {
         // No bbox (OCR or missing geometry): match the quote against the page's text layer.
         const content = await pg.getTextContent();
@@ -281,7 +311,7 @@ function PdfPassage({ evidence, plan, page }: { evidence: EvidenceAvailable; pla
           const [x1, y1, x2, y2] = viewport.convertToViewportRectangle([
             it.transform[4], it.transform[5], it.transform[4] + it.width, it.transform[5] + (it.height || Math.abs(it.transform[3])),
           ]);
-          return { left: Math.min(x1, x2), top: Math.min(y1, y2), width: Math.abs(x2 - x1), height: Math.abs(y2 - y1) };
+          return { left: Math.min(x1, x2), top: Math.min(y1, y2), width: Math.abs(x2 - x1), height: Math.abs(y2 - y1), supporting: true };
         });
       }
       setPdf({ state: "ready", width: viewport.width, height: viewport.height, rects, located: rects.length > 0 });
@@ -317,8 +347,14 @@ function PdfPassage({ evidence, plan, page }: { evidence: EvidenceAvailable; pla
         <div className="relative" style={pdf.state === "ready" ? { width: pdf.width, height: pdf.height } : undefined}>
           <canvas ref={canvasRef} className="block" />
           {pdf.state === "ready" &&
-            pdf.rects.map((r, i) => (
-              <div key={i} ref={i === 0 ? firstRect : undefined} className={BOX} style={{ left: r.left, top: r.top, width: r.width, height: r.height }} aria-hidden />
+            pdf.rects.map(({ supporting, ...rect }, i) => (
+              <div
+                key={i}
+                ref={i === pdf.rects.findIndex((r) => r.supporting) ? firstRect : undefined}
+                className={supporting ? BOX : REST_OF_PASSAGE}
+                style={rect}
+                aria-hidden
+              />
             ))}
         </div>
       </div>

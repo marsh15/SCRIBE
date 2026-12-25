@@ -88,16 +88,14 @@ export const AnswerEntry = memo(function AnswerEntry({
   const text = searchOutage(retrievalResults)?.message ?? messageText(message);
   return (
     <article aria-label="Answer" className="mt-5 animate-file-in">
-      <div className={cn("answer-prose", streaming && !text && "text-muted-foreground")}>
-        <CitedMarkdown
-          inspectable
-          retrievalResults={retrievalResults}
-          evidence={evidence}
-          verification={verificationFromParts(message.parts) ?? storedVerification}
-          streaming={streaming}
-          text={text}
-        />
-      </div>
+      <CitedMarkdown
+        inspectable
+        retrievalResults={retrievalResults}
+        evidence={evidence}
+        verification={verificationFromParts(message.parts) ?? storedVerification}
+        streaming={streaming}
+        text={text}
+      />
     </article>
   );
 });
