@@ -60,6 +60,7 @@ const source = (over: Record<string, unknown> = {}) => ({
   jobLastError: null,
   jobEmbeddedChunks: null,
   jobExpectedChunks: null,
+  warnings: [],
   ...over,
 });
 const loaded = (...files: ReturnType<typeof source>[]) => ({ ok: true as const, data: files });
@@ -130,6 +131,14 @@ it("keeps a source listed and says so when its delete fails", async () => {
   expect(notice()).toContain("contract.pdf was not removed");
   expect(host.querySelector('a[href="/files/1"]')?.textContent).toBe("contract.pdf");
   expect(button("Remove contract.pdf").disabled).toBe(false);
+});
+
+it("says what is missing from a source that is ready", async () => {
+  m.getFiles.mockResolvedValue(loaded(source({ name: "orders.csv", warnings: ["CSV_ROWS_TRUNCATED:2310"] }), source({ id: 2, name: "all.csv" })));
+  await render();
+  const notes = [...host.querySelectorAll('[data-testid="reading-note"]')];
+  expect(notes.map((note) => note.textContent?.trim())).toEqual(["Only the first 5,000 rows can be searched. 2,310 rows were left out."]);
+  expect(notes[0].closest("li")?.textContent).toContain("orders.csv");
 });
 
 it("offers a retry only when the file of a failed source is stored", async () => {

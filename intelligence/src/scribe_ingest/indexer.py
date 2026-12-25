@@ -434,6 +434,22 @@ async def resolve_ocr(
     return apply_ocr(doc, done)
 
 
+async def _drop_outdated_blocks(conn: psycopg.AsyncConnection, workspace_id: str, version_id: uuid.UUID,
+                                generation_id: uuid.UUID) -> None:
+    """An attempt before an upgrade of Scribe stored these blocks, and the file is read better now. Chunks point into the
+    text of the blocks, so both are written again. Blocks that another index of the version uses are never touched."""
+    cur = await conn.execute(
+        "select 1 from chunk_source_spans s join document_blocks b on b.id = s.block_id join chunks c on c.id = s.chunk_id "
+        "where b.source_version_id = %s and s.workspace_id = %s and c.generation_id <> %s limit 1",
+        (version_id, workspace_id, generation_id))
+    if await cur.fetchone():
+        raise IndexerError("INVALID_DOCUMENT", "This version was already indexed by an earlier release of Scribe, which read "
+                           "the file differently. Remove the source and add the file again.")
+    await conn.execute("delete from chunks where generation_id = %s and workspace_id = %s", (generation_id, workspace_id))
+    await conn.execute("delete from document_blocks where source_version_id = %s and workspace_id = %s",
+                       (version_id, workspace_id))
+
+
 async def persist_chunks(
     conn: psycopg.AsyncConnection, workspace_id: str, source_id: int, version_id: uuid.UUID,
     generation_id: uuid.UUID, doc: ParsedDocument, chunkset: ChunkSet, fence: Fence | None = None,
@@ -449,13 +465,15 @@ async def persist_chunks(
             await fence.touch(conn, stage="EMBED", generation_id=generation_id, version_id=version_id)
         await _check_still_desired(conn, workspace_id, source_id, version_id, lock=True)
 
-        # blocks (version-level; immutable once written)
+        # blocks (version-level; immutable once an index uses them)
         cur = await conn.execute(
-            "select block_index, id from document_blocks where source_version_id = %s and workspace_id = %s",
-            (version_id, workspace_id))
-        block_ids: dict[int, uuid.UUID] = {r[0]: r[1] for r in await cur.fetchall()}
-        if block_ids and len(block_ids) != len(doc.blocks):
-            raise IndexerError("INVALID_DOCUMENT", "stored blocks disagree with the parse of the same bytes")
+            "select block_index, id, md5(text) from document_blocks where source_version_id = %s and workspace_id = %s "
+            "order by block_index", (version_id, workspace_id))
+        stored = await cur.fetchall()
+        block_ids: dict[int, uuid.UUID] = {r[0]: r[1] for r in stored}
+        if stored and [r[2] for r in stored] != [hashlib.md5(b.text.encode()).hexdigest() for b in doc.blocks]:
+            await _drop_outdated_blocks(conn, workspace_id, version_id, generation_id)
+            block_ids = {}
         if not block_ids:
             for b in doc.blocks:
                 meta = dict(b.meta)
@@ -496,8 +514,8 @@ async def persist_chunks(
                         (ids[c.chunk_index], block_ids[s.block_index], workspace_id, s.char_start, s.char_end,
                          s.page, list(s.bbox) if s.bbox else None))
         await conn.execute(
-            "update index_generations set expected_chunks = %s, updated_at = now() where id = %s and workspace_id = %s",
-            (len(children), generation_id, workspace_id))
+            "update index_generations set expected_chunks = %s, warnings = %s, updated_at = now() "
+            "where id = %s and workspace_id = %s", (len(children), doc.warnings, generation_id, workspace_id))
     return {"blocks": len(doc.blocks), "parents": len(chunkset.parents), "children": len(children)}
 
 

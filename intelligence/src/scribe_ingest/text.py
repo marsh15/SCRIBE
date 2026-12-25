@@ -79,9 +79,10 @@ def encoding_warnings(encoding: str) -> list[str]:
 
 
 def normalize_lines(s: str) -> list[str]:
-    # a form feed is a page break in text exported from a PDF or a printer file
-    s = s.replace("\r\n", "\n").replace("\r", "\n").replace("\f", "\n\n")
-    return [ln.rstrip(" \t\v") for ln in s.split("\n")]
+    """Lines without trailing space. There is one for every line of the file, so that a block can name the line it starts on
+    (`meta["line"]`, from 1): that is how a citation finds its place in the original."""
+    s = s.replace("\r\n", "\n").replace("\r", "\n")
+    return [ln.rstrip(" \t\f\v") for ln in s.split("\n")]
 
 
 def _is_caps_heading(t: str) -> bool:
@@ -96,47 +97,49 @@ def _is_colon_heading(t: str) -> bool:
 def parse_text(data: bytes) -> ParsedDocument:
     text, encoding = decode_with_encoding(data)
     lines = normalize_lines(text)
-    # group into paragraphs (list of lines) split on blank lines
-    paras: list[list[str]] = []
-    cur: list[str] = []
-    for ln in lines:
-        if ln.strip() == "":
-            if cur:
-                paras.append(cur)
-                cur = []
-        else:
-            cur.append(ln)
-    if cur:
-        paras.append(cur)
+    # paragraphs with the number of their first line, split on blank lines
+    paras: list[tuple[int, list[str]]] = []
+    inside = False
+    for number, ln in enumerate(lines, start=1):
+        if ln.startswith("\f"):  # a page break in text that was exported from a PDF
+            inside = False
+            ln = ln.lstrip("\f")
+        if not ln.strip():
+            inside = False
+            continue
+        if not inside:
+            paras.append((number, []))
+            inside = True
+        paras[-1][1].append(ln)
 
     blocks: list[Block] = []
     stack: list[tuple[int, str]] = []
     structural_level = 0
 
-    def push(level: int, title: str) -> None:
+    def push(level: int, title: str, line: int) -> None:
         while stack and stack[-1][0] >= level:
             stack.pop()
         stack.append((level, title))
         blocks.append(
-            Block(type="heading", text=title, heading_path=[t for _, t in stack])
+            Block(type="heading", text=title, heading_path=[t for _, t in stack], meta={"line": line})
         )
 
-    for i, p in enumerate(paras):
+    for i, (line, p) in enumerate(paras):
         has_next = i + 1 < len(paras)
         if len(p) == 2 and _UNDERLINE.match(p[1].strip()) and len(p[0].strip()) <= MAX_HEADING_CHARS:
             level = 1 if p[1].strip()[0] == "=" else 2
             structural_level = level
-            push(level, p[0].strip())
+            push(level, p[0].strip(), line)
         elif len(p) == 1 and _UNDERLINE.match(p[0].strip()):
             continue  # stray rule
         elif len(p) == 1 and _is_caps_heading(p[0].strip()):
             structural_level = 1
-            push(1, p[0].strip())
+            push(1, p[0].strip(), line)
         elif len(p) == 1 and has_next and _is_colon_heading(p[0].strip()):
-            push(min(structural_level + 1, 6), p[0].strip())
+            push(min(structural_level + 1, 6), p[0].strip(), line)
         else:
             blocks.append(
-                Block(type="paragraph", text="\n".join(p), heading_path=[t for _, t in stack])
+                Block(type="paragraph", text="\n".join(p), heading_path=[t for _, t in stack], meta={"line": line})
             )
     if not blocks:
         raise IngestError("EMPTY_EXTRACTION", "The file has no readable text.")

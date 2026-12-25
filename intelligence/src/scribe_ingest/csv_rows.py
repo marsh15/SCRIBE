@@ -6,8 +6,9 @@ Each data row is ONE `table` block:
 
 * `row_number` is the 1-based number of the DATA row among non-blank records
   (the header, when present, is not counted). `meta["line"]` is the 1-based
-  physical line where the record starts, and `meta["raw"]` is the original
-  record text exactly as in the file (including quoted newlines).
+  physical line where the record starts, `meta["lines"]` how many it takes, and
+  `meta["raw"]` is the original record text exactly as in the file (including
+  quoted newlines).
 * Empty cells are omitted from the row text. Decimal commas stay as written.
 * `name` (keyword) is the file name shown in the row text; callers pass it via
   `parse(data, mime, name=...)`. Default "table".
@@ -165,7 +166,7 @@ def parse_csv(data: bytes, *, name: str = "table") -> ParsedDocument:
             yield ln
 
     reader = csv.reader(feed(), delimiter=delimiter)
-    records: list[tuple[list[str], int, str]] = []  # (cells, start line 1-based, raw)
+    records: list[tuple[list[str], dict[str, int | str]]] = []  # cells, and where they are in the file
     prev_end = -1
     try:
         for row in reader:
@@ -174,7 +175,7 @@ def parse_csv(data: bytes, *, name: str = "table") -> ParsedDocument:
             if not any(c.strip() for c in row) or (start == 0 and _EXCEL_HINT.match(lines[0].strip())):
                 continue
             raw = "".join(lines[start : end + 1]).rstrip("\r\n")
-            records.append((row, start + 1, raw))
+            records.append((row, {"raw": raw, "line": start + 1, "lines": end - start + 1}))
     except csv.Error as exc:
         raise IngestError("INVALID_DOCUMENT", "This CSV file could not be read.") from exc
     if not records:
@@ -193,12 +194,12 @@ def parse_csv(data: bytes, *, name: str = "table") -> ParsedDocument:
         Block(
             type="table",
             text=" · ".join([f"Table: {name}", *(" ".join(c.split()) for c in cells if c.strip())]),
-            meta={"raw": raw, "line": line},
+            meta=dict(place),
         )
-        for cells, line, raw in records[: at or 0]
+        for cells, place in records[: at or 0]
     ]
     total = 0
-    for cells, line, raw in data_records:
+    for cells, place in data_records:
         total += 1
         if total > MAX_ROWS:
             continue
@@ -214,8 +215,7 @@ def parse_csv(data: bytes, *, name: str = "table") -> ParsedDocument:
                 text=" · ".join(parts),
                 row_number=total,
                 meta={
-                    "raw": raw,
-                    "line": line,
+                    **place,
                     "cells": [c.strip() for c in cells] + [""] * (width - len(cells)),
                     "ragged": ragged,
                 },

@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { bboxToViewportRect, normalizeRotation, unionBbox } from "@/lib/evidence/geometry";
 import {
-  findCsvRowRange,
+  findLineRange,
   findQuoteInTextItems,
   findQuoteRange,
   splitAroundQuote,
+  splitAtPassage,
 } from "@/lib/evidence/quote-match";
 import { citationAccessibleName, detectFormat, pageLabel, planOpen } from "@/lib/evidence/open-plan";
 import type { EvidenceAvailable } from "@/lib/evidence/types";
@@ -58,22 +59,41 @@ describe("quote matching", () => {
     expect(findQuoteInTextItems(items, "on-time delivery was 97.2%")).toEqual([0, 1, 3]);
     expect(findQuoteInTextItems(items, "missing text")).toEqual([]);
   });
-  it("finds a CSV data row (header excluded, blank records skipped, quoted newlines kept)", () => {
-    const csv = '﻿name,note\n\nAcme,"line one\nline two"\r\nBeta,ok\n';
-    const r1 = findCsvRowRange(csv, 1)!;
-    expect(csv.slice(r1.start, r1.end)).toBe('Acme,"line one\nline two"');
-    const r2 = findCsvRowRange(csv, 2)!;
-    expect(csv.slice(r2.start, r2.end)).toBe("Beta,ok");
-    expect(findCsvRowRange(csv, 3)).toBeNull();
-    expect(findCsvRowRange(csv, 0)).toBeNull();
+  it("finds the lines of a passage, whatever ends them", () => {
+    const text = "one\r\ntwo\nthree\rfour";
+    const lines = (first: number, last: number) => {
+      const r = findLineRange(text, first, last);
+      return r && text.slice(r.start, r.end);
+    };
+    expect([lines(1, 1), lines(2, 3), lines(4, 4), lines(3, 9)]).toEqual(["one", "two\nthree", "four", "three\rfour"]);
+    expect([lines(5, 5), lines(0, 1), lines(3, 2)]).toEqual([null, null, null]);
+    expect(findLineRange("one\n", 2, 2)).toBeNull();
+  });
+  it("marks the cited row of a CSV that has no header row", () => {
+    const csv = "HQ,Rotterdam,open\nD-LYS,Lyon,closed\nD-MIL,Milan,open\n";
+    // row 2 used to open at Milan: the first record was always skipped as a header
+    expect(splitAtPassage(csv, "Table: offices.csv · Row 2 · column_1: D-LYS", { first: 2, last: 2 })).toEqual([
+      "HQ,Rotterdam,open\n", "D-LYS,Lyon,closed", "\nD-MIL,Milan,open\n",
+    ]);
+  });
+  it("marks the exact words inside the cited lines, not an earlier copy of them", () => {
+    const text = "Fee: 5 EUR.\n\nPremium plan\nFee: 5 EUR. Paid monthly.";
+    expect(splitAtPassage(text, "Fee: 5 EUR.", { first: 4, last: 4 })).toEqual(["Fee: 5 EUR.\n\nPremium plan\n", "Fee: 5 EUR.", " Paid monthly."]);
+    expect(splitAtPassage(text, "Fee: 5 EUR.", null)?.[0]).toBe("");
+  });
+  it("marks a list whose markers are not part of the stored passage", () => {
+    const text = "# Shutdown\n\n1. Close valve A.\n2. Open valve B.\n\nDone.";
+    expect(splitAroundQuote(text, "Close valve A.\n\nOpen valve B.")).toBeNull();
+    expect(splitAtPassage(text, "Close valve A.\n\nOpen valve B.", { first: 3, last: 4 })?.[1]).toBe("1. Close valve A.\n2. Open valve B.");
   });
 });
 
 const base: EvidenceAvailable = {
   sourceDeleted: false, itemId: "i", label: "E1", sourceId: 1, sourceName: "Handbook.pdf", sourceVersionId: "v",
   versionNumber: 1, mimeType: "application/pdf", quote: "q", headingPath: [], page: 3, ocr: false, ocrNotice: null,
-  spans: [{ blockIndex: 0, page: 3, bbox: [1, 2, 3, 4], ocr: false, rowNumber: null, charStart: 0, charEnd: 1 }],
+  spans: [{ blockIndex: 0, page: 3, bbox: [1, 2, 3, 4], ocr: false, rowNumber: null, charStart: 0, charEnd: 1, lineStart: null, lineEnd: null }],
 };
+const TEXT = { kind: "text", lines: null };
 
 describe("planOpen", () => {
   it("draws the bbox for a text-layer PDF page", () => {
@@ -84,21 +104,21 @@ describe("planOpen", () => {
   });
   it("never draws a bbox for OCR spans, falls back to text match and shows the notice", () => {
     const p = planOpen({ ...base, ocr: true, spans: [{ ...base.spans[0], ocr: true }] });
-    expect(p.highlight).toEqual({ kind: "text" });
+    expect(p.highlight).toEqual(TEXT);
     expect(p.ocrNotice).toBe("OCR text — verify against original");
     // even if one span claims no OCR but the item is OCR, or a bbox slipped through
-    expect(planOpen({ ...base, ocr: true }).highlight).toEqual({ kind: "text" });
-    expect(planOpen({ ...base, spans: [{ ...base.spans[0], ocr: true }] }).highlight).toEqual({ kind: "text" });
+    expect(planOpen({ ...base, ocr: true }).highlight).toEqual(TEXT);
+    expect(planOpen({ ...base, spans: [{ ...base.spans[0], ocr: true }] }).highlight).toEqual(TEXT);
   });
   it("falls back to text match when there is no bbox, ignoring boxes from other pages", () => {
-    expect(planOpen({ ...base, spans: [{ ...base.spans[0], bbox: null }] }).highlight).toEqual({ kind: "text" });
-    expect(planOpen({ ...base, spans: [{ ...base.spans[0], page: 9 }] }).highlight).toEqual({ kind: "text" });
+    expect(planOpen({ ...base, spans: [{ ...base.spans[0], bbox: null }] }).highlight).toEqual(TEXT);
+    expect(planOpen({ ...base, spans: [{ ...base.spans[0], page: 9 }] }).highlight).toEqual(TEXT);
   });
   it("says 'page unavailable' and never estimates a page (INV-7)", () => {
     const p = planOpen({ ...base, page: null });
     expect(p.pageLabel).toBe("page unavailable");
     expect(p.page).toBeNull();
-    expect(p.highlight).toEqual({ kind: "text" }); // no page: no box either
+    expect(p.highlight).toEqual(TEXT); // no page: no box either
     expect(pageLabel(0)).toBe("page unavailable");
     expect(pageLabel(null)).toBe("page unavailable");
     expect(pageLabel(2.5)).toBe("page unavailable");
@@ -112,16 +132,20 @@ describe("planOpen", () => {
     }
   });
   it("picks the highlight per format", () => {
-    const csv = planOpen({
-      ...base, sourceName: "prices.csv", mimeType: "text/csv", page: null,
-      spans: [{ ...base.spans[0], page: null, bbox: null, rowNumber: 12 }],
-    });
-    expect(csv.highlight).toEqual({ kind: "csv-row", rowNumber: 12 });
+    const span = { ...base.spans[0], page: null, bbox: null };
+    const at = (name: string, spans: Partial<typeof span>[]) =>
+      planOpen({ ...base, sourceName: name, mimeType: null, page: null, spans: spans.map((s) => ({ ...span, ...s })) });
+    // a passage of several rows is marked and named as a whole, not only its first row
+    const csv = at("prices.csv", [{ rowNumber: 12, lineStart: 14, lineEnd: 14 }, { rowNumber: 13, lineStart: 15, lineEnd: 17 }]);
+    expect(csv).toMatchObject({ highlight: { kind: "text", lines: { first: 14, last: 17 } }, placeLabel: "rows 12 to 13" });
+    expect(at("prices.csv", [{ rowNumber: 12, lineStart: 14, lineEnd: 14 }]).placeLabel).toBe("row 12");
+    expect(at("notes.md", [{ lineStart: 3, lineEnd: 3 }]).placeLabel).toBe("line 3");
+    expect(planOpen(base).placeLabel).toBeNull();
     for (const [name, mime, fmt] of [["a.md", "text/markdown", "md"], ["a.txt", "text/plain", "txt"],
       ["a.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx"]] as const) {
       const p = planOpen({ ...base, sourceName: name, mimeType: mime, page: null, spans: [] });
       expect(p.format).toBe(fmt);
-      expect(p.highlight).toEqual({ kind: "text" });
+      expect(p.highlight).toEqual(TEXT);
     }
     expect(detectFormat(null, "x.PDF")).toBe("pdf");
     expect(detectFormat(null, "x.bin")).toBe("other");

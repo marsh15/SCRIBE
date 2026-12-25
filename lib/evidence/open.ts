@@ -13,6 +13,8 @@ type PySpan = {
   row_number: number | null;
   char_start: number | null;
   char_end: number | null;
+  line_start: number | null;
+  line_end: number | null;
 };
 
 type PyOpen =
@@ -51,6 +53,8 @@ function toSpan(s: PySpan, ocr: boolean): EvidenceSpan {
     rowNumber: s.row_number,
     charStart: s.char_start,
     charEnd: s.char_end,
+    lineStart: s.line_start ?? null,
+    lineEnd: s.line_end ?? null,
   };
 }
 

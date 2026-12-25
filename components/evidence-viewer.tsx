@@ -5,7 +5,7 @@ import { AlertTriangle, FileWarning, Loader2 } from "lucide-react";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { bboxToViewportRect, type ViewportRect } from "@/lib/evidence/geometry";
 import { citationAccessibleName, citedFileUrl, planOpen, type OpenPlan } from "@/lib/evidence/open-plan";
-import { findCsvRowRange, findQuoteInTextItems, splitAroundQuote, type TextRange } from "@/lib/evidence/quote-match";
+import { findQuoteInTextItems, splitAtPassage } from "@/lib/evidence/quote-match";
 import type { EvidenceAvailable, EvidenceOpen } from "@/lib/evidence/types";
 import { useStoredText } from "@/lib/files/stored-text";
 
@@ -169,7 +169,7 @@ function EvidenceContent({ evidence }: { evidence: EvidenceAvailable }) {
             evidence.sourceName,
             evidence.versionNumber !== null && `version ${evidence.versionNumber}`,
             plan.pageLabel,
-            plan.highlight.kind === "csv-row" && `row ${plan.highlight.rowNumber}`,
+            plan.placeLabel,
             evidence.headingPath.join(" › "),
           ]
             .filter(Boolean)
@@ -217,12 +217,7 @@ function TextPassage({ evidence, plan }: { evidence: EvidenceAvailable; plan: Op
   if (stored.status === "loading") return <p className="text-sm text-muted-foreground">Loading the original…</p>;
   const { text } = stored;
 
-  let parts: [string, string, string] | null = null;
-  if (plan.highlight.kind === "csv-row") {
-    const r: TextRange | null = findCsvRowRange(text, plan.highlight.rowNumber);
-    if (r) parts = [text.slice(0, r.start), text.slice(r.start, r.end), text.slice(r.end)];
-  }
-  parts ??= splitAroundQuote(text, evidence.quote);
+  const parts = splitAtPassage(text, evidence.quote, plan.highlight.kind === "text" ? plan.highlight.lines : null);
   if (!parts) {
     return <p className="text-sm" role="status">The passage was not found in the stored file (it may have changed since it was cited).</p>;
   }

@@ -9,15 +9,15 @@ export type EvidenceFormat = "pdf" | "docx" | "md" | "txt" | "csv" | "other";
 
 export type Highlight =
   | { kind: "bbox"; boxes: Bbox[] }
-  | { kind: "text" } // match the quote inside the rendered text
-  | { kind: "csv-row"; rowNumber: number }
-  | { kind: "none" };
+  | { kind: "text"; lines: { first: number; last: number } | null }; // `lines` of the original file, when they are known
 
 export type OpenPlan = {
   format: EvidenceFormat;
   page: number | null;
   /** "Page 3", "page unavailable" (never estimated, INV-7), or null for a format that has no pages. */
   pageLabel: string | null;
+  /** Where the passage is in a file without pages: "row 3", "rows 3 to 9", "line 12". */
+  placeLabel: string | null;
   highlight: Highlight;
   ocrNotice: string | null;
   /** Screen-reader name for the citation link and the viewer. */
@@ -50,11 +50,19 @@ export function citationAccessibleName(sourceName: string, page: number | null |
   return `${label ? `Citation ${label}: ` : "Open citation: "}${sourceName}${where ? `, ${where}` : ""}`;
 }
 
+/** First and last of the numbers that are known. */
+function extent(numbers: (number | null)[]): { first: number; last: number } | null {
+  const known = numbers.filter((n) => n !== null);
+  return known.length ? { first: Math.min(...known), last: Math.max(...known) } : null;
+}
+
 export function planOpen(ev: EvidenceAvailable): OpenPlan {
   const format = detectFormat(ev.mimeType, ev.sourceName);
   const page = typeof ev.page === "number" && ev.page > 0 ? ev.page : null;
   const ocr = ev.ocr || ev.spans.some((s) => s.ocr);
-  let highlight: Highlight = { kind: "text" };
+  const lines = extent(ev.spans.flatMap((s) => [s.lineStart, s.lineEnd]));
+  const rows = extent(ev.spans.map((s) => s.rowNumber));
+  let highlight: Highlight = { kind: "text", lines };
 
   if (format === "pdf") {
     // OCR text has no trustworthy geometry: never draw a box for it, match the quote instead.
@@ -63,16 +71,15 @@ export function planOpen(ev: EvidenceAvailable): OpenPlan {
       : ev.spans
           .filter((s) => !s.ocr && s.page === page && isValidBbox(s.bbox))
           .map((s) => s.bbox as Bbox);
-    highlight = page !== null && boxes.length ? { kind: "bbox", boxes } : { kind: "text" };
-  } else if (format === "csv") {
-    const row = ev.spans.find((s) => s.rowNumber !== null)?.rowNumber ?? null;
-    highlight = row !== null ? { kind: "csv-row", rowNumber: row } : { kind: "text" };
+    if (page !== null && boxes.length) highlight = { kind: "bbox", boxes };
   }
+  const [unit, place] = rows ? ["row", rows] : ["line", lines];
 
   return {
     format,
     page,
     pageLabel: pageLabel(page, format === "pdf" || format === "other"),
+    placeLabel: place && (place.first === place.last ? `${unit} ${place.first}` : `${unit}s ${place.first} to ${place.last}`),
     highlight,
     ocrNotice: ocr ? (ev.ocrNotice ?? OCR_NOTICE) : null,
     accessibleName: citationAccessibleName(ev.sourceName, page, ev.label),

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { File, FileArchive, FileSpreadsheet, FileText, History, Loader2, RefreshCw } from "lucide-react";
 import type { ReactNode } from "react";
 import { ConfirmDelete } from "@/components/confirm-delete";
-import { ReuploadNote, SourceIngestStatus } from "@/components/source-ingest-status";
+import { ReadingNotes, ReuploadNote, SourceIngestStatus } from "@/components/source-ingest-status";
 import type { SourceRow } from "@/components/sources-context";
 import { UploadNewVersionButton } from "@/components/source-version-history";
 
@@ -109,6 +109,7 @@ export function SourceItem({
           onRetry={file.hasOriginal ? onRetry : undefined}
         />
         {file.status === "ready" && <ReuploadNote reuploadRequiredAt={file.reuploadRequiredAt} />}
+        <ReadingNotes warnings={file.warnings} />
 
         {(file.activeVersionId || canProcessNow) && (
           <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-2">

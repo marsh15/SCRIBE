@@ -2,7 +2,7 @@
 
 import { db } from "@/lib/db-config";
 import { scoped } from "@/lib/scoped";
-import { files, ingestionJobs, indexGenerations, sourceVersions } from "@/lib/db-schema";
+import { activeIndexes, files, ingestionJobs, indexGenerations, sourceVersions } from "@/lib/db-schema";
 import { and, eq, desc, inArray, isNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
@@ -46,7 +46,7 @@ export async function getFiles() {
         ]);
         if (allFiles.length === 0) return ok([]);
         const ids = allFiles.map((f) => f.id);
-        const [jobs, versionUploads] = await ws.batch([
+        const [jobs, versionUploads, incomplete] = await ws.batch([
             // T18: the open job of each Source, or else its newest one, for its stage, attempts and last error.
             db
                 .selectDistinctOn([ingestionJobs.fileId], {
@@ -76,9 +76,16 @@ export async function getFiles() {
                 .from(sourceVersions)
                 .where(and(inArray(sourceVersions.sourceId, ids), eq(sourceVersions.uploadState, "uploading")))
                 .groupBy(sourceVersions.sourceId),
+            // What could not be read of the version that is searched.
+            db
+                .select({ sourceId: activeIndexes.sourceId, warnings: indexGenerations.warnings })
+                .from(activeIndexes)
+                .innerJoin(indexGenerations, eq(activeIndexes.generationId, indexGenerations.id))
+                .where(and(inArray(activeIndexes.sourceId, ids), sql`cardinality(${indexGenerations.warnings}) > 0`)),
         ]);
         const latest = new Map(jobs.map((job) => [job.fileId, job]));
         const versionUpload = new Map(versionUploads.map((upload) => [upload.sourceId, upload]));
+        const warnings = new Map(incomplete.map((index) => [index.sourceId, index.warnings]));
         // A running worker goes on to the jobs that wait, so they are only late when none is running.
         const working = jobs.some((job) => job.status === "processing" && !job.late);
         const withJobs = allFiles.map(({ desiredVersionId, uploadLate, ...file }) => {
@@ -97,6 +104,7 @@ export async function getFiles() {
                 jobLastError: job?.lastError ?? null,
                 jobEmbeddedChunks: current?.embeddedChunks ?? null,
                 jobExpectedChunks: current?.expectedChunks ?? null,
+                warnings: warnings.get(file.id) ?? [],
             };
         });
         return ok(withJobs);

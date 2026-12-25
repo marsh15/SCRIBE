@@ -32,8 +32,14 @@ join source_versions v on v.id = e.source_version_id and v.workspace_id = %(w)s
 where e.id = %(id)s and e.workspace_id = %(w)s
 """
 
+# Text files have no pages: a span is located by the lines of the file it covers. A CSV row is written in other words than in
+# the file, so it covers all lines of its record; any other block has one line of text for each line of the file.
 _SPANS = """
-select b.block_index, s.page, s.bbox, b.ocr, b.row_number, s.char_start, s.char_end
+select b.block_index, s.page, s.bbox, b.ocr, b.row_number, s.char_start, s.char_end,
+       (b.meta->>'line')::int + case when b.meta ? 'lines' then 0
+         else length(left(b.text, s.char_start)) - length(replace(left(b.text, s.char_start), E'\\n', '')) end,
+       (b.meta->>'line')::int + case when b.meta ? 'lines' then (b.meta->>'lines')::int - 1
+         else length(left(b.text, s.char_end)) - length(replace(left(b.text, s.char_end), E'\\n', '')) end
 from chunk_source_spans s
 join document_blocks b on b.id = s.block_id and b.workspace_id = %(w)s
 where s.chunk_id = %(c)s and s.workspace_id = %(w)s
@@ -52,11 +58,12 @@ def _not_found() -> JSONResponse:
 
 
 def span_dict(row) -> dict[str, Any]:
-    block_index, page, bbox, ocr, row_number, c0, c1 = row
+    block_index, page, bbox, ocr, row_number, c0, c1, line_start, line_end = row
     return {"block_index": block_index, "page": page,
             # never a box for OCR text, whatever is stored (the indexer already writes NULL; this is belt and braces)
             "bbox": [float(x) for x in bbox] if bbox and not ocr and len(bbox) == 4 else None,
-            "ocr": bool(ocr), "row_number": row_number, "char_start": c0, "char_end": c1}
+            "ocr": bool(ocr), "row_number": row_number, "char_start": c0, "char_end": c1,
+            "line_start": line_start, "line_end": line_end}
 
 
 def open_payload(view: EvidenceView, version: tuple | None, spans: list[dict[str, Any]]) -> dict[str, Any]:

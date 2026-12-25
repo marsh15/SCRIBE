@@ -48,7 +48,7 @@ This is the source of truth for every Scribe 2.0 task (T01-T33). Tasks cite its 
 | D18 | Embedding and rerank responses cached by `(model, dims, task, sha256(text))` | Cheap, deterministic repeat runs and CI |
 | D19 | Observability: stage timings and costs go to database trace tables and structured logs carrying `trace_id`. OpenTelemetry is P1 | Hobby has no log drains |
 | D20 | A superseded generation keeps chunks and spans (historical citations resolve) but its embeddings are deleted. Legacy 3072-dim embeddings are kept only in the eval workspace. halfvec is a measured experiment | Neon free-tier storage |
-| D21 | Limits: 300 pages/source, 50 OCR pages/source, 5,000 indexed CSV rows. Exceeding a limit produces `RESOURCE_LIMIT` with a plain message | Bounded Hobby CPU and cost |
+| D21 | Limits: 300 pages/source, 50 OCR pages/source, 5,000 indexed CSV rows. Exceeding a page limit produces `RESOURCE_LIMIT` with a plain message. A longer CSV keeps its first 5,000 rows, and what was left out is stored with the index (`index_generations.warnings`) and shown with the source | Bounded Hobby CPU and cost |
 | D22 | P0 searches active versions only. "2024 vs 2026" questions use separate sources. Searching old versions is P1 | Simple activation rules |
 
 ### A4. Departures from the rough plan

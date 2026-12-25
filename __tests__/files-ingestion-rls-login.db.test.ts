@@ -127,6 +127,22 @@ describe.skipIf(!enabled)("files and ingestion under RLS with a non-owner login"
     expect((await loadedFiles()).map((f) => f.id)).toEqual([fileB]);
   });
 
+  it("says what could not be read of the version that is searched, and only to its owner", async () => {
+    const version = admin("insert into source_versions(source_id,workspace_id,version_number,upload_state) values ($1,$2,1,'stored') returning id", [fileA, WA])[0][0];
+    const [generation, profile] = admin(
+      "insert into index_generations(source_id,source_version_id,index_profile_id,workspace_id,status,warnings) " +
+        "select $1,$2,id,$3,'ACTIVE',array['CSV_ROWS_TRUNCATED:7'] from index_profiles limit 1 returning id, index_profile_id",
+      [fileA, version, WA],
+    )[0];
+    as("user_a", WA);
+    expect((await loadedFiles())[0].warnings).toEqual([]); // built, but not in use yet
+    admin("insert into active_indexes(source_id,index_profile_id,generation_id,workspace_id) values ($1,$2,$3,$4)", [fileA, profile, generation, WA]);
+    expect((await loadedFiles())[0].warnings).toEqual(["CSV_ROWS_TRUNCATED:7"]);
+    as("user_b", WB);
+    expect((await loadedFiles())[0].warnings).toEqual([]);
+    admin("delete from source_versions where id = $1", [version]);
+  });
+
   it("serves the original only from the caller's workspace (guessed id from another workspace is a 404)", async () => {
     as("user_a", WA);
     const own = await viewFile(new Request(`http://x/api/files/${fileA}/view`), { params: Promise.resolve({ id: String(fileA) }) });

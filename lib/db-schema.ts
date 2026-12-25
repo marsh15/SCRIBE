@@ -556,6 +556,8 @@ export const indexGenerations = pgTable(
     expectedChunks: integer("expected_chunks").default(0).notNull(),
     embeddedChunks: integer("embedded_chunks").default(0).notNull(),
     errorCode: text("error_code"),
+    // What could not be read from the file, as codes (0024); see lib/ingestion/reading-warnings.ts.
+    warnings: text("warnings").array().default(sql`'{}'::text[]`).notNull(),
     createdAt: tstz("created_at").defaultNow().notNull(),
     updatedAt: tstz("updated_at").defaultNow().notNull(),
     readyAt: tstz("ready_at"),

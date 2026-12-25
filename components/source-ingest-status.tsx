@@ -1,7 +1,8 @@
 "use client";
 
-import { Loader2, RotateCcw } from "lucide-react";
+import { Loader2, RotateCcw, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { describeWarnings } from "@/lib/ingestion/reading-warnings";
 
 export interface IngestStatusProps {
   status: string;
@@ -90,6 +91,15 @@ export function SourceIngestStatus({ status, stage, attempts = 0, errorCode, las
       )}
     </div>
   );
+}
+
+/** What is missing from a source that is ready: an answer can only use what was read. */
+export function ReadingNotes({ warnings }: { warnings: readonly string[] }) {
+  return describeWarnings(warnings).map((note) => (
+    <p key={note} className="mt-1 flex items-start gap-1.5 text-xs leading-5 text-foreground" data-testid="reading-note">
+      <TriangleAlert className="mt-1 size-3 shrink-0 text-warn" aria-hidden="true" /> {note}
+    </p>
+  ));
 }
 
 /** T22: a legacy Source whose original file is gone keeps working on the old index; uploading it again upgrades it. */

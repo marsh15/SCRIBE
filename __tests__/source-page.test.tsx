@@ -100,12 +100,13 @@ describe("source page", () => {
 
   it("loads the source and the open tab again when the shared list says a new version became searchable", async () => {
     const inList = (row: Partial<SourceRow>) => (
-      <SourcesContext value={{ files: [{ id: 7, status: "ready", ...row } as SourceRow], loaded: true, error: null, refresh: async () => {}, remove: async () => [] }}>
+      <SourcesContext value={{ files: [{ id: 7, status: "ready", warnings: [], ...row } as unknown as SourceRow], loaded: true, error: null, refresh: async () => {}, remove: async () => [] }}>
         <FileViewer sourceId={7} />
       </SourcesContext>
     );
     m.getFileWithChunks.mockResolvedValue(detail());
-    await show(inList({ activeVersionId: "v-3", busy: true }));
+    await show(inList({ activeVersionId: "v-3", busy: true, warnings: ["PICTURE_PAGES_NOT_READ:3"] }));
+    expect(text()).toContain("3 pages are pictures with little text on top.");
     await act(async () => {
       const versions = [...host.querySelectorAll('[role="tab"]')].find((tab) => tab.textContent === "Versions") as HTMLElement;
       versions.click();

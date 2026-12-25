@@ -125,3 +125,8 @@ def test_scripts_without_capital_letters_have_no_caps_headings():
 
 def test_a_form_feed_ends_the_paragraph():
     assert [b.text for b in parse(b"End of page one.\n\x0cPage two starts.\nMore.", TXT).blocks] == ["End of page one.", "Page two starts.\nMore."]
+
+
+def test_blocks_name_the_line_they_start_on():
+    doc = parse(b"\r\nTITLE\r\n\r\nOne\r\ntwo\r\n\r\n\x0cThree\r\n\r\nPart\r\n----\r\n\r\nfour", TXT)
+    assert [(b.text, b.meta["line"]) for b in doc.blocks] == [("TITLE", 2), ("One\ntwo", 4), ("Three", 7), ("Part", 9), ("four", 12)]

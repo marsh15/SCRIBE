@@ -117,6 +117,11 @@ def test_spans_always_valid(lines):
             assert b.char_start == prev_end + 2
         prev_end = b.char_end
     assert prev_end == len(text)
+    # and every line of a block is on the line of the file that the block says
+    source = "\n".join(lines).replace("\x00", "").replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    for b in doc.blocks:
+        for k, line in enumerate([b.text.split()[0]] if b.type == "heading" else b.text.split("\n")):
+            assert line.strip() in source[b.meta["line"] - 1 + k], (b, k)
 
 
 def test_a_spaced_rule_is_a_rule_and_not_a_list_item():
@@ -143,3 +148,10 @@ def test_a_paragraph_marked_as_a_heading_is_a_paragraph(source):
     long = "The project team met the client and agreed the plan. " * 10
     doc = md(source.format(long.strip()))
     assert [b.type for b in doc.blocks] == ["paragraph", "paragraph"] and doc.blocks[1].heading_path == []
+
+
+def test_blocks_name_the_line_they_start_on():
+    source = "---\ntitle: X\n---\n\n# Shutdown\n\n1. Close valve A.\n2. Wait\n   ten minutes.\n\n```sh\n\nstop\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n> Do not\n> open.\n"
+    assert [(b.text, b.meta["line"]) for b in md(source).blocks] == [
+        ("title: X", 2), ("Shutdown", 5), ("Close valve A.", 7), ("Wait\nten minutes.", 8), ("stop", 13),
+        ("| a | b |\n|---|---|\n| 1 | 2 |", 16), ("Do not\nopen.", 20)]

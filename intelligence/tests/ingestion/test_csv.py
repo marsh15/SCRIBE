@@ -120,7 +120,7 @@ def test_quoted_newline_and_default_name():
     assert len(p.blocks) == 2
     assert p.blocks[0].text == "Table: table · Row 1 · id: 1 · note: line one line two"
     assert p.blocks[0].meta["raw"] == '1,"line one\nline two"'
-    assert p.blocks[1].meta["line"] == 4
+    assert [(b.meta["line"], b.meta["lines"]) for b in p.blocks] == [(2, 2), (4, 1)]
 
 
 def test_leading_bom_and_crlf():

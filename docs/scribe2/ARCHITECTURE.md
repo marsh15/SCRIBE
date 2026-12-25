@@ -45,7 +45,7 @@ Eval, perf and the regression gate run from the CLI (locally or in GitHub Action
 - **Evaluation:** `eval_runs`, `eval_results` (global, read by the `/eval` dashboard for users with an eval workspace).
 - Billing tables stay keyed by user.
 
-Migrations are `drizzle/0000`-`0023`. Only `0010` onward are replayable on an empty database. `scripts/apply-migrations.sh` builds a schema from `lib/db-schema.ts` via `drizzle-kit export` and replays `0010+` (ADR-0003). The deferred, guarded, manual SQL is `drizzle/deferred/force_rls.sql`, `drizzle/deferred/retire_legacy.sql`.
+Migrations are `drizzle/0000`-`0024`. Only `0010` onward are replayable on an empty database. `scripts/apply-migrations.sh` builds a schema from `lib/db-schema.ts` via `drizzle-kit export` and replays `0010+` (ADR-0003). The deferred, guarded, manual SQL is `drizzle/deferred/force_rls.sql`, `drizzle/deferred/retire_legacy.sql`.
 
 ## 4. Ingestion step machine (Design §B3, ADR-0010, ADR-0011)
 

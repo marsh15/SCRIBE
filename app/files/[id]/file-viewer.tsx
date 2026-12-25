@@ -29,6 +29,7 @@ import {
 import { OriginalPanel } from "./original-panel";
 import { retrySource } from "@/app/files/actions";
 import { ChunksPanel, HistoryPanel, StructurePanel, VersionsPanel } from "@/components/source-detail-panels";
+import { ReadingNotes } from "@/components/source-ingest-status";
 import { SourceTabs } from "@/components/source-tabs";
 import { useSources } from "@/components/sources-context";
 import { ThreePaneLayout } from "@/components/three-pane-layout";
@@ -251,6 +252,7 @@ function SourcePane({ sourceId }: { sourceId: number }) {
             )}
           </div>
           {copy.body && <p className="mt-2 text-sm text-muted-foreground">{copy.body}</p>}
+          {row && <ReadingNotes warnings={row.warnings} />}
           {file.status !== "ready" && file.processingError && <p className="mt-2 break-words text-sm text-bad">{file.processingError}</p>}
           {notice && (
             <p role={notice.failed ? "alert" : "status"} className={`mt-2 text-sm ${notice.failed ? "text-bad" : "text-muted-foreground"}`}>
