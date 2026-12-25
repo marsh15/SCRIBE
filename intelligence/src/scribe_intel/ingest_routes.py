@@ -17,11 +17,11 @@ from scribe_ingest.ocr import OcrClientRefused, ocr_client_from_env
 from scribe_ingest.indexer import IndexerError, _begin, build_generation, load_index_profile, register_version
 
 from .auth import Principal, require_scope
-from .config import get_settings
+from .config import env_number, get_settings
 from .db import get_pool
 
 router = APIRouter()
-TIME_BUDGET_S = float(os.environ.get("INGEST_TIME_BUDGET_S", "270"))
+TIME_BUDGET_S = env_number("INGEST_TIME_BUDGET_S", 270)
 
 
 class IngestSourceBody(BaseModel):
@@ -102,7 +102,7 @@ async def ingest_source(body: IngestSourceBody, principal: Principal = Depends(r
 
 # ---------------------------------------------------------------- T18: leased steps
 
-STEP_BUDGET_S = float(os.environ.get("INGEST_STEP_BUDGET_S", "240"))
+STEP_BUDGET_S = env_number("INGEST_STEP_BUDGET_S", 240)
 
 
 @router.post("/ingest/step")
@@ -144,8 +144,8 @@ async def ingest_sweep(principal: Principal = Depends(require_scope("ingest_step
 
 # ---------------------------------------------------------------- T20: purge of soft-deleted Sources
 
-PURGE_GRACE_SECONDS = int(os.environ.get("PURGE_GRACE_SECONDS", str(24 * 3600)))
-PURGE_BUDGET_S = float(os.environ.get("PURGE_BUDGET_S", "45"))
+PURGE_GRACE_SECONDS = int(env_number("PURGE_GRACE_SECONDS", 24 * 3600))
+PURGE_BUDGET_S = env_number("PURGE_BUDGET_S", 45)
 
 
 @router.post("/ingest/purge")

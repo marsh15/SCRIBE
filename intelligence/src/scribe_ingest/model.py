@@ -24,6 +24,8 @@ BlockType = Literal["heading", "paragraph", "list_item", "table", "code"]
 
 PARSER_VERSION = "scribe-ingest/1.0.0"
 BLOCK_SEPARATOR = "\n\n"
+# The heading path is embedded again with every chunk below it. A longer "heading" is a paragraph styled as one.
+MAX_HEADING_CHARS = 200
 
 
 @dataclass
@@ -75,6 +77,7 @@ def assemble(
     page_count: int | None = None,
     needs_ocr_pages: Iterable[int] = (),
     parser_version: str = PARSER_VERSION,
+    warnings: Iterable[str] = (),
 ) -> ParsedDocument:
     """Assign `index` and canonical-text offsets, then build the document."""
     out: list[Block] = []
@@ -102,4 +105,5 @@ def assemble(
         page_count=page_count,
         needs_ocr_pages=sorted(set(needs_ocr_pages)),
         parser_version=parser_version,
+        warnings=list(warnings),
     )

@@ -117,3 +117,29 @@ def test_spans_always_valid(lines):
             assert b.char_start == prev_end + 2
         prev_end = b.char_end
     assert prev_end == len(text)
+
+
+def test_a_spaced_rule_is_a_rule_and_not_a_list_item():
+    assert [(b.type, b.text) for b in md("Intro\n\n* * *\n\nBody\n\n- - -\n\nEnd\n").blocks] == [
+        ("paragraph", "Intro"), ("paragraph", "Body"), ("paragraph", "End")]
+
+
+def test_indented_code_keeps_its_indentation():
+    doc = md("Text\n\n    if x == 1:\n        return\n\n    done\n\nafter\n")
+    assert [(b.type, b.text) for b in doc.blocks] == [
+        ("paragraph", "Text"), ("code", "if x == 1:\n    return\n\ndone"), ("paragraph", "after")]
+
+
+def test_an_indented_paragraph_below_a_list_item_is_not_code():
+    doc = md("1. Close the valve.\n\n    Wait ten minutes.\n\n    Then check it.\n\n2. Open the valve.\n")
+    assert [(b.type, b.text) for b in doc.blocks] == [
+        ("list_item", "Close the valve."), ("paragraph", "Wait ten minutes."), ("paragraph", "Then check it."), ("list_item", "Open the valve.")]
+
+
+@pytest.mark.parametrize("source", ["# {}\n\nbody\n", "{}\n===\n\nbody\n"])
+def test_a_paragraph_marked_as_a_heading_is_a_paragraph(source):
+    """The heading path is embedded again with every chunk below it, so a page of text styled as a heading cost eleven times
+    its size."""
+    long = "The project team met the client and agreed the plan. " * 10
+    doc = md(source.format(long.strip()))
+    assert [b.type for b in doc.blocks] == ["paragraph", "paragraph"] and doc.blocks[1].heading_path == []

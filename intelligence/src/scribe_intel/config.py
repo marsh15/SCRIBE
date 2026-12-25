@@ -1,3 +1,4 @@
+import os
 from functools import lru_cache
 
 from pydantic import Field
@@ -17,6 +18,15 @@ class Settings(BaseSettings):
     @property
     def dsn(self) -> str:
         return self.database_url or self.neon_database_url
+
+
+def env_number(name: str, default: float) -> float:
+    """A number from the environment. Blank means "not set": hosting panels keep a cleared variable as an empty string."""
+    raw = os.environ.get(name, "").strip()
+    try:
+        return float(raw) if raw else default
+    except ValueError:
+        raise RuntimeError(f"{name} must be a number, not {raw!r}") from None
 
 
 @lru_cache

@@ -1,8 +1,8 @@
 """Hand-written Markdown block parser (no dependency).
 
 Supported: ATX and setext headings, paragraphs, bullet/numbered list items
-(nested, `meta["depth"]`), fenced code blocks (content only, one block each),
-pipe tables (raw rows kept, header recoverable from `meta`), YAML front matter
+(nested, `meta["depth"]`), fenced and indented code blocks (content only, one
+block each), pipe tables (raw rows kept, header recoverable from `meta`), YAML front matter
 (emitted as a `code` block with `meta["frontmatter"]`). Inline markup is left
 as written so quote checks against the source hold. `page` is always None.
 heading_path of a heading block includes the heading itself.
@@ -13,8 +13,8 @@ from __future__ import annotations
 import re
 
 from .errors import IngestError
-from .model import Block, ParsedDocument, assemble
-from .text import decode_text, normalize_lines
+from .model import MAX_HEADING_CHARS, Block, ParsedDocument, assemble
+from .text import decode_with_encoding, encoding_warnings, normalize_lines
 
 _ATX = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$")
 _SETEXT = re.compile(r"^ {0,3}(=+|-+)[ \t]*$")
@@ -23,6 +23,7 @@ _HR = re.compile(r"^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$")
 _LIST = re.compile(r"^(\s*)([-*+]|\d{1,9}[.)])[ \t]+(.*)$")
 _TABLE_SEP = re.compile(r"^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$")
 _QUOTE = re.compile(r"^ {0,3}>[ ]?(.*)$")
+_INDENT = re.compile(r"^(?: {4}| {0,3}\t)")
 
 
 def _split_row(line: str) -> list[str]:
@@ -56,7 +57,8 @@ def _starts_block(lines: list[str], i: int) -> bool:
 
 
 def parse_markdown(data: bytes) -> ParsedDocument:
-    lines = normalize_lines(decode_text(data))
+    source, encoding = decode_with_encoding(data)
+    lines = normalize_lines(source)
     blocks: list[Block] = []
     stack: list[tuple[int, str]] = []
     n = len(lines)
@@ -66,6 +68,9 @@ def parse_markdown(data: bytes) -> ParsedDocument:
         return [t for _, t in stack]
 
     def add_heading(level: int, title: str) -> None:
+        if len(title) > MAX_HEADING_CHARS:
+            blocks.append(Block(type="paragraph", text=title, heading_path=path()))
+            return
         while stack and stack[-1][0] >= level:
             stack.pop()
         stack.append((level, title))
@@ -120,8 +125,17 @@ def parse_markdown(data: bytes) -> ParsedDocument:
             list_indents = []
             continue
 
-        if _HR.match(ln) and not _LIST.match(ln):
+        if _HR.match(ln):
             i += 1
+            continue
+
+        if _INDENT.match(ln) and not list_indents:  # below a list item it is a paragraph of that item
+            j = i
+            while j < n and (not lines[j].strip() or _INDENT.match(lines[j])):
+                j += 1
+            text = "\n".join(_INDENT.sub("", x) for x in lines[i:j]).strip("\n")
+            blocks.append(Block(type="code", text=text, heading_path=path(), meta={"lang": ""}))
+            i = j
             continue
 
         if _is_table_start(lines, i):
@@ -180,7 +194,8 @@ def parse_markdown(data: bytes) -> ParsedDocument:
             continue
 
         # paragraph (possibly a setext heading)
-        list_indents = []
+        if not ln[:1].isspace():
+            list_indents = []
         para: list[str] = []
         j = i
         setext_level = 0
@@ -205,4 +220,4 @@ def parse_markdown(data: bytes) -> ParsedDocument:
 
     if not blocks:
         raise IngestError("EMPTY_EXTRACTION", "The file has no readable text.")
-    return assemble(blocks)
+    return assemble(blocks, warnings=encoding_warnings(encoding))

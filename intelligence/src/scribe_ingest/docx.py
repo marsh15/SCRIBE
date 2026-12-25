@@ -2,16 +2,22 @@
 
 * The body is walked in DOCUMENT ORDER: paragraphs and tables are interleaved
   exactly as they appear (we iterate the body's child elements).
-* `Heading 1..9` styles build `heading_path` (a heading's path includes itself).
+* `Heading 1..9` styles, and styles based on them or with an outline level, build
+  `heading_path` (a heading's path includes itself).
 * List paragraphs (List Bullet / List Number styles, or any `w:numPr`) become
-  `list_item` blocks.
+  `list_item` blocks. The numbers Word computes ("2.1", "(a)") are written in
+  front of the text, in headings and table cells too: see `docx_numbering.py`.
+* A footnote or endnote is marked "[1]" / "[i]" in the text and follows as a
+  paragraph of its own. Symbols, check boxes and equations: `docx_inline.py`.
 * Tables become `table` blocks rendered like the PDF ruled-table renderer:
   `| h1 | h2 |` then one `| a | b |` line per row, `meta` has `header` and
   `rows`. Horizontally merged cells (`gridSpan`) and vertically merged
   continuation cells (`vMerge`) keep their column slot but are rendered empty,
   so merged text is never repeated.
 * DOCX has no reliable pages: `page` and `bbox` are always None (INV-7).
-* Section headers/footers live outside the body and are ignored.
+* Page headers and footers are kept once, at the end, as furniture blocks: visible
+  in the structure of the source, outside the canonical text and the chunks.
+* Comments, hidden field codes, deleted text and pictures are not read.
 """
 
 from __future__ import annotations
@@ -21,10 +27,12 @@ import re
 import zipfile
 from typing import Any, Iterator
 
+from .docx_inline import M, check_box, equation, run_text, symbol_element
+from .docx_numbering import W as _W
+from .docx_numbering import Numbering, child_value, roman
 from .errors import IngestError
-from .model import Block, ParsedDocument, assemble
+from .model import MAX_HEADING_CHARS, Block, ParsedDocument, assemble
 
-_W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 _MC_FALLBACK = "{http://schemas.openxmlformats.org/markup-compatibility/2006}Fallback"
 _HEADING = re.compile(r"^heading\s*([1-9])$", re.IGNORECASE)
 _LIST_STYLE = re.compile(r"^list\s*(bullet|number|continue)?", re.IGNORECASE)
@@ -41,7 +49,8 @@ def _content(el: Any) -> Iterator[Any]:
     for child in el.iterchildren():
         if child.tag not in (_MC_FALLBACK, _W + "moveFrom"):
             yield child
-            yield from _content(child)
+            if child.tag != M + "oMath":  # read as a whole
+                yield from _content(child)
 
 
 def _paragraphs(el: Any) -> Iterator[Any]:
@@ -53,46 +62,117 @@ def _paragraphs(el: Any) -> Iterator[Any]:
             yield from _paragraphs(child)
 
 
-def _para_text(p: Any) -> str:
-    parts: list[str] = []
-    for node in _content(p):
-        if node.tag == _W + "t" and node.text:
-            parts.append(node.text)
-        elif node.tag == _W + "noBreakHyphen":
-            parts.append("-")
-        elif node.tag == _W + "tab":
-            parts.append(" ")
-        elif node.tag in (_W + "br", _W + "cr"):
-            parts.append(" ")
-    return _WS.sub(" ", "".join(parts)).strip()
-
-
-def _style_names(document: Any) -> dict[str, str]:
-    out: dict[str, str] = {}
-    for s in document.styles:
-        try:
-            out[s.style_id] = s.name or ""
-        except Exception:  # pragma: no cover - defensive
-            continue
-    return out
-
-
 def _body_children(parent: Any) -> Iterator[Any]:
-    """Child elements, looking through content controls (w:sdt), which can wrap paragraphs, tables, rows and cells."""
+    """Child elements, looking through content controls (w:sdt) and custom XML, which can wrap paragraphs, tables, rows
+    and cells."""
     for el in parent.iterchildren():
         if el.tag == _W + "sdt":
             content = el.find(_W + "sdtContent")
             if content is not None:
                 yield from _body_children(content)
+        elif el.tag == _W + "customXml":
+            yield from _body_children(el)
         else:
             yield el
 
 
-def _cell_text(tc: Any) -> str:
-    return " ".join(t for t in map(_para_text, _paragraphs(tc)) if t)
+class _Reader:
+    """Text of paragraphs, cells and tables, with the parts of the package it depends on."""
+
+    def __init__(self, document: Any) -> None:
+        self._package = document.part
+        self.styles = {s.get(_W + "styleId", ""): s for s in document.styles.element.findall(_W + "style")}
+        self.numbering = Numbering(self._part("numbering"), self.styles)
+        self._notes = {
+            kind: {n.get(_W + "id"): n for n in part.findall(_W + kind) if n.get(_W + "type", "normal") == "normal"}
+            for kind in ("footnote", "endnote")
+            if (part := self._part(f"{kind}s")) is not None
+        }
+        self._seen = {"footnote": 0, "endnote": 0}
+        self._waiting: list[str] = []
+
+    def _part(self, name: str) -> Any | None:
+        from docx.oxml import parse_xml
+
+        for rel in self._package.rels.values():
+            if rel.reltype.endswith(f"/{name}") and not rel.is_external:
+                return parse_xml(rel.target_part.blob)
+        return None
+
+    def notes(self) -> list[str]:
+        """Text of the notes referred to since the last call."""
+        waiting, self._waiting = self._waiting, []
+        return waiting
+
+    def _note_mark(self, kind: str, note_id: str | None) -> str:
+        note = self._notes.get(kind, {}).get(note_id)
+        text = " ".join(t for t in map(self.text, _paragraphs(note)) if t) if note is not None else ""
+        if not text:
+            return ""
+        self._seen[kind] += 1
+        mark = f"[{self._seen[kind] if kind == 'footnote' else roman(self._seen[kind])}]"
+        self._waiting.append(f"{mark} {text}")
+        return mark
+
+    def text(self, p: Any) -> str:
+        parts: list[str] = []
+        for node in _content(p):
+            tag = node.tag
+            if tag == _W + "t":
+                parts.append(run_text(node))
+            elif tag == _W + "noBreakHyphen":
+                parts.append("-")
+            elif tag in (_W + "tab", _W + "br", _W + "cr"):
+                parts.append(" ")
+            elif tag == _W + "sym":
+                parts.append(symbol_element(node))
+            elif tag == _W + "checkBox":
+                parts.append(check_box(node))
+            elif tag == M + "oMath":
+                parts.append(equation(node))
+            elif tag in (_W + "footnoteReference", _W + "endnoteReference"):
+                parts.append(self._note_mark(tag.removeprefix(_W).removesuffix("Reference"), node.get(_W + "id")))
+        return _WS.sub(" ", "".join(parts)).strip()
+
+    def numbered_text(self, p: Any) -> tuple[str, str | None]:
+        """(text with its automatic number, the number itself or None when the paragraph is not in a list)."""
+        label = self.numbering.label(p)
+        return f"{label or ''} {self.text(p)}".strip(), label
+
+    def cell(self, tc: Any) -> str:
+        return " ".join(t for t, _ in map(self.numbered_text, _paragraphs(tc)) if t)
+
+    def style_name(self, style_id: str | None) -> str:
+        return child_value(self.styles.get(style_id or ""), "name") or ""
+
+    def heading_level(self, style_id: str | None) -> int | None:
+        for _ in range(12):
+            style = self.styles.get(style_id or "")
+            if style is None:
+                return None
+            if m := _HEADING.match(child_value(style, "name") or ""):
+                return int(m[1])
+            outline = child_value(style.find(_W + "pPr"), "outlineLvl")
+            if outline is not None:
+                return int(outline) + 1 if outline in "012345678" else None  # 9 = body text
+            style_id = child_value(style, "basedOn")
+        return None
+
+    def page_furniture(self, document: Any) -> list[str]:
+        """Each different header and footer once. python-docx creates a missing one on access, so linked ones are skipped."""
+        texts: list[str] = []
+        for section in document.sections:
+            for area in ("first_page_header", "header", "even_page_header", "first_page_footer", "footer", "even_page_footer"):
+                part = getattr(section, area)
+                if part.is_linked_to_previous:
+                    continue
+                text = " ".join(t for t in map(self.text, _paragraphs(part._element)) if t)
+                if sum(c.isalpha() for c in text) >= 3 and text not in texts:  # not just a page number
+                    texts.append(text)
+        return texts
 
 
-def _row_cells(tr: Any) -> list[str]:
+def _row_cells(tr: Any, reader: _Reader) -> list[str]:
     cells: list[str] = []
     for tc in (el for el in _body_children(tr) if el.tag == _W + "tc"):
         pr = tc.find(_W + "tcPr")
@@ -108,14 +188,14 @@ def _row_cells(tr: Any) -> list[str]:
             vm = pr.find(_W + "vMerge")
             # <w:vMerge/> or val="continue" is a continuation of the cell above.
             vcont = vm is not None and vm.get(_W + "val", "continue") == "continue"
-        text = "" if vcont else _cell_text(tc)
+        text = "" if vcont else reader.cell(tc)
         cells.append(text)
         cells.extend([""] * (span - 1))
     return cells
 
 
-def _render_table(tbl: Any) -> tuple[str, list[str], list[list[str]]] | None:
-    rows = [_row_cells(tr) for tr in _body_children(tbl) if tr.tag == _W + "tr"]
+def _render_table(tbl: Any, reader: _Reader) -> tuple[str, list[str], list[list[str]]] | None:
+    rows = [_row_cells(tr, reader) for tr in _body_children(tbl) if tr.tag == _W + "tr"]
     rows = [r for r in rows if any(c for c in r)]
     if not rows:
         return None
@@ -134,7 +214,7 @@ def parse_docx(data: bytes) -> ParsedDocument:
     try:
         document = docx.Document(io.BytesIO(data))
         body = document.element.body
-        styles = _style_names(document)
+        reader = _Reader(document)
     except Exception as exc:  # any python-docx/opc failure means an unreadable package
         raise _invalid() from exc
 
@@ -146,31 +226,24 @@ def parse_docx(data: bytes) -> ParsedDocument:
 
     for el in _body_children(body):
         if el.tag == _W + "p":
-            text = _para_text(el)
-            if not text:
+            text, label = reader.numbered_text(el)
+            if not text or text == label:
                 continue
-            ppr = el.find(_W + "pPr")
-            style_el = ppr.find(_W + "pStyle") if ppr is not None else None
-            style = styles.get(style_el.get(_W + "val", ""), "") if style_el is not None else ""
-            m = _HEADING.match(style)
-            if m:
-                level = int(m.group(1))
+            style_id = child_value(el.find(_W + "pPr"), "pStyle")
+            level = reader.heading_level(style_id)
+            if level and len(text) <= MAX_HEADING_CHARS:
                 while stack and stack[-1][0] >= level:
                     stack.pop()
                 stack.append((level, text))
                 blocks.append(Block(type="heading", text=text, heading_path=path(), meta={"level": level}))
-                continue
-            num = ppr.find(_W + "numPr") if ppr is not None else None
-            numid = num.find(_W + "numId") if num is not None else None
-            has_num = numid is not None and numid.get(_W + "val", "0") != "0"
-            is_list = has_num or (
-                _LIST_STYLE.match(style) is not None and style.lower() != "list paragraph"
-            )
-            blocks.append(
-                Block(type="list_item" if is_list else "paragraph", text=text, heading_path=path())
-            )
+            else:
+                style = reader.style_name(style_id)
+                is_list = label is not None or (
+                    _LIST_STYLE.match(style) is not None and style.lower() != "list paragraph"
+                )
+                blocks.append(Block(type="list_item" if is_list else "paragraph", text=text, heading_path=path()))
         elif el.tag == _W + "tbl":
-            rendered = _render_table(el)
+            rendered = _render_table(el, reader)
             if rendered is None:
                 continue
             text, header, rows = rendered
@@ -182,7 +255,9 @@ def parse_docx(data: bytes) -> ParsedDocument:
                     meta={"header": header, "rows": rows, "source": "docx"},
                 )
             )
+        blocks.extend(Block(type="paragraph", text=note, heading_path=path()) for note in reader.notes())
 
     if not blocks:
         raise IngestError("EMPTY_EXTRACTION", "No readable text was found in this file.")
+    blocks.extend(Block(type="paragraph", text=text, furniture=True) for text in reader.page_furniture(document))
     return assemble(blocks, page_count=None)

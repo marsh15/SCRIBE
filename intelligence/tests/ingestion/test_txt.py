@@ -77,3 +77,51 @@ def test_utf16_with_a_byte_order_mark_is_decoded(encoding):
     assert parse(data, TXT).text == "Le café coûte 5 €"
     csv = parse("\ufeffcity,fee\nZürich,5 €\n".encode(encoding), "text/csv")
     assert csv.meta["header"][0] == "city" and "Zürich" in csv.text
+
+
+def test_windows_1252_punctuation_is_readable():
+    """Read as Latin-1, the euro sign, curly quotes and dashes of a file saved on Windows became invisible control characters."""
+    source = "The customer’s limit is €500 – no “exceptions”…"
+    doc = parse(source.encode("cp1252"), TXT)
+    assert doc.text == source and doc.warnings == []
+    # one stray byte does not send the whole file back to the wrong encoding
+    assert parse(source.encode("cp1252") + b"\x81", TXT).text.startswith(source)
+
+
+@pytest.mark.parametrize(
+    "encoding, sentence",
+    [
+        ("cp1251", "Срок оплаты составляет 30 дней с даты получения счета. "),
+        ("shift_jis", "在庫は五十個です。配送は月曜日に行います。請求書は三十日以内に支払ってください。"),
+        ("gb18030", "库存为五十件。付款期限为三十天。请在收到货物后五个工作日内检查。"),
+        ("big5", "庫存為五十件。付款期限為三十天。請在收到貨物後五個工作日內檢查。"),
+        ("cp1253", "Η προθεσμία πληρωμής είναι 30 ημέρες από την ημερομηνία παραλαβής. "),
+    ],
+)
+def test_other_alphabets_are_recognised_and_flagged(encoding, sentence):
+    doc = parse((sentence * 6).encode(encoding), TXT)
+    assert doc.text == (sentence * 6).strip()
+    assert [w.split(":")[0] for w in doc.warnings] == ["ENCODING_GUESSED"]
+
+
+@pytest.mark.parametrize("encoding", ["utf-16-le", "utf-16-be"])
+def test_utf16_without_a_byte_order_mark(encoding):
+    assert parse("The fee is 5 € – per day".encode(encoding), TXT).text == "The fee is 5 € – per day"
+
+
+def test_a_binary_file_named_txt_is_refused():
+    """It was accepted, and thousands of characters of noise were embedded and searched."""
+    png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + bytes(range(256)) * 20
+    for mime in (TXT, "text/markdown", "text/csv"):
+        with pytest.raises(IngestError) as e:
+            parse(png, mime)
+        assert e.value.code == "INVALID_DOCUMENT" and "text" in e.value.message
+
+
+def test_scripts_without_capital_letters_have_no_caps_headings():
+    text = "नमस्ते दुनिया\n\n在庫は五十個です。\n\nالدفع خلال ثلاثين يوما\n\nOVERVIEW\n\nBody."
+    assert [b.type for b in parse(text.encode(), TXT).blocks] == ["paragraph", "paragraph", "paragraph", "heading", "paragraph"]
+
+
+def test_a_form_feed_ends_the_paragraph():
+    assert [b.text for b in parse(b"End of page one.\n\x0cPage two starts.\nMore.", TXT).blocks] == ["End of page one.", "Page two starts.\nMore."]

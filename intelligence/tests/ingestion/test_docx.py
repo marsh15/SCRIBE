@@ -121,7 +121,7 @@ def test_vertical_merge_not_duplicated():
     assert t.text.count("group") == 1
 
 
-def test_lists_and_headers_footers_ignored():
+def test_page_headers_and_footers_are_kept_but_not_searched():
     def fn(d):
         d.add_heading("Top", 1)
         d.add_paragraph("first", style="List Bullet")
@@ -132,14 +132,16 @@ def test_lists_and_headers_footers_ignored():
         d.sections[0].footer.paragraphs[0].text = "FOOTER TEXT"
 
     p = parse(_build(fn), MIME)
-    assert [b.type for b in p.blocks] == ["heading", "list_item", "list_item", "paragraph"]
+    assert [b.type for b in p.chunkable_blocks] == ["heading", "list_item", "list_item", "paragraph"]
     assert p.blocks[1].heading_path == ["Top"]
+    # the same rule as for PDF: visible under "Structure", outside the text that is searched and quoted
+    assert [b.text for b in p.blocks if b.furniture] == ["HEADER TEXT", "FOOTER TEXT"]
     assert "HEADER TEXT" not in p.text and "FOOTER TEXT" not in p.text
 
 
 def test_canonical_offsets_corpus():
     p = _doc("travel-guidelines.docx")
-    for b in p.blocks:
+    for b in p.chunkable_blocks:
         assert p.text[b.char_start : b.char_end] == b.text
 
 
@@ -237,3 +239,201 @@ def test_text_stored_twice_in_the_file_is_read_once():
     assert text.count("Boxed") == 2  # once in the paragraph, once in the cell
     assert text.count("Nested") == 1
     assert "Clause new" in text and "old" not in text
+
+
+def test_a_paragraph_styled_as_a_heading_is_a_paragraph():
+    long = "The project team met the client and agreed the plan. " * 10
+
+    def fn(d):
+        d.add_heading("Minutes", 1)
+        d.add_heading(long, 2)
+        d.add_paragraph("body")
+
+    assert [(b.type, b.heading_path) for b in parse(_build(fn), MIME).blocks] == [
+        ("heading", ["Minutes"]), ("paragraph", ["Minutes"]), ("paragraph", ["Minutes"])]
+
+
+# ---------------------------------------------------------------- what Word draws but does not store as text
+
+
+def _xml(xml: str):
+    from docx.oxml import parse_xml
+
+    return parse_xml(xml)
+
+
+def _levels(*levels: tuple[str, str], extra: str = "") -> str:
+    return "".join(
+        f'<w:lvl w:ilvl="{i}"><w:start w:val="1"/><w:numFmt w:val="{fmt}"/>{extra if i else ""}<w:lvlText w:val="{text}"/></w:lvl>'
+        for i, (fmt, text) in enumerate(levels)
+    )
+
+
+def _define_list(d, number: int, levels: str = "", *, same_as: int | None = None, restart_at: int | None = None) -> None:
+    numbering = d.part.numbering_part._element
+    if same_as is None:
+        numbering.insert(0, _xml(f'<w:abstractNum {_W_NS} w:abstractNumId="{number}">{levels}</w:abstractNum>'))
+    override = "" if restart_at is None else f'<w:lvlOverride w:ilvl="0"><w:startOverride w:val="{restart_at}"/></w:lvlOverride>'
+    numbering.append(_xml(f'<w:num {_W_NS} w:numId="{number}"><w:abstractNumId w:val="{same_as or number}"/>{override}</w:num>'))
+
+
+def _numbered(paragraph, number: int, level: int = 0):
+    ppr = paragraph._p.get_or_add_pPr()
+    ppr.append(_xml(f'<w:numPr {_W_NS}><w:ilvl w:val="{level}"/><w:numId w:val="{number}"/></w:numPr>'))
+    return paragraph
+
+
+LEGAL = _levels(("decimal", "%1."), ("decimal", "%1.%2"), ("lowerLetter", "(%3)"), ("lowerRoman", "(%4)"))
+
+
+def test_clause_numbers_are_part_of_the_text():
+    """Word computes "2.1" when it draws the page. Without it "what does clause 2.1 say?" had no answer."""
+
+    def fn(d):
+        _define_list(d, 90, LEGAL)
+        for level, text in [(0, "Fees"), (1, "Monthly fee"), (1, "Late fee"), (2, "after 30 days"), (2, "after 60 days"),
+                            (3, "with notice"), (0, "Term"), (1, "One year"), (2, "renewable")]:
+            _numbered(d.add_paragraph(text), 90, level)
+
+    p = parse(_build(fn), MIME)
+    assert [b.text for b in p.blocks] == [
+        "1. Fees", "1.1 Monthly fee", "1.2 Late fee", "(a) after 30 days", "(b) after 60 days", "(i) with notice",
+        "2. Term", "2.1 One year", "(a) renewable"]
+    assert {b.type for b in p.blocks} == {"list_item"}
+
+
+def test_numbers_that_come_from_the_style_and_numbered_headings():
+    def fn(d):
+        _define_list(d, 91, LEGAL.replace('<w:lvl w:ilvl="1">', '<w:lvl w:ilvl="1"><w:pStyle w:val="Heading2"/>'))
+        for style, level in (("Heading 1", '<w:ilvl w:val="0"/>'), ("Heading 2", "")):  # Word leaves the level of a style out
+            d.styles[style].element.get_or_add_pPr().append(_xml(f'<w:numPr {_W_NS}>{level}<w:numId w:val="91"/></w:numPr>'))
+        d.add_heading("Payment", 1)
+        d.add_heading("Invoices", 2)
+        d.add_paragraph("Paid within 30 days.")
+        unnumbered = d.add_heading("Annex", 1)
+        _numbered(unnumbered, 0)  # list 0 switches the number of the style off
+
+    p = parse(_build(fn), MIME)
+    assert [b.text for b in p.blocks] == ["1. Payment", "1.1 Invoices", "Paid within 30 days.", "Annex"]
+    assert p.blocks[2].heading_path == ["1. Payment", "1.1 Invoices"]
+
+
+def test_lists_continue_restart_and_skip_like_in_word():
+    def fn(d):
+        _define_list(d, 92, _levels(("upperRoman", "Article %1")))
+        _define_list(d, 93, same_as=92)  # another list on the same definition continues
+        _define_list(d, 94, same_as=92, restart_at=1)  # "Restart at 1"
+        _define_list(d, 95, _levels(("bullet", "\uf0b7")))
+        _numbered(d.add_paragraph("a"), 92)
+        _numbered(d.add_paragraph(""), 92)  # an empty item still has a number
+        _numbered(d.add_paragraph("b"), 93)
+        _numbered(d.add_paragraph("c"), 94)
+        _numbered(d.add_paragraph("d"), 94)
+        _numbered(d.add_paragraph("point"), 95)
+        _numbered(d.add_paragraph("unknown list"), 999)
+
+    p = parse(_build(fn), MIME)
+    assert [b.text for b in p.blocks] == ["Article I a", "Article III b", "Article I c", "Article II d", "point", "unknown list"]
+
+
+def test_a_numbered_column_of_a_table_keeps_its_numbers():
+    def fn(d):
+        _define_list(d, 96, _levels(("decimal", "%1")))
+        t = d.add_table(rows=3, cols=2)
+        t.cell(0, 0).text, t.cell(0, 1).text = "No.", "Item"
+        for r, name in ((1, "Pallet"), (2, "Crate")):
+            _numbered(t.cell(r, 0).paragraphs[0], 96)
+            t.cell(r, 1).text = name
+
+    [table] = parse(_build(fn), MIME).blocks
+    assert table.text == "| No. | Item |\n| 1 | Pallet |\n| 2 | Crate |"
+
+
+def _add_notes(d, kind: str, notes: dict[int, str]) -> None:
+    from docx.opc.packuri import PackURI
+    from docx.opc.part import Part
+
+    body = "".join(f'<w:{kind} w:id="{i}"><w:p><w:r><w:{kind}Ref/></w:r><w:r><w:t xml:space="preserve"> {t}</w:t></w:r></w:p></w:{kind}>' for i, t in notes.items())
+    xml = f'<w:{kind}s {_W_NS}><w:{kind} w:type="separator" w:id="0"><w:p><w:r><w:separator/></w:r></w:p></w:{kind}>{body}</w:{kind}s>'
+    part = Part(PackURI(f"/word/{kind}s.xml"), f"application/vnd.openxmlformats-officedocument.wordprocessingml.{kind}s+xml", xml.encode(), d.part.package)
+    d.part.relate_to(part, f"http://schemas.openxmlformats.org/officeDocument/2006/relationships/{kind}s")
+
+
+def test_footnotes_and_endnotes_follow_the_text_they_belong_to():
+    """"The liability cap is EUR 500,000" was all Scribe knew; the exception in the footnote was dropped without a word."""
+
+    def fn(d):
+        _add_notes(d, "footnote", {2: "The cap does not apply to data loss.", 3: "Net of tax."})
+        _add_notes(d, "endnote", {5: "See the 2025 agreement."})
+        p = d.add_paragraph("The liability cap is EUR 500,000")
+        _append_xml(p, f'<w:r {_W_NS}><w:footnoteReference w:id="2"/></w:r>')
+        p.add_run(" per year.")
+        _append_xml(p, f'<w:r {_W_NS}><w:endnoteReference w:id="5"/></w:r>')
+        t = d.add_table(rows=2, cols=2)
+        t.cell(0, 0).text, t.cell(0, 1).text, t.cell(1, 0).text, t.cell(1, 1).text = "Fee", "Amount", "Setup", "900"
+        _append_xml(t.cell(1, 1).paragraphs[0], f'<w:r {_W_NS}><w:footnoteReference w:id="3"/></w:r>')
+        d.add_paragraph("End.")
+
+    assert [b.text for b in parse(_build(fn), MIME).blocks] == [
+        "The liability cap is EUR 500,000[1] per year.[i]",
+        "[1] The cap does not apply to data loss.",
+        "[i] See the 2025 agreement.",
+        "| Fee | Amount |\n| Setup | 900[2] |",
+        "[2] Net of tax.",
+        "End.",
+    ]
+
+
+def test_symbols_and_check_boxes():
+    def fn(d):
+        p = d.add_paragraph("Range 5 ")
+        _append_xml(p, f'<w:r {_W_NS}><w:sym w:font="Symbol" w:char="F0B1"/></w:r>')
+        p.add_run(" 2; volume ")
+        _append_xml(p, f'<w:r {_W_NS}><w:sym w:font="Symbol" w:char="F0B3"/></w:r>')
+        # typed in the Symbol font instead of inserted: the same private characters inside ordinary text
+        _append_xml(p, f'<w:r {_W_NS}><w:rPr><w:rFonts w:ascii="Symbol" w:hAnsi="Symbol"/></w:rPr><w:t xml:space="preserve"> \uf0a3 \uf06d</w:t></w:r>')
+        form = d.add_paragraph("")
+        for char, text in (("F0FE", " Approved "), ("F0A8", " Rejected")):
+            _append_xml(form, f'<w:r {_W_NS}><w:sym w:font="Wingdings" w:char="{char}"/><w:t xml:space="preserve">{text}</w:t></w:r>')
+        old_form = d.add_paragraph("")
+        for state, text in (('<w:default w:val="0"/><w:checked/>', " Yes "), ('<w:default w:val="0"/>', " No")):
+            _append_xml(old_form, f'<w:r {_W_NS}><w:fldChar w:fldCharType="begin"><w:ffData><w:checkBox>{state}</w:checkBox></w:ffData></w:fldChar></w:r>')
+            old_form.add_run(text)
+
+    assert [b.text for b in parse(_build(fn), MIME).blocks] == ["Range 5 ± 2; volume ≥ ≤ μ", "☑ Approved ☐ Rejected", "☒ Yes ☐ No"]
+
+
+def test_equations_are_written_on_one_line():
+    m = 'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"'
+    r = lambda t: f"<m:r><m:t>{t}</m:t></m:r>"  # noqa: E731
+
+    def fn(d):
+        p = d.add_paragraph("Penalty = ")
+        _append_xml(p, f"<m:oMath {m}><m:f><m:num>{r('rate × delay')}</m:num><m:den>{r('365')}</m:den></m:f>{r(' + ')}"
+                       f"<m:sSup><m:e>{r('x')}</m:e><m:sup>{r('2')}</m:sup></m:sSup></m:oMath>")
+        p.add_run(" per order.")
+        q = d.add_paragraph("")
+        _append_xml(q, f"<m:oMathPara {m}><m:oMath><m:rad><m:deg/><m:e>{r('a+b')}</m:e></m:rad>"
+                       f"<m:nary><m:naryPr><m:chr m:val='∑'/></m:naryPr><m:sub>{r('i=1')}</m:sub><m:sup>{r('n')}</m:sup><m:e>"
+                       f"<m:sSub><m:e>{r('p')}</m:e><m:sub>{r('i')}</m:sub></m:sSub></m:e></m:nary>"
+                       f"<m:d><m:dPr><m:begChr m:val='['/><m:endChr m:val=']'/></m:dPr><m:e>{r('c')}</m:e></m:d></m:oMath></m:oMathPara>")
+
+    assert [b.text for b in parse(_build(fn), MIME).blocks] == [
+        "Penalty = (rate × delay)/365 + x^2 per order.", "√(a+b)∑_(i=1)^n p_i[c]"]
+
+
+def test_a_style_based_on_a_heading_is_a_heading():
+    from docx.enum.style import WD_STYLE_TYPE
+
+    def fn(d):
+        clause = d.styles.add_style("Clause title", WD_STYLE_TYPE.PARAGRAPH)
+        clause.base_style = d.styles["Heading 2"]
+        outline = d.styles.add_style("Annex title", WD_STYLE_TYPE.PARAGRAPH)
+        outline.element.get_or_add_pPr().append(_xml(f'<w:outlineLvl {_W_NS} w:val="0"/>'))
+        d.add_heading("Terms", 1)
+        d.add_paragraph("Payment", style="Clause title")
+        d.add_paragraph("Within 30 days.")
+        d.add_paragraph("Annex", style="Annex title")
+
+    assert [(b.type, b.heading_path) for b in parse(_build(fn), MIME).blocks] == [
+        ("heading", ["Terms"]), ("heading", ["Terms", "Payment"]), ("paragraph", ["Terms", "Payment"]), ("heading", ["Annex"])]
