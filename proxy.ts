@@ -51,7 +51,8 @@ export default clerkMiddleware(async (auth, req) => {
         response.headers.set("Cache-Control", "private, no-store");
         return response;
     }
-});
+    // Without these, a signed-out visitor is sent to Clerk's hosted portal instead of the app's own pages.
+}, { signInUrl: "/sign-in", signUpUrl: "/sign-up" });
 
 export const config = {
     matcher: [

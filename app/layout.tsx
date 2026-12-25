@@ -43,6 +43,8 @@ export default async function RootLayout({
   return (
     <ClerkProvider
       nonce={nonce}
+      signInUrl="/sign-in"
+      signUpUrl="/sign-up"
       appearance={{
         variables: {
           colorPrimary: "#16191f",
