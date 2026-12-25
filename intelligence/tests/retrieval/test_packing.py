@@ -1,24 +1,33 @@
-import pytest
 from hypothesis import given, settings, strategies as st
 
-from _t14_factories import cand, cid, pid, span
-from scribe_intel.retrieval.dedup import dedup
+from _t14_factories import SV, cand, cid, pid, span
+from scribe_intel.retrieval.dedup import DedupedItem, dedup
 from scribe_intel.retrieval.fusion import rrf_fuse
-from scribe_intel.retrieval.packing import ParentContent, expand_parents, pack, to_entries
+from scribe_intel.retrieval.packing import expand_sections, pack, to_entries
 from scribe_intel.retrieval.types import PackedItem
-from _t14_factories import SV
 
 wc = lambda t: len(t.split())  # noqa: E731
 
 
-def D(*cs, merge=True):
-    return dedup(rrf_fuse({"dense": list(cs)}), merge_parents=merge)
+def D(*cs):
+    return dedup(rrf_fuse({"dense": list(cs)}))
+
+
+def sections(*cs):
+    """A loader that knows these passages; those with the same parent are one section, in the order given."""
+    async def load(ids):
+        return {i: [c for c in cs if c.parent_id == i] for i in ids}
+    return load
+
+
+def ids(entries):
+    return [e.item.chunk_id for e in entries]
 
 
 def test_greedy_stops_at_first_overflow_no_skip_and_fill():
     cs = [cand(1, 1, content="a " * 40), cand(2, 2, content="b " * 80), cand(3, 3, content="c " * 5)]
     ctx = pack(to_entries(D(*cs), wc), budget_tokens=100, count_tokens=wc)
-    assert [e.item.chunk_id for e in ctx.entries] == [cid(1)]
+    assert ids(ctx.entries) == [cid(1)]
     assert ctx.used_tokens == 40 and ctx.budget_tokens == 100
     assert [(d.chunk_id, d.reason) for d in ctx.dropped] == [(cid(2), "exceeds_budget"), (cid(3), "after_budget_stop")]
 
@@ -44,60 +53,133 @@ def test_never_exceeds_budget_and_monotone(sizes, budget):
     small = pack(entries, budget, wc)
     big = pack(to_entries(D(*cs), wc), budget + 25, wc)
     assert small.used_tokens <= budget and big.used_tokens <= budget + 25
-    ids_small = [e.item.chunk_id for e in small.entries]
-    ids_big = [e.item.chunk_id for e in big.entries]
-    assert ids_big[: len(ids_small)] == ids_small  # prefix: more budget never loses items
+    assert ids(big.entries)[: len(small.entries)] == ids(small.entries)  # prefix: more budget never loses items
     assert len(small.entries) + len(small.dropped) == len(sizes)
 
 
-async def test_parent_expansion_keeps_child_spans_and_merges_siblings():
-    a = cand(1, 1, parent=1, content="child one", spans=[span(1, 0, 5)], heading="Child H")
-    b = cand(2, 2, parent=1, content="child two", spans=[span(2, 0, 5)])
-    async def loader(ids):
-        assert ids == [pid(1)]
-        return {pid(1): ParentContent("the whole parent section text", "Parent H")}
-    entries = await expand_parents(D(a, b), loader, budget_tokens=100, count_tokens=wc)
-    assert len(entries) == 1
-    it = entries[0].item
-    assert it.expanded_from_parent and it.text == "the whole parent section text" and it.heading_text == "Parent H"
-    assert [s.block_index for s in it.spans] == [1, 2]  # CHILD spans, not parent
-    assert entries[0].merged_chunk_ids == [cid(2)] and it.chunk_id == cid(1)
+async def test_a_section_is_read_as_its_passages_in_document_order_each_with_its_own_text_and_place():
+    before = cand(1, 0, "section", parent=1, content="who may take leave", heading="Leave", spans=[span(1, 0, 5)])
+    found = cand(2, 1, parent=1, content="how to book leave", heading="Leave > Booking", spans=[span(2, 0, 5)])
+    after = cand(3, 0, "section", parent=1, content="when leave is refused", heading="Leave", spans=[span(3, 0, 5)])
+    entries = await expand_sections(D(found), sections(before, found, after), budget_tokens=100, count_tokens=wc)
+    assert ids(entries) == [cid(1), cid(2), cid(3)]
+    for entry, passage in zip(entries, (before, found, after)):
+        assert entry.item.text == entry.passage == passage.content
+        assert entry.item.heading_text == passage.heading_text and entry.item.spans == passage.spans
+        assert entry.item.token_count == wc(passage.content) + wc(passage.heading_text)
+    assert [e.item.expanded_from_parent for e in entries] == [True, False, True]  # only the middle one was searched for
 
 
-async def test_parent_too_big_or_missing_keeps_child_and_unmerges_siblings():
-    a = cand(1, 1, parent=1, content="child one")
-    b = cand(2, 2, parent=1, content="child two")
-    async def big(ids):
-        return {pid(1): "p " * 60}  # 60 > 100*0.5
-    entries = await expand_parents(D(a, b), big, budget_tokens=100, count_tokens=wc)
-    assert [e.item.chunk_id for e in entries] == [cid(1), cid(2)]
-    assert not any(e.item.expanded_from_parent for e in entries)
-    assert entries[0].item.text == "child one"
+async def test_every_passage_the_search_found_keeps_its_own_score():
+    a, b, c = (cand(n, n, parent=1, content=f"passage {n}") for n in (1, 2, 3))
+    items = D(b, a)
+    for item, score in zip(items, (0.9, 0.4)):
+        item.ranked.rerank_score = score
+    entries = await expand_sections(items, sections(a, b, c), budget_tokens=100, count_tokens=wc)
+    scores = {i.chunk_id: i.ranked.rerank_score for i in items}
+    assert [(e.item.chunk_id, e.item.rerank_score) for e in entries] == [
+        (cid(1), scores[cid(1)]), (cid(2), scores[cid(2)]), (cid(3), None)]
+    assert [e.item.expanded_from_parent for e in entries] == [False, False, True]
 
-    async def none(ids):
-        return {}
-    entries = await expand_parents(D(a, b), none, budget_tokens=100, count_tokens=wc)
-    assert [e.item.chunk_id for e in entries] == [cid(1), cid(2)]
+
+async def test_the_same_document_added_twice_is_read_once():
+    first = [cand(n, n, parent=1, content=text, doc="handbook.pdf", source_id=1)
+             for n, text in ((1, "intro"), (2, "rule"), (3, "exception"))]
+    copy = [cand(n + 10, n, parent=2, content=text, doc="handbook copy.pdf", source_id=2, spans=[span(n + 10)])
+            for n, text in ((1, "intro"), (2, "rule"), (3, "exception"))]
+    # the search found the rule in the first file and the exception in the copy
+    entries = await expand_sections(D(first[1], copy[2]), sections(*first, *copy), budget_tokens=100, count_tokens=wc)
+    assert ids(entries) == [cid(1), cid(2), cid(3)]
+    exception = entries[2]
+    assert exception.duplicates == [cid(13)]
+    assert [(p.doc_name, p.source_id, p.spans) for p in exception.also_in] == [("handbook copy.pdf", 2, (span(13),))]
+    assert exception.item.expanded_from_parent is False  # the search did find this text, in the copy
+
+
+async def test_a_repeated_paragraph_inside_one_section_is_read_once():
+    a, b, again = (cand(1, 0, "section", parent=1, content="see the notes"), cand(2, 0, "section", parent=1, content="body"),
+                   cand(3, 1, parent=1, content="see the notes"))
+    entries = await expand_sections(D(again), sections(a, b, again), budget_tokens=100, count_tokens=wc)
+    assert [e.item.text for e in entries] == ["see the notes", "body"]
+    assert entries[0].duplicates == [cid(3)]
+
+
+async def test_a_section_that_is_too_large_or_gone_leaves_the_found_passages_at_their_own_rank():
+    a, other, b = (cand(1, 1, parent=1, content="child one"), cand(2, 2, parent=2, content="elsewhere"),
+                   cand(3, 3, parent=1, content="child two"))
+    huge = cand(4, 0, "section", parent=1, content="p " * 60)  # the section would be 64 > 100 * 0.5
+    for loader in (sections(a, huge, b), sections()):
+        entries = await expand_sections(D(a, other, b), loader, budget_tokens=100, count_tokens=wc)
+        assert ids(entries) == [cid(1), cid(2), cid(3)]
+        assert not any(e.item.expanded_from_parent for e in entries)
+
+
+async def test_a_loaded_section_without_the_found_passage_never_hides_it():
+    found, neighbour = cand(1, 1, parent=1, content="found"), cand(2, 0, "section", parent=1, content="neighbour")
+    entries = await expand_sections(D(found), sections(neighbour), budget_tokens=100, count_tokens=wc)
+    assert ids(entries) == [cid(1)]
 
 
 async def test_expansion_respects_running_budget():
-    cs = [cand(i, i, parent=i, content=f"c{i}") for i in (1, 2, 3)]
-    async def loader(ids):
-        return {pid(i): "p " * 40 for i in (1, 2, 3)}
-    entries = await expand_parents(D(*cs), loader, budget_tokens=100, count_tokens=wc)
-    assert [e.item.expanded_from_parent for e in entries] == [True, True, False]
+    found = [cand(i, i, parent=i, content=f"c{i}") for i in (1, 2, 3)]
+    neighbours = [cand(i + 10, 0, "section", parent=i, content=f"n{i} " * 39) for i in (1, 2, 3)]
+    entries = await expand_sections(D(*found), sections(*found, *neighbours), budget_tokens=100, count_tokens=wc)
+    assert ids(entries) == [cid(1), cid(11), cid(2), cid(12), cid(3)]  # the third section no longer fits
     assert pack(entries, 100, wc).used_tokens <= 100
 
 
-async def test_expand_dedup_provenance_carried():
-    a = cand(1, 1, content="same", doc="a")
-    b = cand(2, 2, content="same", doc="b")
-    async def loader(ids):
-        return {}
-    e = (await expand_parents(D(a, b), loader, count_tokens=wc))[0]
+async def test_duplicates_found_by_the_search_are_carried_without_sections():
+    a, b = cand(1, 1, content="same", doc="a"), cand(2, 2, content="same", doc="b")
+    [e] = await expand_sections(D(a, b), sections(), count_tokens=wc)
     assert e.duplicates == [cid(2)] and e.also_in[0].doc_name == "b"
+
+
+@given(st.data())
+@settings(max_examples=300, deadline=None)
+def test_expansion_loses_nothing_that_was_found_and_repeats_nothing(data):
+    """Random sections with repeated texts, random hits, random budgets."""
+    import asyncio
+
+    words = st.integers(0, 9)
+    layout = data.draw(st.lists(st.lists(st.tuples(words, st.integers(1, 30)), min_size=1, max_size=5), min_size=1, max_size=5))
+    passages, n = [], 0
+    for parent, section in enumerate(layout, 1):
+        for word, size in section:
+            n += 1
+            passages.append(cand(n, n, parent=parent, content=" ".join([f"w{word}"] * size), spans=[span(n)]))
+    hits = data.draw(st.lists(st.sampled_from(passages), min_size=1, max_size=8, unique_by=lambda c: c.chunk_id))
+    budget = data.draw(st.integers(1, 200))
+    found = D(*(cand_with_rank(c, rank) for rank, c in enumerate(hits, 1)))
+    entries = asyncio.run(expand_sections(found, sections(*passages), budget_tokens=budget, count_tokens=wc))
+
+    texts = [e.item.text for e in entries]
+    assert len(texts) == len(set(texts))  # no text is under two labels
+    assert {c.content for c in hits} <= set(texts)  # everything the search found is there
+    known = {c.chunk_id: c for c in passages}
+    for e in entries:  # each label holds exactly the passage it names
+        assert e.item.text == e.passage == known[e.item.chunk_id].content and e.item.spans == known[e.item.chunk_id].spans
+    everywhere = set(ids(entries)) | {d for e in entries for d in e.duplicates}
+    assert {c.chunk_id for c in hits} <= everywhere
+    added = [e.item.token_count for e in entries if e.item.expanded_from_parent]
+    assert not added or sum(e.item.token_count for e in entries[: last_added(entries) + 1]) <= budget
+
+
+def cand_with_rank(c, rank):
+    from dataclasses import replace
+    return replace(c, rank=rank)
+
+
+def last_added(entries):
+    return max(i for i, e in enumerate(entries) if e.item.expanded_from_parent)
 
 
 def test_pack_accepts_bare_packed_items():
     it = PackedItem(cid(1), None, "x y", None, "d", 1, SV, [], 0, None)
-    assert pack([it], 5, wc).used_tokens == 2
+    ctx = pack([it], 5, wc)
+    assert ctx.used_tokens == 2 and ctx.entries[0].passage == "x y"
+
+
+def test_items_without_dedup_are_packed_as_found():
+    [r] = rrf_fuse({"dense": [cand(1, 1, parent=1, content="x")]})
+    [e] = to_entries([DedupedItem(ranked=r)], wc)
+    assert e.passage == e.item.text == "x" and e.duplicates == [] and pid(1) == e.item.parent_id

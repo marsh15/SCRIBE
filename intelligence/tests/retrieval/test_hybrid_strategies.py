@@ -10,8 +10,8 @@ import httpx
 import jwt
 import psycopg
 import pytest
-from _t13 import conn_for, corpus_workspace, seed_sync  # noqa: F401  (sets sys.path for _db)
-from _db import GOLDEN
+from _t13 import conn_for, corpus_workspace, ingest, seed_sync  # noqa: F401  (sets sys.path for _db)
+from _db import GOLDEN, new_workspace
 from conftest import DATABASE_URL_TEST, SECRET, needs_db
 from scribe_ingest.embedding import FakeEmbedder
 from scribe_intel.retrieval import registry
@@ -158,7 +158,7 @@ def assert_fused_fallback(j):
     assert j["context"]["used_tokens"] <= 6000 and j["context"]["entries"]
     # degraded context: only the first rerank_top_n (20) fused candidates are eligible, never the tail
     rank_of = {c["chunk_id"]: c["fusion_rank"] for c in j["candidates"]}
-    ids = [x for e in j["context"]["entries"] for x in (e["chunk_id"], *e["merged_chunk_ids"])]
+    ids = [e["chunk_id"] for e in j["context"]["entries"] if not e["expanded_from_parent"]]
     assert ids and all(x not in rank_of or rank_of[x] <= 20 for x in ids)
 
 
@@ -233,36 +233,56 @@ def test_make_reranker_for_requires_test_database_and_valid_kind():
         make_reranker_for("postgresql://u:p@h/x", {"SCRIBE_RERANKER": "cohere"})
 
 
-async def parent_text(conn, parent_id):
-    cur = await conn.execute("select content from chunks where id=%s and parent_id is null", (parent_id,))
-    return (await cur.fetchone())[0]
+async def section_of(conn, parent_id):
+    cur = await conn.execute("select id::text, content from chunks where parent_id=%s order by chunk_index", (parent_id,))
+    return await cur.fetchall()
 
 
-async def test_default_profile_context_expands_parents(client, seeded, fake_rerank, conn):
-    r = await post(client, seeded["wa"], "hybrid-rrf-rerank")
+SECTIONED = ("# Access\n\nKeys give access to the service.\n\n## Errors\n\nA revoked key returns the error code ERR_AUTH_403, "
+             "see ticket INV-2047.\n\n## Renewal\n\nKeys are renewed every spring.\n").encode()
+
+
+async def test_default_profile_reads_the_section_around_a_hit_passage_by_passage(client, fake_rerank, conn):
+    wid = await new_workspace(conn)
+    await ingest(conn, wid, "access.md", SECTIONED, FakeEmbedder())
+    r = await post(client, wid, "hybrid-rrf-rerank")
     j = r.json()
     ctx = j["context"]
     assert r.status_code == 200 and j["degraded"] == []
     assert 0 < ctx["used_tokens"] <= 6000 and ctx["budget_tokens"] == 6000
     assert ctx["used_tokens"] == sum(e["token_count"] for e in ctx["entries"])
-    expanded = [e for e in ctx["entries"] if e["expanded_from_parent"]]
-    assert expanded
-    cands = {c["chunk_id"]: c for c in (await post(client, seeded["wa"], "hybrid-rrf-rerank", limit=50)).json()["candidates"]}
-    checked = 0
-    for e in expanded:
-        assert e["text"] == await parent_text(conn, e["parent_id"])
+    [parent_id] = {e["parent_id"] for e in ctx["entries"]}
+    section = await section_of(conn, parent_id)
+    assert len(section) == 3
+    assert [(e["chunk_id"], e["text"]) for e in ctx["entries"]] == section  # whole section, document order, own texts
+    cands = {c["chunk_id"]: c for c in j["candidates"]}
+    for e in ctx["entries"]:
         assert e["spans"] and e["doc_name"] and e["source_id"] and e["source_version_id"]
-        child = cands.get(e["chunk_id"])
-        if child is not None:  # the child's own spans are kept (plus merged siblings') for citation
-            assert child["spans"] and {json.dumps(x, sort_keys=True) for x in child["spans"]} <= {
-                json.dumps(x, sort_keys=True) for x in e["spans"]}
-            checked += 1
-    assert checked >= 1, "no expanded entry could be matched to its child candidate"
+        if e["chunk_id"] in cands:  # the same places a search hit carries
+            assert e["spans"] == cands[e["chunk_id"]]["spans"]
     assert {"chunk_id", "parent_id", "text", "heading_text", "doc_name", "source_id", "source_version_id", "token_count",
-            "rerank_score", "expanded_from_parent", "merged_chunk_ids", "duplicates", "spans"} <= set(ctx["entries"][0])
+            "rerank_score", "expanded_from_parent", "duplicates", "spans"} <= set(ctx["entries"][0])
     assert isinstance(ctx["dropped"], list)
-    # the candidates list contract is unchanged: first `limit` of ranked
-    assert len(j["candidates"]) <= 10
+
+
+async def test_passages_added_because_of_their_section_are_marked_and_unscored(client, fake_rerank, conn, monkeypatch):
+    """A search that finds only one passage of the section: its neighbours are read too, and say why they are there."""
+    from scribe_intel.retrieval.strategies import hybrid
+
+    wid = await new_workspace(conn)
+    await ingest(conn, wid, "access.md", SECTIONED, FakeEmbedder())
+    real = hybrid.run_retrievers
+
+    async def only_the_hit(*a, **k):
+        snap = await real(*a, **k)
+        snap.dense = [c for c in snap.dense if "ERR_AUTH_403" in c.content]
+        snap.lexical = [c for c in snap.lexical if "ERR_AUTH_403" in c.content]
+        return snap
+
+    monkeypatch.setattr(hybrid, "run_retrievers", only_the_hit)
+    entries = (await post(client, wid, "hybrid-rrf-rerank")).json()["context"]["entries"]
+    assert [e["expanded_from_parent"] for e in entries] == [True, False, True]
+    assert [e["rerank_score"] is None for e in entries] == [True, False, True]
 
 
 async def test_profile_without_expansion_keeps_child_text(client, seeded, fake_rerank):
@@ -276,7 +296,7 @@ async def test_parent_prefetch_failure_degrades(client, seeded, fake_rerank, mon
     async def boom(*a, **k):
         raise psycopg.OperationalError("connection lost")
 
-    monkeypatch.setattr(hybrid, "load_parents", boom)
+    monkeypatch.setattr(hybrid, "load_sections", boom)
     r = await post(client, seeded["wa"], "hybrid-rrf-rerank")
     assert r.status_code == 200, r.text
     j = r.json()
@@ -284,12 +304,12 @@ async def test_parent_prefetch_failure_degrades(client, seeded, fake_rerank, mon
     assert j["context"]["entries"] and not any(e["expanded_from_parent"] for e in j["context"]["entries"])
 
 
-async def test_parent_sql_failure_inside_snapshot_degrades(client, seeded, fake_rerank, monkeypatch, conn):
-    """The parent statement itself fails inside the snapshot tx (aborting it); the already-fetched
+async def test_section_sql_failure_inside_snapshot_degrades(client, seeded, fake_rerank, monkeypatch, conn):
+    """The section statement itself fails inside the snapshot tx (aborting it); the already-fetched
     children are still returned and the request degrades."""
-    from scribe_intel.retrieval import parents
+    from scribe_intel.retrieval import sections
 
-    monkeypatch.setattr(parents, "SCOPE_JOINS", "join no_such_table_for_test nst on true")
+    monkeypatch.setattr(sections, "SCOPE_JOINS", "join no_such_table_for_test nst on true")
     r = await post(client, seeded["wa"], "hybrid-rrf-rerank")
     assert r.status_code == 200, r.text
     j = r.json()
@@ -330,11 +350,12 @@ async def test_trace_profile_id_and_selected_flags(client, seeded, fake_rerank, 
     in_ctx = set()
     for e in j["context"]["entries"]:
         in_ctx.add(e["chunk_id"])
-        in_ctx.update(e["merged_chunk_ids"])
         in_ctx.update(e["duplicates"])
     cur = await conn.execute("select chunk_id, selected from retrieval_candidates where trace_id=%s", (j["trace_id"],))
     rows = await cur.fetchall()
-    assert rows and {str(c) for c, s in rows if s} == in_ctx
+    # the trace lists what the search found; "selected" is exactly the part of it that reached the context
+    assert rows and {str(c) for c, s in rows if s} == in_ctx & {str(c) for c, _ in rows}
+    assert {e["chunk_id"] for e in j["context"]["entries"] if not e["expanded_from_parent"]} <= {str(c) for c, _ in rows}
     assert len(rows) >= len(j["candidates"])  # whole ranked list is traced, not only the returned page
 
 

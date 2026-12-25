@@ -20,7 +20,7 @@ from scribe_intel.evidence import SOURCE_DELETED_LABEL, read_evidence_bundle, re
 from scribe_intel.ingest_steps import run_step
 from scribe_intel.retrieval.dense import dense_search
 from scribe_intel.retrieval.lexical import lexical_search
-from scribe_intel.retrieval.parents import load_parents
+from scribe_intel.retrieval.sections import load_sections
 
 pytestmark = needs_db
 URL = "https://store.private.blob.vercel-storage.com/uploads/u/1/note.md"
@@ -77,7 +77,7 @@ TABLES = ("source_versions", "index_generations", "active_indexes", "document_bl
 
 
 async def searchable(conn, wid, fid) -> tuple[int, int, int]:
-    """(dense hits, lexical hits, parents) this Source can still produce for its workspace."""
+    """(dense hits, lexical hits, sections) this Source can still produce for its workspace."""
     cur = await conn.execute("select id from index_profiles where name=%s", (INDEX_PROFILE_NAME,))
     prof = (await cur.fetchone())[0]
     cur = await conn.execute(
@@ -92,8 +92,8 @@ async def searchable(conn, wid, fid) -> tuple[int, int, int]:
         "select c.id from chunks c join source_versions v on v.id=c.source_version_id "
         "where v.source_id=%s and c.parent_id is null", (fid,))
     parent_ids = [r[0] for r in await cur.fetchall()]
-    parents = await load_parents(conn, wid, prof, parent_ids)
-    return len([c for c in dense.candidates if c.source_id == fid]), len([c for c in lex if c.source_id == fid]), len(parents)
+    sections = await load_sections(conn, wid, prof, parent_ids)
+    return len([c for c in dense.candidates if c.source_id == fid]), len([c for c in lex if c.source_id == fid]), len(sections)
 
 
 @pytest.fixture()

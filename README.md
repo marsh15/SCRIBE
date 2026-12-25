@@ -46,7 +46,7 @@ The diagram is generated from [`scripts/gen_architecture_diagram.py`](scripts/ge
 1. The browser posts to `/api/chat`. Clerk middleware authenticates the request and `resolveWorkspace()` returns the user's personal workspace.
 2. The model (`gemini-2.5-flash` unless `GOOGLE_CHAT_MODEL` is set) gets one tool, `searchKnowledgeBase`, with a cap of 3 steps per turn.
 3. With `RETRIEVAL_ENGINE=legacy` the tool runs a pgvector cosine search in TypeScript (top 10, similarity threshold 0.3). With `RETRIEVAL_ENGINE=python` it calls `POST /api/py/retrieve` with a 60-second HS256 token carrying `sub`, `wid` (workspace), `scope` and `aud=scribe-intel`.
-4. The Python service runs one `REPEATABLE READ READ ONLY` transaction with `app.workspace_id` set. It embeds the query, runs dense search (top 40) and Postgres full-text search, fuses the lists with reciprocal rank fusion (k=60), reranks the top 20 with Voyage `rerank-2.5`, removes duplicates, expands to parent sections and packs up to 6,000 tokens. The result is an evidence bundle with labels `[E1]`, `[E2]`, and so on.
+4. The Python service runs one `REPEATABLE READ READ ONLY` transaction with `app.workspace_id` set. It embeds the query, runs dense search (top 40) and Postgres full-text search, fuses the lists with reciprocal rank fusion (k=60), reranks the top 20 with Voyage `rerank-2.5`, removes duplicates, adds the other passages of the same sections and packs up to 6,000 tokens. The result is an evidence bundle in which every passage has its own label: `[E1]`, `[E2]`, and so on.
 5. If the reranker fails, the fused order is used and the response is marked `degraded: rerank_unavailable`. There is no silent fallback from the Python engine to the legacy one.
 6. After the answer streams, `lib/chat-verify-stream.ts` splits it into claims and calls `/api/py/verify`. The result arrives as a `data-verification` stream part. Claim verification runs only with the Python engine.
 
@@ -77,7 +77,7 @@ More detail, including the data model: [`docs/scribe2/ARCHITECTURE.md`](docs/scr
 | Versions | Upload a new version of a source while the old one stays searchable; identical bytes are recorded as `duplicate_of`; Python engine only |
 | Parsing | pdfplumber, python-docx, CSV with delimiter and BOM handling. Limits: 300 pages, 50 OCR pages, 5,000 CSV rows per source. Scanned pages are rendered with pypdfium2 and transcribed by Gemini 2.5 Flash |
 | Chunking | Child chunks up to 384 tokens inside section parents, with source spans back to the original blocks. Token counts use tiktoken `o200k_base` as a recorded proxy |
-| Retrieval | Dense (exact scan or HNSW), Postgres FTS (`fts_en`, `fts_simple`), RRF, rerank adapter, dedup, parent expansion, packing; seeded profiles from dense-only to hybrid with rerank, including `*-v2` profiles whose lexical channel is OR-ranked (chat and the regression gate use `hybrid-rrf-rerank`, chosen on dev and validation, see [`m1-decision.md`](docs/scribe2/benchmarks/m1-decision.md); `hybrid-rrf-rerank-v2` remains available) |
+| Retrieval | Dense (exact scan or HNSW), Postgres FTS (`fts_en`, `fts_simple`), RRF, rerank adapter, dedup, section expansion, packing; seeded profiles from dense-only to hybrid with rerank, including `*-v2` profiles whose lexical channel is OR-ranked (chat and the regression gate use `hybrid-rrf-rerank`, chosen on dev and validation, see [`m1-decision.md`](docs/scribe2/benchmarks/m1-decision.md); `hybrid-rrf-rerank-v2` remains available) |
 | Evidence | Labels `[E#]` unique per turn, stored quotes and spans, an answerability gate (threshold `tau` 0.654 for the default profile, calibrated on dev with `scribe-eval calibrate-tau`), post-stream claim verification with six statuses |
 | Citation viewer | `/files/[id]` source detail with Original, Structure, Chunks, Versions and History tabs; PDF highlight, text quote and CSV row highlight |
 | Retrieval lab | `/compare` runs 2 to 5 profiles on one query and shows rank movement |
@@ -274,7 +274,7 @@ The full list (D1-D22, invariants INV-1 to INV-16) is in [`docs/scribe2/DESIGN.m
 - **Light parsers plus Gemini OCR instead of Docling**, to fit the 500 MB Vercel Python bundle (ADR-0004).
 - **Source versions and index generations** are immutable and activated in one transaction, so a failed re-index never removes searchable content.
 - **Workspaces with RLS** (ADR-0007): every table carries `workspace_id`, policies compare it with `app.workspace_id`, and composite foreign keys stop cross-workspace references.
-- **Verification is conservative.** The verifier sees only the stored quote, not the expanded parent text, so a claim supported by sibling text becomes `PARTIAL` or `UNSUPPORTED` rather than `VERIFIED`.
+- **One label, one stored passage.** The model reads a passage, the bundle stores it, the verifier judges against it and the citation opens it: always the same text. The passages around it come with labels of their own, so a search returns 50 to 80 labels, about 20 tokens each.
 - **Evaluation labels are independent of any index profile** (quote-based), so legacy and new pipelines are scored on the same labels.
 
 ## Known limitations
@@ -286,7 +286,7 @@ The full list (D1-D22, invariants INV-1 to INV-16) is in [`docs/scribe2/DESIGN.m
 
 ## Security
 
-Workspace scoping on every query, 60-second audience-bound internal tokens, document text treated as untrusted data (fixed evidence markers, a single server-scoped tool, labels issued by the server), no document text in logs, and a signature-verified Razorpay webhook. An adversarial test suite and a route-by-route IDOR sweep back these up. This is an engineering review with tests, not a penetration test. See [`docs/scribe2/threat-model.md`](docs/scribe2/threat-model.md).
+Workspace scoping on every query, 60-second audience-bound internal tokens, document text treated as untrusted data (fixed data markers, a single server-scoped tool, labels issued by the server), no document text in logs, and a signature-verified Razorpay webhook. An adversarial test suite and a route-by-route IDOR sweep back these up. This is an engineering review with tests, not a penetration test. See [`docs/scribe2/threat-model.md`](docs/scribe2/threat-model.md).
 
 ## Documentation
 

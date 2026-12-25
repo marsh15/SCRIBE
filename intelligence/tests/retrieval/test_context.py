@@ -104,7 +104,7 @@ def test_compression_rejects_negative_budget():
 
 def test_dropped_spans_are_serialized_only_for_new_compressed_context():
     item = PackedItem(uuid4(), None, "kept sentence", None, "policy.pdf", 1, uuid4(), [], 2, None)
-    entry = PackedEntry(item, kept_spans=[CharacterSpan(12, 25)], dropped_spans=[CharacterSpan(0, 11)])
+    entry = PackedEntry(item, "dropped one kept sentence", kept_spans=[CharacterSpan(12, 25)], dropped_spans=[CharacterSpan(0, 11)])
 
     compressed = context_json(PackedContext([entry], 2, 10, context_strategy="compressed"))
     legacy = context_json(PackedContext([entry], 2, 10))

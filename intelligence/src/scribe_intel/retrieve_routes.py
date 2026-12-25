@@ -216,7 +216,6 @@ def context_json(p: PackedContext, items: dict[Any, "eb.ItemDraft"] | None = Non
             "source_id": e.item.source_id, "source_version_id": str(e.item.source_version_id),
             "token_count": e.item.token_count, "rerank_score": e.item.rerank_score,
             "expanded_from_parent": e.item.expanded_from_parent,
-            "merged_chunk_ids": [str(x) for x in e.merged_chunk_ids],
             "duplicates": [str(x) for x in e.duplicates],
             "spans": [span_json(s) for s in e.item.spans],
             "label": items[e.item.chunk_id].label if e.item.chunk_id in items else None,
@@ -378,7 +377,7 @@ async def retrieve(body: RetrieveBody, principal: Principal = Depends(require_sc
     trace_id: str | None = None
     gate = gate_for(body.profile)
     top_score = result.extra.get("top_rerank_score")
-    drafts = (eb.plan_items(result.packed, result.ranked, body.next_label) if result.packed is not None else None)
+    drafts = eb.plan_items(result.packed, body.next_label) if result.packed is not None else None
     outcome: eb.EvidenceOutcome | None = None
     t = time.monotonic()
     try:

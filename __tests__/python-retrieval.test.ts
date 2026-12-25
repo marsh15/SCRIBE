@@ -105,7 +105,7 @@ describe("retrieveViaPython", () => {
 
     expect(result.status).toBe("retrieved");
     expect(result.engine).toBe("python");
-    expect(result.context).toContain("[E1] Source: Handbook.pdf | page 3 | Section: Leave policy");
+    expect(result.context).toContain("\nSource: Handbook.pdf | page 3 | Section: Leave policy\n[E1] <<<\n");
     expect(result.retrieval?.profile).toBe("hybrid-rerank");
     expect(result.chunks[0].stageRanks).toEqual({ dense: 2, lexical: 1, fused: 1, reranked: 1 });
     expect(result.chunks[0].selected).toBe(true);

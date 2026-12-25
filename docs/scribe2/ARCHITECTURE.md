@@ -67,21 +67,21 @@ The path through `POST /api/py/retrieve` is:
 3. Dense top 40, either exact or `ann`. The shipped `ann` SQL was measured NOT to use the HNSW index in any of 15 cases (see benchmarks/performance.md). `auto` switches at 20,000 chunks (`AUTO_ANN_THRESHOLD`). Lexical search is Postgres FTS (`fts_en`, `fts_simple`).
 4. RRF (k=60, ranks only, INV-10).
 5. Voyage rerank of the top 20. On failure the fused order is used and the result is `degraded: rerank_unavailable`.
-6. Dedup by content hash and parent.
-7. Parent expansion and a 6,000-token packer.
+6. Dedup by content hash.
+7. Section expansion and a 6,000-token packer: the other passages of a section that was found are read too, each as an entry of its own (`retrieval/packing.py`).
 8. Answerability gate.
 9. Trace, candidates and evidence bundle are persisted.
 
 Migration `0012` seeds five retrieval profiles, `dense-only`, `lexical-only`, `hybrid-rrf`, `dense-rerank` and `hybrid-rrf-rerank` (the "profiles A-E"). The strategies are `dense-exact`, `dense-ann`, `lexical-v1`, `legacy-dense`. `POST /compare` runs 2-5 profiles in one snapshot and reports rank movement.
 
-Chat uses `RETRIEVAL_ENGINE=python|legacy` (default `legacy`, with no silent fallback). In `python` mode the model has one tool (retrieve) with a server-fixed scope and a 3-step cap. Evidence is wrapped between `BEGIN/END_EVIDENCE_DATA` markers (INV-13), and Supermemory is off (D16).
+Chat uses `RETRIEVAL_ENGINE=python|legacy` (default `legacy`, with no silent fallback). In `python` mode the model has one tool (retrieve) with a server-fixed scope and a 3-step cap. Each passage follows its label and stands between `<<<` and `>>>`; a `Source:` line above gives file, page and section (`formatEvidenceContext`, INV-13). Supermemory is off (D16).
 
 ## 6. Evidence and verification flow
 
 1. The retriever issues labels `[E1]…` in order, unique per turn; the bundle stores quote, quote hash, version and page for each item.
 2. The model cites labels. After streaming, `lib/chat-verify-stream.ts` splits the answer into claims (`lib/evidence/claims.ts`) and calls `/verify`.
 3. `/verify` runs deterministic checks (label exists in this turn's bundle, version, quote hash/span) and, for cited claims, one bounded Gemini Flash call (at most 20 claims, 20 s timeout; extra claims, a timeout, a provider error or a missing key give `UNVERIFIED`).
-4. Statuses: `VERIFIED` (only when deterministic checks pass AND the verdict is `SUPPORTED`, INV-9), `PARTIAL`, `UNSUPPORTED`, `UNCITED`, `INVALID_CITATION`, `UNVERIFIED`. The verifier sees the stored quote only, not the expanded parent text.
+4. Statuses: `VERIFIED` (only when deterministic checks pass AND the verdict is `SUPPORTED`, INV-9), `PARTIAL`, `UNSUPPORTED`, `UNCITED`, `INVALID_CITATION`, `UNVERIFIED`. The verifier sees the stored quote, which is exactly what the model read under that label.
 5. Clicking a citation calls `/api/evidence/[id]` → `/evidence/open`, which re-checks workspace and deletion and returns the quote, page and bbox or row; the UI highlights it ("page unavailable" when unknown, "source deleted" when purged).
 6. The answerability gate compares the reranker's top score with `tau`. For the default profile `hybrid-rrf-rerank`, `tau` is 0.654 (`tau_calibrated=True`), calibrated on the dev split with `scribe-eval calibrate-tau` (`benchmarks/m1-decision.md` section 5). Every other profile keeps the uncalibrated placeholder 0.0, which rejects nothing, and the UI labels it "gate uncalibrated".
 

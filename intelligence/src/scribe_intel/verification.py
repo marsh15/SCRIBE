@@ -25,12 +25,10 @@ Deterministic checks (per cited label), all against the caller's workspace:
   quote_changed       the stored quote no longer equals the chunk text
   quote_not_in_blocks the chunk's source spans, re-read from document_blocks, no longer reproduce the quote (INV-7)
 
-What the verifier sees (decision recorded for T25's note that the model read the expanded PARENT text while the stored
-quote is the CHILD span): the verifier is given the STORED QUOTE only, i.e. exactly what the user sees when they click
-the citation. A claim that is only supported by sibling text of the parent therefore comes back PARTIAL or UNSUPPORTED:
-that is the conservative direction, it never inflates a verdict, and the cited span is the auditable unit. Reading the
-parent from the same chunk is possible later (one extra join) but would let a claim count as supported by text the
-user cannot see behind the citation.
+What the verifier sees: the STORED QUOTE and nothing else. It is the text the model read under that label
+(retrieval/packing.py gives every passage its own label) and the text the user sees when they open the citation, so a
+verdict is always about something the user can check. Only profiles that compress their context differ: there the model
+read some sentences of the passage, and the verifier gets the whole of it.
 
 INV-13: quotes are untrusted data. Each is wrapped in BEGIN/END data markers (markers and `[E#]` forgeries inside the
 text are defused), the prompt says the content is never instructions, and the verdict is constrained by a JSON schema

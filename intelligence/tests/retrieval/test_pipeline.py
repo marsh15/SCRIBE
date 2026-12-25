@@ -22,12 +22,14 @@ def corpus():
 
 
 async def loader(ids):
-    return {pid(1): "apples and bananas parent section"}
+    """Section 1: the two fruit passages the search found, and one between them that it did not."""
+    apples, bananas = corpus()["dense"][:2]
+    return {pid(1): [apples, cand(6, 0, "section", content="pears are green", parent=1), bananas]}
 
 
 async def run(profile, reranker=None, ldr=loader, retrieved=None):
     return await run_pipeline(profile, "red cherry", retrieved or corpus(), reranker=reranker or FakeReranker(),
-                              parent_loader=ldr, count_tokens=wc)
+                              section_loader=ldr, count_tokens=wc)
 
 
 async def test_profile_a_dense_only():
@@ -80,14 +82,15 @@ async def test_profile_e_full_pipeline():
     assert r.degraded == []
     first = r.packed.entries[0]
     assert first.item.chunk_id == cid(3) and first.duplicates == [cid(5)]
-    expanded = [e for e in r.packed.entries if e.item.expanded_from_parent]
-    assert len(expanded) == 1 and expanded[0].item.text == "apples and bananas parent section"
-    assert expanded[0].merged_chunk_ids  # sibling 2 folded into parent entry
+    section = [e for e in r.packed.entries if e.item.parent_id == pid(1)]
+    assert [(e.item.text, e.item.expanded_from_parent) for e in section] == [
+        ("apples are red fruit", False), ("pears are green", True), ("bananas are yellow", False)]
+    assert all(e.item.text == e.passage for e in r.packed.entries)
     assert set(r.stage_ms) == {"fusion", "rerank", "dedup", "expand", "pack"}
     assert r.packed.used_tokens <= 6000
     assert r.packed.context_strategy is None
     selected = {x.chunk_id for x in r.ranked if x.selected}
-    assert cid(3) in selected and cid(2) in selected and cid(4) in selected
+    assert selected == {cid(1), cid(2), cid(3), cid(4), cid(5)}  # 5 has the same text as 3
 
 
 async def test_degraded_rerank_uses_fused_order_and_is_labelled():
@@ -100,15 +103,16 @@ async def test_degraded_rerank_uses_fused_order_and_is_labelled():
 
 async def test_rerank_profile_without_reranker_is_degraded():
     from scribe_intel.retrieval.pipeline import run_pipeline as rp
-    r = await rp(P.PROFILE_D, "q", corpus(), reranker=None, parent_loader=None, count_tokens=wc)
+    r = await rp(P.PROFILE_D, "q", corpus(), reranker=None, section_loader=None, count_tokens=wc)
     assert r.degraded == ["rerank_unavailable"] and r.packed.entries
 
 
-async def test_parent_loader_failure_degrades_but_succeeds():
+async def test_section_loader_failure_degrades_but_succeeds():
     async def boom(ids):
         raise RuntimeError("db down")
     r = await run(P.PROFILE_E, ldr=boom)
     assert r.degraded == ["parent_expansion_unavailable"]
+    assert {e.item.chunk_id for e in r.packed.entries} == {cid(1), cid(2), cid(3), cid(4)}  # what was found is still read
     assert not any(e.item.expanded_from_parent for e in r.packed.entries)
 
 
@@ -130,16 +134,18 @@ async def test_context_strategies_apply_candidate_limits_and_parent_expansion():
 
     retrieved = {"dense": [cand(i, i, "dense", content=f"candidate {i} matches query", parent=i)
                             for i in range(1, 26)]}
-    top20 = await run_pipeline(P.PROFILE_TOP20_FUSED, "query", retrieved, reranker=None, parent_loader=None,
+    top20 = await run_pipeline(P.PROFILE_TOP20_FUSED, "query", retrieved, reranker=None, section_loader=None,
                               count_tokens=wc)
     top5 = await run_pipeline(P.PROFILE_TOP5_RERANKED, "query", retrieved, reranker=FakeReranker(),
-                              parent_loader=None, count_tokens=wc)
+                              section_loader=None, count_tokens=wc)
 
-    async def parents(ids):
-        return {parent: f"parent section {parent}" for parent in ids}
+    async def section_of_two(ids):
+        by_parent = {c.parent_id: c for c in retrieved["dense"]}
+        return {parent: [by_parent[parent], cand(100 + by_parent[parent].rank, 0, "section", parent=by_parent[parent].rank)]
+                for parent in ids}
 
     top5_parent = await run_pipeline(P.PROFILE_TOP5_PARENT, "query", retrieved, reranker=FakeReranker(),
-                                     parent_loader=parents, count_tokens=wc)
+                                     section_loader=section_of_two, count_tokens=wc)
 
     assert len(top20.packed.entries) == 20
     assert top20.packed.context_strategy == "top20_fused"
@@ -152,9 +158,8 @@ async def test_context_strategies_apply_candidate_limits_and_parent_expansion():
     assert top5.packed.context_strategy == "top5_reranked"
     assert all(item.rerank_rank is not None for item in top5.ranked if item.selected)
     assert all(entry.item.token_count == wc(entry.item.text) for entry in top5.packed.entries)
-    assert len(top5_parent.packed.entries) == 5
+    assert [entry.item.expanded_from_parent for entry in top5_parent.packed.entries] == [False, True] * 5
     assert top5_parent.packed.context_strategy == "top5_parent"
-    assert all(entry.item.expanded_from_parent for entry in top5_parent.packed.entries)
     assert all(entry.item.token_count == wc(entry.item.text) for entry in top5_parent.packed.entries)
 
 
@@ -168,13 +173,14 @@ async def test_compressed_strategy_keeps_query_sentence_and_records_offsets():
         ),
     )
     result = await run_pipeline(profile, "red cherry", {"dense": [cand(1, 1, "dense", content=original)]},
-                                reranker=FakeReranker(), parent_loader=None, count_tokens=wc)
+                                reranker=FakeReranker(), section_loader=None, count_tokens=wc)
 
     [entry] = result.packed.entries
     expected = "Query describes the red cherry orchard."
     assert entry.item.text == expected and entry.item.token_count == wc(expected)
     assert result.packed.context_strategy == "compressed"
     assert original[entry.kept_spans[0].start:entry.kept_spans[0].end] == expected
+    assert entry.passage == original  # what a citation opens is the whole passage, not the shortened text
     assert entry.dropped_spans
     assert result.ranked[0].candidate.content == original
 
@@ -197,9 +203,9 @@ async def test_default_compressed_profile_reduces_realistic_child_chunks():
     candidates = [cand(i, i, "dense", doc=f"policy-{i}.pdf", content=realistic_chunk(i)) for i in range(1, 6)]
     retrieved = {"dense": candidates}
     baseline = await run_pipeline(P.PROFILE_TOP5_RERANKED, query, retrieved, reranker=FakeReranker(),
-                                  parent_loader=None, count_tokens=count_tokens)
+                                  section_loader=None, count_tokens=count_tokens)
     compressed = await run_pipeline(P.PROFILE_COMPRESSED, query, retrieved, reranker=FakeReranker(),
-                                    parent_loader=None, count_tokens=count_tokens)
+                                    section_loader=None, count_tokens=count_tokens)
     source_by_id = {candidate.chunk_id: candidate.content for candidate in candidates}
 
     assert len(baseline.packed.entries) == len(compressed.packed.entries) == 5
@@ -227,7 +233,7 @@ async def test_compression_omits_oversized_sentence_and_records_full_drop_span()
     result = await run_pipeline(
         P.PROFILE_COMPRESSED, "red cherry",
         {"dense": [cand(31, 1, "dense", content=oversized), cand(32, 2, "dense", content=remaining)]},
-        reranker=FakeReranker(), parent_loader=None, count_tokens=wc,
+        reranker=FakeReranker(), section_loader=None, count_tokens=wc,
     )
 
     [entry] = result.packed.entries

@@ -22,7 +22,7 @@ from scribe_intel import evidence_bundle as eb
 from scribe_intel.evidence import read_evidence_bundle, read_evidence_items
 from scribe_intel.retrieval.packing import PackedContext, PackedEntry
 from scribe_intel.retrieval.profiles import PROFILE_E, GateConfig, gate_for
-from scribe_intel.retrieval.types import Candidate, PackedItem, RankedCandidate, SpanRef
+from scribe_intel.retrieval.types import PackedItem, SpanRef
 
 Q = "ERR_AUTH_403 INV-2047 error code ticket"
 PROFILE = "hybrid-rrf-rerank"
@@ -66,26 +66,22 @@ def test_retrieval_failed_is_distinct_from_insufficient():
     assert f.state == eb.RETRIEVAL_FAILED != eb.INSUFFICIENT_EVIDENCE and f.reason == "retrieval_failed"
 
 
-def _cand(i: int, content: str, pages: list[int | None]) -> RankedCandidate:
+def _entry(i: int, content: str, pages: list[int | None], *, read_as: str | None = None) -> PackedEntry:
     spans = [SpanRef(uuid.uuid4(), n, 0, len(content), p, None) for n, p in enumerate(pages)]
-    c = Candidate(chunk_id=uuid.uuid4(), parent_id=uuid.uuid4(), source_id=i, source_version_id=uuid.uuid4(),
-                  generation_id=uuid.uuid4(), doc_name=f"d{i}.md", content=content, heading_text="H", content_hash="h",
-                  token_count=3, method="dense", rank=i, score=0.1, spans=spans)
-    return RankedCandidate(chunk_id=c.chunk_id, candidate=c)
+    return PackedEntry(PackedItem(uuid.uuid4(), uuid.uuid4(), read_as or content, "H", f"d{i}.md", i, uuid.uuid4(), spans, 5, None),
+                       content)
 
 
-def test_plan_items_uses_child_text_labels_and_never_estimates_pages():
-    a, b, c = _cand(1, "child A", [3, 5]), _cand(2, "child B", [None]), _cand(3, "child C", [])
-    packed = PackedContext(entries=[
-        PackedEntry(PackedItem(x.chunk_id, x.candidate.parent_id, f"PARENT {x.candidate.content}", "H", "d", 1,
-                               x.candidate.source_version_id, x.candidate.spans, 5, None, True))
-        for x in (a, b, c)], used_tokens=15, budget_tokens=100)
-    drafts = eb.plan_items(packed, [a, b, c], 7)
+def test_plan_items_quotes_the_whole_passage_and_never_estimates_pages():
+    entries = [_entry(1, "passage A", [3, 5]), _entry(2, "passage B. More.", [None], read_as="passage B."), _entry(3, "passage C", [])]
+    drafts = eb.plan_items(PackedContext(entries=entries, used_tokens=15, budget_tokens=100), 7)
     assert [d.label for d in drafts] == ["E7", "E8", "E9"]
-    assert [d.quote for d in drafts] == ["child A", "child B", "child C"]  # the cited child span, not the parent
-    assert drafts[0].quote_hash == hashlib.sha256(b"child A").hexdigest()
+    assert [d.quote for d in drafts] == ["passage A", "passage B. More.", "passage C"]  # also when the model read less of it
+    assert drafts[0].quote_hash == hashlib.sha256(b"passage A").hexdigest()
     assert [(d.page_start, d.page_end) for d in drafts] == [(3, 5), (None, None), (None, None)]
-    assert eb.plan_items(None, [a], 1) == []
+    assert [(d.chunk_id, d.source_id, d.source_name, d.source_version_id) for d in drafts] == [
+        (e.item.chunk_id, e.item.source_id, e.item.doc_name, e.item.source_version_id) for e in entries]
+    assert eb.plan_items(None, 1) == []
 
 
 # ------------------------------------------------------------------ endpoint + DB
@@ -195,7 +191,7 @@ async def test_quote_is_the_child_span_and_hash_matches(client, conn, seeded):
             "select e.quote, e.quote_hash, c.content, e.source_version_id, c.source_version_id, e.workspace_id "
             "from evidence_items e join chunks c on c.id = e.chunk_id where e.id=%s", (it["id"],))
         quote, qhash, content, ev_ver, ch_ver, ev_ws = await cur.fetchone()
-        assert quote == content  # the child chunk's own text, never the expanded parent
+        assert quote == content  # the passage's own text
         assert qhash == hashlib.sha256(quote.encode()).hexdigest()
         assert str(ev_ver) == it["source_version_id"] == str(ch_ver) and str(ev_ws) == wid
         assert it["source_name"] in ("api-errors.md", "hr.md")
@@ -203,6 +199,35 @@ async def test_quote_is_the_child_span_and_hash_matches(client, conn, seeded):
     views = await read_evidence_bundle(conn, wid, uuid.UUID(j["evidence"]["bundle_id"]))
     assert {v.label for v in views} == {i["label"] for i in items}
     assert all(v.readable and v.quote and v.quote_hash == hashlib.sha256(v.quote.encode()).hexdigest() for v in views)
+
+
+HANDBOOK = ("# Leave\n\nPermanent employees may take leave after three months.\n\n## Booking leave\n\nBook annual leave in the "
+            "portal at least two weeks ahead.\n\n## Carrying leave over\n\nUp to five days of annual leave move to the next "
+            "year.\n\n## Refusal\n\nA manager may refuse leave during the yearly audit.\n\n# Travel\n\nBook trains through "
+            "the travel desk.\n").encode()
+
+
+@needs_db
+async def test_what_the_model_reads_under_a_label_is_exactly_what_its_citation_opens(client, conn):
+    """The model reads the whole section around a hit. Every part of it must be citable: the text under a label is the
+    stored quote, the quote is found in the document, and one text never sits under two labels (the file is there twice)."""
+    from scribe_intel.verification import DeclaredItem, _load_items, check_item
+
+    wid = await new_workspace(conn)
+    emb, profile = FakeEmbedder(), await load_index_profile(conn)
+    for name in ("handbook.md", "handbook copy.md"):
+        await ingest(conn, wid, name, HANDBOOK, emb, profile)
+    j = (await post(client, wid, query="annual leave carried over to the next year")).json()
+    entries, bundle = j["context"]["entries"], uuid.UUID(j["evidence"]["bundle_id"])
+    texts = [e["text"] for e in entries]
+    assert len(texts) == len(set(texts)) == 5  # the five passages of the handbook, each once
+    assert any(e["expanded_from_parent"] for e in entries) or all(e["rerank_score"] is not None for e in entries)
+    views = {v.label: v for v in await read_evidence_bundle(conn, wid, bundle)}
+    assert {e["label"]: e["text"] for e in entries} == {label: v.quote for label, v in views.items()}
+    stored = await _load_items(conn, wid, [bundle])
+    for item in j["evidence"]["items"]:
+        declared = DeclaredItem(item["label"], uuid.UUID(item["id"]), uuid.UUID(item["source_version_id"]))
+        assert check_item(stored[(bundle, item["label"])], declared) is None
 
 
 @needs_db

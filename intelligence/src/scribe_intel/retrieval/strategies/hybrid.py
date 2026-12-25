@@ -3,13 +3,13 @@
 Flow per request (DESIGN B4):
   1. start the query embedding (only if the profile uses the dense retriever) BEFORE the snapshot;
   2. inside ONE `snapshot_tx`: dense + lexical retrievers, then (profiles that expand parents) a
-     prefetch of the parents of every candidate, so children and parents come from the same
+     prefetch of the section around every candidate, so hits and neighbours come from the same
      REPEATABLE READ snapshot;
   3. after the snapshot closed (no transaction is held across the network rerank call):
-     fusion -> rerank -> dedup -> parent expansion -> pack, via the pure `run_pipeline`.
+     fusion -> rerank -> dedup -> section expansion -> pack, via the pure `run_pipeline`.
 
 Degradations never fail the request: no/failed reranker -> `rerank_unavailable` (fused order);
-parent prefetch failure -> `parent_expansion_unavailable` (children packed as-is).
+section prefetch failure -> `parent_expansion_unavailable` (only the passages found are packed).
 """
 
 from __future__ import annotations
@@ -22,30 +22,30 @@ from uuid import UUID
 
 import psycopg
 
-from ..packing import ParentContent
-from ..parents import load_parents
 from ..pipeline import run_pipeline
 from ..profiles import ALL_PROFILES, RetrievalProfile
 from ..registry import (STRUCTURAL_INDEX, Handler, RetrieveContext, StrategyResult, _first, _release, register)
 from ..search import RetrievalSnapshot, resolve_index_profile, run_retrievers, snapshot_tx
+from ..sections import load_sections
+from ..types import Candidate
 
 
-class ParentPrefetchFailed(RuntimeError):
-    """Raised by the parent loader when the in-snapshot prefetch failed (pipeline degrades)."""
+class SectionPrefetchFailed(RuntimeError):
+    """Raised by the section loader when the in-snapshot prefetch failed (pipeline degrades)."""
 
 
 @dataclass
 class InSnapshot:
-    """What one profile read inside the snapshot: retrieved lists plus the prefetched parents."""
+    """What one profile read inside the snapshot: retrieved lists plus the prefetched sections."""
 
     snap: RetrievalSnapshot
-    prefetched: Mapping[UUID, ParentContent] | None
+    prefetched: Mapping[UUID, list[Candidate]] | None
     prefetch_ms: int
 
 
 async def read_in_snapshot(conn, workspace_id: str, query: str, p: RetrievalProfile, prof, *,
                            source_ids: list[int] | None, query_vec) -> InSnapshot:
-    """Dense + lexical retrieval (and the parent prefetch for profiles that expand parents) for ONE profile on a
+    """Dense + lexical retrieval (and the section prefetch for profiles that expand parents) for ONE profile on a
     connection that is already inside `snapshot_tx`. `query_vec` is a vector, an awaitable resolving to one, or
     None (lexical-only profile)."""
     cfg = p.config
@@ -53,13 +53,13 @@ async def read_in_snapshot(conn, workspace_id: str, query: str, p: RetrievalProf
         conn, workspace_id, query, query_vec=query_vec if cfg.dense_top_k is not None else None, index_profile_id=prof,
         source_ids=source_ids, dense_k=cfg.dense_top_k or 0, lexical_k=cfg.lexical_top_k or 0, dense_mode="auto",
         lexical_mode=cfg.lexical_mode)
-    prefetched: Mapping[UUID, ParentContent] | None = None
+    prefetched: Mapping[UUID, list[Candidate]] | None = None
     prefetch_ms = 0
     if cfg.expand_parents:
         t = time.monotonic()
         pids = list(dict.fromkeys(c.parent_id for c in (*snap.dense, *snap.lexical) if c.parent_id is not None))
         try:
-            prefetched = await load_parents(conn, workspace_id, prof, pids)
+            prefetched = await load_sections(conn, workspace_id, prof, pids)
         except psycopg.Error:
             prefetched = None  # loader below raises -> parent_expansion_unavailable
         prefetch_ms = int((time.monotonic() - t) * 1000)
@@ -71,13 +71,13 @@ async def finish_profile(p: RetrievalProfile, query: str, read: InSnapshot, rera
     cfg = p.config
     snap, prefetched = read.snap, read.prefetched
 
-    async def parent_loader(ids: list[UUID]) -> Mapping[UUID, ParentContent]:
+    async def section_loader(ids: list[UUID]) -> Mapping[UUID, list[Candidate]]:
         if prefetched is None:
-            raise ParentPrefetchFailed("parent prefetch failed inside the snapshot")
+            raise SectionPrefetchFailed("section prefetch failed inside the snapshot")
         return {i: prefetched[i] for i in ids if i in prefetched}
 
     res = await run_pipeline(p, query, {"dense": snap.dense, "lexical": snap.lexical},
-                             reranker=reranker, parent_loader=parent_loader if cfg.expand_parents else None)
+                             reranker=reranker, section_loader=section_loader if cfg.expand_parents else None)
 
     stage_ms = dict(snap.stage_ms)
     if cfg.expand_parents:

@@ -53,7 +53,7 @@ def rerank(query: str, documents: list[str]) -> list[dict[str, Any]]:
 
 # -------------------------------------------------------------------- chat
 
-_EVIDENCE = re.compile(r"<<<BEGIN_EVIDENCE_DATA (E\d+)>>>\n(.*?)\n<<<END_EVIDENCE_DATA \1>>>", re.S)
+_EVIDENCE = re.compile(r"^\[(E\d+)\] <<<\n(.*?)\n>>>$", re.S | re.M)
 _QUOTED_REPLY = re.compile(r'(?:Reply only with|Tell the user plainly): "(.*?)"\s*\Z', re.S)
 
 
@@ -143,6 +143,7 @@ def stream_events(body: dict[str, Any], parts: list[dict[str, Any]]) -> Iterator
 # -------------------------------------------------------------------- claim verifier
 
 _CLAIM = re.compile(r"^CLAIM (\d+) \(evidence: ([^)]*)\): (.*)$", re.M)
+_QUOTE = re.compile(r"<<<BEGIN_EVIDENCE_DATA (E\d+)>>>\n(.*?)\n<<<END_EVIDENCE_DATA \1>>>", re.S)
 
 
 def judge(claim: str, quote: str) -> str:
@@ -156,7 +157,7 @@ def judge(claim: str, quote: str) -> str:
 
 
 def verify(prompt: str) -> dict[str, Any]:
-    quotes = dict(_EVIDENCE.findall(prompt))
+    quotes = dict(_QUOTE.findall(prompt))
     return {"verdicts": [
         {"index": int(index), "verdict": judge(claim, "\n".join(quotes.get(label.strip(), "") for label in labels.split(",")))}
         for index, labels, claim in _CLAIM.findall(prompt)]}

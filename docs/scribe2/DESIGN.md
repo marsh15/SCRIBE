@@ -123,8 +123,8 @@ Retry taxonomy: `RATE_LIMITED`, `TRANSIENT_PROVIDER`, `DATABASE_UNAVAILABLE` and
 4. Dense search takes the top 40.
 5. RRF (k=60) fuses dense and lexical lists.
 6. Voyage reranks the top 20.
-7. Duplicates removed by `content_hash` and parent.
-8. Parents expanded; context packed into a 6,000-token budget.
+7. Duplicates removed by `content_hash`.
+8. The other passages of the sections that were found are added in document order, each with its own label; context packed into a 6,000-token budget.
 9. Answerability gate runs.
 10. Bundle, trace, and candidates persisted; bundle returned.
 

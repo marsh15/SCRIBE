@@ -51,7 +51,7 @@ export type RagAnswerability = {
   gateDegraded: boolean;
 };
 
-/** One stored evidence item (a cited child span). `label` is unique across all searches of one chat turn. */
+/** One stored passage that the model read. `label` is unique across all searches of one chat turn. */
 export type RagEvidenceItem = {
   id: string;
   label: string;
