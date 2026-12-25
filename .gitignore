@@ -40,3 +40,11 @@ fixtures/corpus-gov/
 
 # clerk configuration (can include secrets)
 /.clerk/
+
+# npm run local and the end-to-end tests
+/.local-stack/
+/test-results/
+/playwright-report/
+
+# `next dev` writes this for coding agents on every start
+/AGENTS.md
