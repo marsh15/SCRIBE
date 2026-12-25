@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { UIMessage } from "@ai-sdk/react";
 import { ArrowDown, ArrowUp, CornerDownLeft, FileUp } from "lucide-react";
 import Link from "next/link";
@@ -71,7 +71,8 @@ export const QuestionEntry = forwardRef<HTMLDivElement, { text: string; first?: 
   );
 });
 
-export function AnswerEntry({
+/** Memoised: typing in the composer or streaming a new answer must not parse every earlier answer again. */
+export const AnswerEntry = memo(function AnswerEntry({
   message,
   streaming,
   storedVerification,
@@ -80,7 +81,8 @@ export function AnswerEntry({
   streaming: boolean;
   storedVerification?: VerificationData;
 }) {
-  const retrievalResults = getMessageRagResults(message);
+  const retrievalResults = useMemo(() => getMessageRagResults(message), [message]);
+  const evidence = useMemo(() => collectEvidenceByLabel(message.parts), [message]);
   // The same rule the server applies before it stores the answer, so a live answer and its reloaded copy never differ.
   const text = searchOutage(retrievalResults)?.message ?? messageText(message);
   return (
@@ -89,7 +91,7 @@ export function AnswerEntry({
         <CitedMarkdown
           inspectable
           retrievalResults={retrievalResults}
-          evidence={collectEvidenceByLabel(message.parts)}
+          evidence={evidence}
           verification={verificationFromParts(message.parts) ?? storedVerification}
           streaming={streaming}
           text={text}
@@ -97,7 +99,7 @@ export function AnswerEntry({
       </div>
     </article>
   );
-}
+});
 
 /** Shown between sending and the first streamed token. */
 export function RetrievingEntry() {

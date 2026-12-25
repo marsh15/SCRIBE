@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, FileWarning, Loader2 } from "lucide-react";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { bboxToViewportRect, type ViewportRect } from "@/lib/evidence/geometry";
 import { citationAccessibleName, citedFileUrl, planOpen, type OpenPlan } from "@/lib/evidence/open-plan";
 import { findCsvRowRange, findQuoteInTextItems, splitAroundQuote, type TextRange } from "@/lib/evidence/quote-match";
@@ -17,40 +17,65 @@ function prefersReducedMotion() {
 }
 const scrollBehavior = (): ScrollBehavior => (prefersReducedMotion() ? "auto" : "smooth");
 
+type OpenEvidence = (itemId: string, link: HTMLElement) => void;
+const EvidenceViewerContext = createContext<OpenEvidence | null>(null);
+
+/**
+ * Shows the citation that a CitationLink inside it opens. The state lives here and not in the link: an answer replaces its
+ * links while it streams and again when its verdicts arrive, and that must not close what the reader is looking at.
+ */
+export function EvidenceViewer({ children }: { children: ReactNode }) {
+  const [itemId, setItemId] = useState<string | null>(null);
+  const opened = useRef<{ itemId: string; link: HTMLElement } | null>(null);
+  const open = useCallback<OpenEvidence>((id, link) => {
+    opened.current = { itemId: id, link };
+    setItemId(id);
+  }, []);
+  const returnFocus = useCallback((event: Event) => {
+    event.preventDefault();
+    if (!opened.current) return;
+    const { itemId: id, link } = opened.current;
+    const target = link.isConnected
+      ? link
+      : [...document.querySelectorAll<HTMLElement>("[data-evidence-item]")].find((el) => el.dataset.evidenceItem === id);
+    target?.focus();
+  }, []);
+  return (
+    <EvidenceViewerContext value={open}>
+      {children}
+      <Dialog open={itemId !== null} onOpenChange={(next) => !next && setItemId(null)}>
+        {itemId !== null && <EvidenceViewerBody itemId={itemId} onCloseAutoFocus={returnFocus} />}
+      </Dialog>
+    </EvidenceViewerContext>
+  );
+}
+
 type Props = {
   itemId: string;
   label: string;
   /** Known before opening (from the answer): used for the screen-reader name only. */
   sourceName?: string;
   page?: number | null;
-  children?: React.ReactNode;
   className?: string;
 };
 
 /** Keyboard-operable citation link. Every open re-fetches /api/evidence/[id], so access is re-checked each time. */
-export function CitationLink({ itemId, label, sourceName, page, children, className }: Props) {
-  const [open, setOpen] = useState(false);
-  const name = sourceName ? citationAccessibleName(sourceName, page, label) : `Open citation ${label}`;
+export function CitationLink({ itemId, label, sourceName, page, className }: Props) {
+  const open = useContext(EvidenceViewerContext);
+  if (!open) throw new Error("CitationLink must be inside an EvidenceViewer");
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <button
-          type="button"
-          aria-label={name}
-          aria-haspopup="dialog"
-          className={className ?? "exhibit-tag"}
-        >
-          {children ?? (
-            <>
-              <span className="sr-only">[</span>
-              {label}
-              <span className="sr-only">]</span>
-            </>
-          )}
-        </button>
-      </DialogTrigger>
-      {open && <EvidenceViewerBody itemId={itemId} />}
-    </Dialog>
+    <button
+      type="button"
+      data-evidence-item={itemId}
+      aria-label={sourceName ? citationAccessibleName(sourceName, page, label) : `Open citation ${label}`}
+      aria-haspopup="dialog"
+      className={className ?? "exhibit-tag"}
+      onClick={(event) => open(itemId, event.currentTarget)}
+    >
+      <span className="sr-only">[</span>
+      {label}
+      <span className="sr-only">]</span>
+    </button>
   );
 }
 
@@ -60,7 +85,7 @@ type Load =
   | { state: "notFound" }
   | { state: "ready"; evidence: EvidenceOpen };
 
-function EvidenceViewerBody({ itemId }: { itemId: string }) {
+function EvidenceViewerBody({ itemId, onCloseAutoFocus }: { itemId: string; onCloseAutoFocus: (event: Event) => void }) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [attempt, setAttempt] = useState(0);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -89,6 +114,7 @@ function EvidenceViewerBody({ itemId }: { itemId: string }) {
         e.preventDefault();
         titleRef.current?.focus();
       }}
+      onCloseAutoFocus={onCloseAutoFocus}
     >
       <div className="sticky top-0 z-10 flex items-start gap-3 border-b border-border bg-paper px-6 py-4">
         <DialogTitle ref={titleRef} tabIndex={-1} className="min-w-0 flex-1 text-base font-semibold leading-6 outline-none">

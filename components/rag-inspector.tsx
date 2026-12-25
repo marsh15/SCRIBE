@@ -3,7 +3,7 @@
 import type { UIMessage } from "@ai-sdk/react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { AlertTriangle, Check, ChevronRight, ExternalLink, Loader2 } from "lucide-react";
-import { CitationLink } from "@/components/evidence-viewer";
+import { CitationLink, EvidenceViewer } from "@/components/evidence-viewer";
 import { useState, useEffect } from "react";
 import {
   countKnowledgeBaseInvocations,
@@ -215,33 +215,35 @@ export function RAGInspector({ messages, status, chatId }: RAGInspectorProps) {
           )}
 
           {exhibits.length > 0 && (
-            <ol aria-label="Exhibits cited in the latest answer" className="space-y-2">
-              {exhibits.map((item, i) => (
-                <li
-                  key={item.label}
-                  className="animate-file-in rounded-md border border-border bg-background p-3 transition-colors duration-150 hover:border-rule"
-                  style={{ animationDelay: `${Math.min(i, 6) * 40}ms` }}
-                >
-                  <div className="flex items-start gap-2.5">
-                    <CitationLink itemId={item.id} label={item.label} sourceName={item.sourceName} page={item.pageStart} className="exhibit-tag ml-0 mt-0.5 shrink-0" />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[13px] font-medium leading-5" title={item.sourceName}>
-                        {item.sourceName}
-                      </p>
-                      <p className="mt-0.5 font-mono text-[11px] leading-4 text-muted-foreground">
-                        {locatorFor(item)}
-                      </p>
+            <EvidenceViewer>
+              <ol aria-label="Exhibits cited in the latest answer" className="space-y-2">
+                {exhibits.map((item, i) => (
+                  <li
+                    key={item.label}
+                    className="animate-file-in rounded-md border border-border bg-background p-3 transition-colors duration-150 hover:border-rule"
+                    style={{ animationDelay: `${Math.min(i, 6) * 40}ms` }}
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <CitationLink itemId={item.id} label={item.label} sourceName={item.sourceName} page={item.pageStart} className="exhibit-tag ml-0 mt-0.5 shrink-0" />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[13px] font-medium leading-5" title={item.sourceName}>
+                          {item.sourceName}
+                        </p>
+                        <p className="mt-0.5 font-mono text-[11px] leading-4 text-muted-foreground">
+                          {locatorFor(item)}
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                  <ExhibitQuote itemId={item.id} />
-                  {item.headingPath.length > 0 && (
-                    <p className="mt-2 border-t border-border pt-2 text-xs leading-5 text-muted-foreground">
-                      {item.headingPath.join(" › ")}
-                    </p>
-                  )}
-                </li>
-              ))}
-            </ol>
+                    <ExhibitQuote itemId={item.id} />
+                    {item.headingPath.length > 0 && (
+                      <p className="mt-2 border-t border-border pt-2 text-xs leading-5 text-muted-foreground">
+                        {item.headingPath.join(" › ")}
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            </EvidenceViewer>
           )}
 
           {showPassages && (

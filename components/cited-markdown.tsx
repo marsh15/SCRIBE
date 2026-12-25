@@ -1,10 +1,11 @@
 "use client";
 
-import ReactMarkdown from "react-markdown";
+import { createContext, useContext, useMemo } from "react";
+import ReactMarkdown, { type Components } from "react-markdown";
 import { AnswerEvidenceInspector } from "@/components/answer-evidence-inspector";
 import type { RagToolResult } from "@/lib/rag-types";
 import { ClaimBadge, VerificationStatus } from "@/components/claim-badge";
-import { CitationLink } from "@/components/evidence-viewer";
+import { CitationLink, EvidenceViewer } from "@/components/evidence-viewer";
 import {
   linkCitations,
   parseCitationHref,
@@ -17,6 +18,7 @@ import {
   parseClaimHref,
   verificationPhase,
   type VerificationData,
+  type VerifiedClaim,
 } from "@/lib/evidence/verification";
 
 /** Marker for a label that no stored evidence item backs. Not a link, not clickable. */
@@ -32,6 +34,44 @@ export function InvalidCitation({ label }: { label: string }) {
     </span>
   );
 }
+
+type AnswerData = { evidence: EvidenceByLabel; verdicts: ReadonlyMap<number, VerifiedClaim> };
+const NO_VERDICTS: AnswerData["verdicts"] = new Map();
+const AnswerContext = createContext<AnswerData>({ evidence: new Map(), verdicts: NO_VERDICTS });
+
+/** A link in an answer is a citation, a claim's verdict (both inserted as links by lib/evidence), or an ordinary link. */
+const AnswerLink: Components["a"] = ({ href, children }) => {
+  const { evidence, verdicts } = useContext(AnswerContext);
+  const claimIndex = parseClaimHref(href);
+  if (claimIndex !== null) {
+    const claim = verdicts.get(claimIndex);
+    return claim ? <ClaimBadge status={claim.status} /> : null;
+  }
+  const cite = parseCitationHref(href);
+  if (cite) {
+    const item = cite.kind === "valid" ? evidence.get(cite.label) : undefined;
+    return item ? (
+      <CitationLink itemId={item.itemId} label={item.label} sourceName={item.sourceName} page={item.page} />
+    ) : (
+      <InvalidCitation label={cite.label} />
+    );
+  }
+  const isInternal = href?.startsWith("/");
+  return (
+    <a href={href} target={isInternal ? undefined : "_blank"} rel={isInternal ? undefined : "noopener noreferrer"} className="font-medium">
+      {children}
+    </a>
+  );
+};
+
+// One constant object: with new component functions on every render, React would rebuild every link of the answer each time,
+// and the reader would lose keyboard focus.
+const COMPONENTS: Components = {
+  a: AnswerLink,
+  // Never load an image from an answer. A hostile document can steer the text, and an image URL is fetched without a
+  // click, so it could send private text to another server.
+  img: ({ alt }) => (alt ? <span>{alt}</span> : null),
+};
 
 /** Assistant markdown with `[E#]` rendered as CitationLink (T23 viewer) when backed by evidence, else as an invalid mark. */
 export function CitedMarkdown({
@@ -51,59 +91,24 @@ export function CitedMarkdown({
   inspectable?: boolean;
   retrievalResults?: RagToolResult[];
 }) {
-  const claims = verification?.state === "done" ? splitClaims(text) : [];
-  const matched = verification?.state === "done" ? matchClaims(claims, verification.claims) : new Map();
   const phase = verificationPhase(streaming, verification);
-  const source = matched.size > 0 ? annotateClaims(text, claims, matched) : text;
+  const { markdown, answer } = useMemo(() => {
+    const claims = verification?.state === "done" ? splitClaims(text) : [];
+    const verdicts = verification?.state === "done" ? matchClaims(claims, verification.claims) : NO_VERDICTS;
+    return {
+      markdown: linkCitations(verdicts.size > 0 ? annotateClaims(text, claims, verdicts) : text, evidence),
+      answer: { evidence, verdicts },
+    };
+  }, [text, evidence, verification]);
   return (
-    <>
-    <ReactMarkdown
-      components={{
-        // Never load an image from an answer. A hostile document can steer the text, and an image URL is fetched without a
-        // click, so it could send private text to another server.
-        img: ({ alt }) => (alt ? <span>{alt}</span> : null),
-        a: ({ href, children, ...props }) => {
-          const claimIndex = parseClaimHref(href);
-          if (claimIndex !== null) {
-            const v = matched.get(claimIndex);
-            return v ? <ClaimBadge status={v.status} /> : null;
-          }
-          const cite = parseCitationHref(href);
-          if (cite?.kind === "valid") {
-            const item = evidence.get(cite.label);
-            if (item) {
-              return (
-                <CitationLink
-                  itemId={item.itemId}
-                  label={item.label}
-                  sourceName={item.sourceName}
-                  page={item.page}
-                />
-              );
-            }
-          }
-          if (cite) return <InvalidCitation label={cite.label} />;
-          const isInternal = href?.startsWith("/");
-          return (
-            <a
-              href={href}
-              target={isInternal ? undefined : "_blank"}
-              rel={isInternal ? undefined : "noopener noreferrer"}
-              className="font-medium"
-              {...props}
-            >
-              {children}
-            </a>
-          );
-        },
-      }}
-    >
-      {linkCitations(source, evidence)}
-    </ReactMarkdown>
-    {verification || phase === "generating" ? <VerificationStatus phase={phase} data={verification} /> : null}
-    {(inspectable ?? (!!evidence.size || !!verification || streaming)) && (
-      <AnswerEvidenceInspector evidence={evidence} verification={verification} streaming={streaming} retrievalResults={retrievalResults} />
-    )}
-    </>
+    <EvidenceViewer>
+      <AnswerContext value={answer}>
+        <ReactMarkdown components={COMPONENTS}>{markdown}</ReactMarkdown>
+      </AnswerContext>
+      {verification || phase === "generating" ? <VerificationStatus phase={phase} data={verification} /> : null}
+      {(inspectable ?? (!!evidence.size || !!verification || streaming)) && (
+        <AnswerEvidenceInspector evidence={evidence} verification={verification} streaming={streaming} retrievalResults={retrievalResults} />
+      )}
+    </EvidenceViewer>
   );
 }
