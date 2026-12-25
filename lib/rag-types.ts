@@ -90,8 +90,19 @@ export type RagToolResult = {
 
 export function extractRagToolResult(output: unknown): RagToolResult | null {
   if (!output || typeof output !== "object") return null;
-  const candidate = output as Partial<RagToolResult>;
+  const candidate = output as Partial<Omit<RagToolResult, "type">> & { type?: string; value?: unknown };
+  // Chats saved before 2026-12-25 hold the legacy engine's result inside the AI SDK's `{ type: "json", value }` wrapper.
+  if (candidate.type === "json") return extractRagToolResult(candidate.value);
   if (candidate.type !== RAG_TOOL_RESULT_TYPE) return null;
   if (!Array.isArray(candidate.chunks) || !candidate.timings) return null;
   return candidate as RagToolResult;
+}
+
+/**
+ * The failed search of a turn that has no evidence at all because the search was down. Nothing the model wrote in such a
+ * turn may be shown or stored (INV-16). A turn whose other search did find evidence has a normal, cited answer.
+ */
+export function searchOutage(results: readonly RagToolResult[]): RagToolResult | undefined {
+  if (results.some((result) => result.status === "retrieved")) return undefined;
+  return results.find((result) => result.status === "unavailable");
 }

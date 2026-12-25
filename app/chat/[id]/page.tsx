@@ -140,6 +140,9 @@ function ChatInterface({
     () =>
       new DefaultChatTransport({
         api: `/api/chat?chatId=${chatId}`,
+        // The server keeps the conversation and reads only the new question. Sending the whole thread, search results
+        // included, would make a long chat hit the request size limit and stop working.
+        prepareSendMessagesRequest: ({ messages }) => ({ body: { messages: messages.slice(-1) } }),
       }),
     [chatId],
   );

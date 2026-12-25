@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 
-import { readFileSync } from "node:fs";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -12,8 +11,8 @@ vi.mock("@/lib/env", () => ({
 
 import { CitedMarkdown } from "@/components/cited-markdown";
 import { RetrievalDetails } from "@/components/rag-inspector";
-import { ensureStructuredAnswer } from "@/lib/chat-answer";
 import { buildSystemPrompt } from "@/lib/chat-prompt";
+import { finishAnswer } from "@/lib/chat/finished-answer";
 import { collectEvidenceByLabel, linkCitations, parseCitationHref } from "@/lib/evidence/citations";
 import {
   buildPythonToolResult,
@@ -181,13 +180,9 @@ describe("labels are unique across the searches of one turn", () => {
 });
 
 describe("answer shaping and prompts", () => {
-  it("has no fabricated Sources fallback", () => {
-    const out = ensureStructuredAnswer("Leave is 25 days [E1].");
-    expect(out).not.toMatch(/No source links were generated/i);
-    expect(out).not.toMatch(/##\s*Sources/);
-    expect(out).toContain("## Answer");
-    expect(readFileSync("app/api/chat/route.ts", "utf8")).not.toContain("No source links were generated");
-    expect(readFileSync("lib/chat-answer.ts", "utf8").replace(/\/\*[\s\S]*?\*\//, "")).not.toContain("No source links");
+  it("stores the answer exactly as it was streamed, with nothing added", () => {
+    const answer = finishAnswer({ text: "Leave is 25 days [E1].", finishReason: "stop", steps: [] });
+    expect(answer).toMatchObject({ content: "Leave is 25 days [E1].", parts: [{ type: "text", text: "Leave is 25 days [E1]." }] });
   });
 
   it("the evidence prompt enforces labelled-only answers, disagreement handling and plain insufficiency", () => {

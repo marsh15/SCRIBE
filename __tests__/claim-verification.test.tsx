@@ -224,7 +224,7 @@ describe("streamWithVerification", () => {
   it("emits the answer, then verifying, then the result with the same part id, then finish", async () => {
     const out = (await drain(streamWithVerification({
       modelStream: model(textChunks),
-      finished: Promise.resolve({ text: "Hi there friend.", messageId: "m1" }),
+      finished: Promise.resolve({ text: "Hi there friend.", messageId: "m1", searches: [] }),
       verify: async () => ({ state: "done", claims: [] }),
     }))) as Array<{ type: string; id?: string; data?: { state: string } }>;
     const types = out.map((c) => c.type);
@@ -238,7 +238,7 @@ describe("streamWithVerification", () => {
   it("a throwing verifier becomes unavailable and the stream still finishes", async () => {
     const out = (await drain(streamWithVerification({
       modelStream: model(textChunks),
-      finished: Promise.resolve({ text: "Hi there friend." }),
+      finished: Promise.resolve({ text: "Hi there friend.", searches: [] }),
       verify: async () => { throw new Error("boom"); },
     }))) as Array<{ type: string; data?: { state: string } }>;
     expect(out.filter((c) => c.type === "data-verification").map((c) => c.data!.state)).toEqual(["verifying", "unavailable"]);
@@ -262,9 +262,9 @@ describe("streamWithVerification", () => {
     expect(verify).not.toHaveBeenCalled();
   });
 
-  it("skips verification for unavailable-search turns and for turns that never finish", async () => {
+  it("skips verification for turns without an answer and for turns that never finish", async () => {
     const verify = vi.fn();
-    const a = (await drain(streamWithVerification({ modelStream: model(textChunks), finished: Promise.resolve({ text: "x y z", skip: true }), verify }))) as Array<{ type: string }>;
+    const a = (await drain(streamWithVerification({ modelStream: model(textChunks), finished: Promise.resolve(null), verify }))) as Array<{ type: string }>;
     const b = (await drain(streamWithVerification({ modelStream: model(textChunks), finished: new Promise(() => {}), verify, graceMs: 10 }))) as Array<{ type: string }>;
     expect(verify).not.toHaveBeenCalled();
     expect(a.some((c) => c.type === "data-verification") || b.some((c) => c.type === "data-verification")).toBe(false);

@@ -8,6 +8,7 @@ import { CitedMarkdown } from "@/components/cited-markdown";
 import { collectEvidenceByLabel } from "@/lib/evidence/citations";
 import { verificationFromParts, type VerificationData } from "@/lib/evidence/verification";
 import { getMessageRagResults } from "@/lib/chat-tools";
+import { searchOutage } from "@/lib/rag-types";
 import { cn } from "@/lib/utils";
 
 export function messageText(message: UIMessage) {
@@ -79,13 +80,15 @@ export function AnswerEntry({
   streaming: boolean;
   storedVerification?: VerificationData;
 }) {
-  const text = messageText(message);
+  const retrievalResults = getMessageRagResults(message);
+  // The same rule the server applies before it stores the answer, so a live answer and its reloaded copy never differ.
+  const text = searchOutage(retrievalResults)?.message ?? messageText(message);
   return (
     <article aria-label="Answer" className="mt-5 animate-file-in">
       <div className={cn("answer-prose", streaming && !text && "text-muted-foreground")}>
         <CitedMarkdown
           inspectable
-          retrievalResults={getMessageRagResults(message)}
+          retrievalResults={retrievalResults}
           evidence={collectEvidenceByLabel(message.parts)}
           verification={verificationFromParts(message.parts) ?? storedVerification}
           streaming={streaming}
