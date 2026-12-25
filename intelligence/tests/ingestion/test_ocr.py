@@ -3,6 +3,7 @@ and the scanned corpus fixture against its golden quotes. No database, no networ
 from __future__ import annotations
 
 import base64
+import io
 import json
 import math
 import struct
@@ -11,6 +12,7 @@ import httpx
 import pytest
 from _helpers import CORPUS, GOLDEN
 from _pdfbuild import build_pdf, page_stream
+from PIL import Image
 from scribe_eval.normalize import normalize
 from scribe_ingest import IngestError, parse
 from scribe_ingest.chunking import STRUCTURAL_V1, chunk_document
@@ -223,3 +225,22 @@ async def test_gemini_client_never_returns_a_cut_off_page_as_if_it_were_complete
     with pytest.raises(OcrError) as e:
         await c.transcribe(b"\x89PNG", page=3)
     assert e.value.code == "INVALID_REQUEST" and "page 3" in e.value.message and "tenant" not in e.value.message
+
+
+def _picture(data: bytes):
+    return Image.open(io.BytesIO(render_page_png(data, 1))).convert("L")
+
+
+def test_values_typed_into_a_scanned_form_are_in_the_picture():
+    field = b"<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /V (Asha Rao) /F 4 /DA (/F1 12 Tf 0 g) /Rect [160 735 300 750] >>"
+    pdf = build_pdf([page_stream([(60, 100, 10, "Full name")])], page_extra={1: "/Annots [{0}]"}, objects=[field])
+    form = b"/Pages 2 0 R /AcroForm << /Fields [8 0 R] /NeedAppearances true /DR << /Font << /F1 3 0 R >> >> >>"
+    picture = _picture(pdf.replace(b"/Pages 2 0 R", form, 1))
+    scale = picture.width / 595
+    inside = picture.crop(tuple(round(v * scale) for v in (160, 92, 300, 107)))
+    assert inside.getextrema()[0] < 100  # something dark is drawn there
+
+
+def test_the_picture_of_a_poster_is_limited():
+    pdf = build_pdf([page_stream([(60, 100, 10, "Poster")])]).replace(b"[0 0 595 842]", b"[0 0 9000 14000]")
+    assert max(_picture(pdf).size) <= 5001

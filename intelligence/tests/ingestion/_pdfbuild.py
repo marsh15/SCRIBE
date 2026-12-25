@@ -45,8 +45,10 @@ def page_stream(
     return "\n".join(out)
 
 
-def build_pdf(pages: list[str], *, user_password: str | None = None, with_image_on: set[int] = frozenset()) -> bytes:
-    """pages: content-stream strings. `with_image_on`: 1-based pages that need /Im0 resource."""
+def build_pdf(pages: list[str], *, user_password: str | None = None, with_image_on: set[int] = frozenset(),
+              page_extra: dict[int, str] | None = None, objects: list[bytes] = ()) -> bytes:
+    """pages: content-stream strings. `with_image_on`: 1-based pages that need /Im0 resource. `page_extra`: raw entries for a
+    page's dictionary, `objects`: raw objects; the first is {0} in `page_extra` and in the objects themselves."""
     objs: dict[int, bytes] = {}
     n = len(pages)
     objs[1] = b"<< /Type /Catalog /Pages 2 0 R >>"
@@ -69,6 +71,18 @@ def build_pdf(pages: list[str], *, user_password: str | None = None, with_image_
         ).encode()
         body = content.encode("cp1252")
         objs[st] = b"<< /Length %d >>\nstream\n" % len(body) + body + b"\nendstream"
+    first = max(objs) + 1
+
+    def refer(raw: str) -> bytes:
+        for k in range(len(objects)):
+            raw = raw.replace("{%d}" % k, f"{first + k} 0 R")
+        return raw.encode("latin-1")
+
+    for k, raw in enumerate(objects):
+        objs[first + k] = refer(raw.decode("latin-1"))
+    for number, raw in (page_extra or {}).items():
+        page = 6 + 2 * (number - 1)
+        objs[page] = objs[page].removesuffix(b" >>") + b" " + refer(raw) + b" >>"
     trailer_extra = ""
     if user_password is not None:
         p = -44

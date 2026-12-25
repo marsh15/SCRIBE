@@ -1,7 +1,6 @@
 """OCR for scanned PDF pages (T21; DESIGN D6, D21, INV-7, INV-13).
 
-A page needs OCR when `parse_pdf` finds fewer than 25 non-space characters on it AND an image (`needs_ocr_pages`).
-Such a page is rendered with pypdfium2 at 150 DPI and transcribed by Gemini 2.5 Flash through an injectable `OcrClient`.
+`parse_pdf` decides which pages need OCR (`needs_ocr_pages`; the rules are at the top of `pdf.py`). Such a page is rendered with pypdfium2 at 150 DPI and transcribed by Gemini 2.5 Flash through an injectable `OcrClient`.
 The transcription becomes ordinary `paragraph` blocks with `ocr=True`, the page number known and `bbox=None` (we do not
 know where on the page the text sat; INV-7: nothing is invented).
 
@@ -35,6 +34,7 @@ from .model import Block, ParsedDocument, assemble
 
 OCR_MODEL = "gemini-2.5-flash"
 OCR_DPI = 150
+MAX_OCR_PIXELS = 5000  # longest side; a poster at 150 DPI would need more memory than a function has
 MAX_OCR_PAGES = 50  # DESIGN D21
 OCR_PAGES_PER_STEP = 8  # bounded work per leased invocation (each page is one render + one model call)
 MAX_OCR_PAGE_CHARS = 30_000
@@ -81,9 +81,10 @@ def render_page_png(data: bytes, page: int, dpi: int = OCR_DPI) -> bytes:
 
     pdf = pdfium.PdfDocument(data)
     try:
+        pdf.init_forms()  # without this the values typed into a form are not in the picture
         pg = pdf[page - 1]
         try:
-            bitmap = pg.render(scale=dpi / 72)
+            bitmap = pg.render(scale=min(dpi / 72, MAX_OCR_PIXELS / max(pg.get_size())))
             try:
                 buf = io.BytesIO()
                 bitmap.to_pil().convert("RGB").save(buf, format="PNG")
