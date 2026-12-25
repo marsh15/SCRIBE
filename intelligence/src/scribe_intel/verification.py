@@ -54,6 +54,7 @@ import psycopg
 from scribe_ingest.indexer import _begin
 
 from .evidence import read_evidence_bundle
+from .retrieval.queries import WORKSPACE
 
 log = logging.getLogger("scribe.verify")
 
@@ -184,7 +185,7 @@ def quote_matches_blocks(quote: str, slices: Sequence[str]) -> bool:
     return pos == len(quote)
 
 
-_DETAIL = """
+_DETAIL = f"""
 select e.id, e.bundle_id, e.label, e.source_version_id, e.quote_hash, e.quote,
        c.id, c.source_version_id, c.content,
        coalesce((select jsonb_agg(
@@ -192,11 +193,11 @@ select e.id, e.bundle_id, e.label, e.source_version_id, e.quote_hash, e.quote,
                          else substring(b.text from s.char_start + 1 for s.char_end - s.char_start) end
                     order by b.block_index, s.char_start, s.char_end)
                  from chunk_source_spans s
-                 join document_blocks b on b.id = s.block_id and b.workspace_id = %(w)s
-                 where s.chunk_id = c.id and s.workspace_id = %(w)s), '[]'::jsonb)
+                 join document_blocks b on b.id = s.block_id and b.workspace_id = {WORKSPACE}
+                 where s.chunk_id = c.id and s.workspace_id = {WORKSPACE}), '[]'::jsonb)
 from evidence_items e
-left join chunks c on c.id = e.chunk_id and c.workspace_id = %(w)s
-where e.workspace_id = %(w)s and e.bundle_id = any(%(b)s)
+left join chunks c on c.id = e.chunk_id and c.workspace_id = {WORKSPACE}
+where e.workspace_id = {WORKSPACE} and e.bundle_id = any(%(b)s)
 """
 
 

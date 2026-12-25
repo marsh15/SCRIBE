@@ -350,13 +350,16 @@ def test_cross_workspace_leak_fails_r2_end_to_end(env, c_baseline, capsys, monke
     before = gate_workspaces()
     from scribe_intel.retrieval import dense, lexical, queries
 
-    leaky_joins = (queries.SCOPE_JOINS.replace(" and g.workspace_id = %(w)s", "")
-                   .replace(" and ai.workspace_id = %(w)s", "").replace(" and f.workspace_id = %(w)s", ""))
-    assert leaky_joins != queries.SCOPE_JOINS
-    real_where = queries.scope_where
+    leaky_joins, real_where = queries.SCOPE_JOINS, queries.scope_where
+    for table in ("g", "ai", "f"):
+        predicate = f" and {table}.workspace_id = {queries.WORKSPACE}"
+        assert predicate in leaky_joins
+        leaky_joins = leaky_joins.replace(predicate, "")
+    of_chunk = f"c.workspace_id = {queries.WORKSPACE}"
+    assert of_chunk in real_where(None)
     for mod in (dense, lexical):
         monkeypatch.setattr(mod, "SCOPE_JOINS", leaky_joins)
-        monkeypatch.setattr(mod, "scope_where", lambda *a, **k: real_where(*a, **k).replace("c.workspace_id = %(w)s", "true"))
+        monkeypatch.setattr(mod, "scope_where", lambda *a, **k: real_where(*a, **k).replace(of_chunk, "true"))
     rc = check(env, "--profile", "hybrid-rrf", baseline=c_baseline)
     out = capsys.readouterr().out
     assert rc == 1

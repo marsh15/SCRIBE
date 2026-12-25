@@ -24,8 +24,8 @@ from typing import Literal, Sequence
 
 import psycopg
 
-from .queries import (CANDIDATE_COLUMNS, SCOPE_JOINS, in_transaction, row_to_candidate, scope_params, scope_where,
-                      vec_literal)
+from .queries import (CANDIDATE_COLUMNS, SCOPE_JOINS, WORKSPACE, in_transaction, row_to_candidate, scope_params,
+                      scope_where, vec_literal)
 from .types import Candidate
 
 DenseMode = Literal["exact", "ann", "auto"]
@@ -75,7 +75,7 @@ def dense_sql(mode: Literal["exact", "ann"], source_filter: bool) -> str:
 from chunk_embeddings_1536 e
   join chunks c on c.id = e.chunk_id
   {SCOPE_JOINS}
-  where e.workspace_id = %(w)s and {where}
+  where e.workspace_id = {WORKSPACE} and {where}
   order by {dist} + 0, f.name collate "C", c.content_hash, c.id
   limit %(k)s"""
     # ann: the eligibility filter is an uncorrelated `= ANY (ARRAY(subquery))` qual on the embeddings scan itself
@@ -85,7 +85,7 @@ from chunk_embeddings_1536 e
     return f"""with ann as materialized (
   select e.chunk_id, {dist} as dist
   from chunk_embeddings_1536 e
-  where e.workspace_id = %(w)s and e.chunk_id = any (array(
+  where e.workspace_id = {WORKSPACE} and e.chunk_id = any (array(
     select c.id from chunks c {SCOPE_JOINS} where {where}))
   order by {dist}
   limit %(k)s)
@@ -147,7 +147,7 @@ async def legacy_dense_search(
 from chunk_embeddings_3072 e
   join chunks c on c.id = e.chunk_id
   {SCOPE_JOINS}
-  where e.workspace_id = %(w)s and {scope_where(source_ids, children_only=False)} and {sim} > %(t)s
+  where e.workspace_id = {WORKSPACE} and {scope_where(source_ids, children_only=False)} and {sim} > %(t)s
   order by {sim} desc, c.id
   limit %(k)s"""
     params = {**scope_params(workspace_id, index_profile_id, source_ids), "q": vec_literal(query_vec),

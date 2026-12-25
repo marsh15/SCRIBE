@@ -35,6 +35,7 @@ import psycopg
 
 from .retrieval.packing import PackedContext
 from .retrieval.profiles import GateConfig
+from .retrieval.queries import WORKSPACE
 
 ANSWERABLE = "ANSWERABLE"
 INSUFFICIENT_EVIDENCE = "INSUFFICIENT_EVIDENCE"
@@ -120,10 +121,10 @@ def plan_items(packed: PackedContext | None, start: int) -> list[ItemDraft]:
     return drafts
 
 
-_HEADINGS = """
+_HEADINGS = f"""
 select distinct on (s.chunk_id) s.chunk_id, b.heading_path
-from chunk_source_spans s join document_blocks b on b.id = s.block_id and b.workspace_id = %(w)s
-where s.workspace_id = %(w)s and s.chunk_id = any(%(c)s)
+from chunk_source_spans s join document_blocks b on b.id = s.block_id and b.workspace_id = {WORKSPACE}
+where s.workspace_id = {WORKSPACE} and s.chunk_id = any(%(c)s)
 order by s.chunk_id, b.block_index
 """
 

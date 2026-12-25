@@ -19,18 +19,25 @@ from .types import Candidate, Method
 
 MAX_QUERY_CHARS = 2000
 
+# The workspace of the request, hidden from the query planner. It would look the id up in the table statistics, which do not
+# know a new workspace until the next ANALYZE (after a tenth of the table has changed), and for an id they do not know it
+# expects ONE row. It then compares every row of one table with every row of the next: 8 to 18 s for a search over 3,000
+# passages. Behind a subquery every workspace is expected to have the average size, and the same search takes 0.1 s. Write it
+# like this in every statement that joins tables. Migration 0025 does the same for the row-level security policies.
+WORKSPACE = "(select %(w)s::uuid)"
+
 # FROM-clause tail that follows `chunks c`. Parameters: %(w)s workspace uuid, %(p)s index profile uuid.
-SCOPE_JOINS = """
-  join index_generations g on g.id = c.generation_id and g.workspace_id = %(w)s
+SCOPE_JOINS = f"""
+  join index_generations g on g.id = c.generation_id and g.workspace_id = {WORKSPACE}
        and g.status = 'ACTIVE' and g.index_profile_id = %(p)s and g.source_version_id = c.source_version_id
   join active_indexes ai on ai.generation_id = g.id and ai.source_id = g.source_id
-       and ai.index_profile_id = g.index_profile_id and ai.workspace_id = %(w)s
-  join files f on f.id = g.source_id and f.workspace_id = %(w)s and f.deleted_at is null
+       and ai.index_profile_id = g.index_profile_id and ai.workspace_id = {WORKSPACE}
+  join files f on f.id = g.source_id and f.workspace_id = {WORKSPACE} and f.deleted_at is null
 """
 
 
 def scope_where(source_ids: Sequence[int] | None, *, children_only: bool = True) -> str:
-    parts = ["c.workspace_id = %(w)s"]
+    parts = [f"c.workspace_id = {WORKSPACE}"]
     if children_only:
         parts.append("c.parent_id is not null")
     if source_ids is not None:

@@ -132,7 +132,7 @@ If the reranker fails, the fused order is used and the result is marked `degrade
 
 ### B5. Invariants
 
-- **INV-1** Every read or write of workspace data runs with a server-derived workspace context; no context returns zero rows (policies compare against `NULLIF(current_setting('app.workspace_id', true), '')::uuid`).
+- **INV-1** Every read or write of workspace data runs with a server-derived workspace context; no context returns zero rows (policies compare against `NULLIF(current_setting('app.workspace_id', true), '')::uuid`, inside a subquery so that the planner does not expect a new workspace to be empty, see migration 0025).
 - **INV-2** Workspace, deletion, and active-generation filters sit inside each SQL query before `LIMIT`.
 - **INV-3** Retrieval reads only chunks from generations listed in `active_indexes` for the profile's index profile, and only from sources that are not deleted.
 - **INV-4** At most one active generation per `(source, index profile)`, switched in one transaction.
