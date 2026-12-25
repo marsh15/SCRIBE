@@ -22,6 +22,7 @@ import {
   History,
 } from "lucide-react";
 import { ThreePaneLayout } from "@/components/three-pane-layout";
+import { cn } from "@/lib/utils";
 import { describeIntake, useSourceUpload, type IntakeOutcome } from "@/hooks/useSourceUpload";
 
 type SourceRow = Extract<Awaited<ReturnType<typeof getFiles>>, { ok: true }>["data"][number];
@@ -148,9 +149,6 @@ export default function DocumentUpload() {
     reset: resetUpload,
   } = useSourceUpload();
   const isUploading = sourceUpload.status === "reserving" || sourceUpload.status === "uploading";
-  const hasPendingIngestion = isUploading || files.some((file) =>
-    ["uploading", "queued", "processing", "retrying"].includes(file.status)
-  );
 
   const fetchFiles = useCallback(async () => {
     const generation = ++filesRequest.current;
@@ -359,7 +357,7 @@ export default function DocumentUpload() {
   };
 
   return (
-    <ThreePaneLayout status={hasPendingIngestion ? "submitted" : "ready"}>
+    <ThreePaneLayout>
       <div className="flex flex-col h-full relative bg-background">
         {/* Header Bar */}
         <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border px-5 sm:px-8">
@@ -480,63 +478,51 @@ export default function DocumentUpload() {
 
               {/* Status Messages */}
               {message && (
-                <div className="mt-4 animate-in fade-in slide-in-from-bottom-2 duration-300">
-                  <Alert
-                    variant={
-                      message.type === "error" ? "destructive" : "default"
-                    }
-                    className={`relative rounded-md border ${message.type === "success" ? "border-ok/40 bg-ok/5" : message.type === "warning" ? "border-warn/40 bg-warn/5" : ""}`}
+                <Alert
+                  role={message.type === "error" ? "alert" : "status"}
+                  variant={message.type === "error" ? "destructive" : "default"}
+                  className={cn(
+                    "mt-4 animate-in rounded-md pr-12 fade-in slide-in-from-bottom-2 duration-300",
+                    message.type === "success" && "border-ok/40 bg-ok/5",
+                    message.type === "warning" && "border-warn/40 bg-warn/5",
+                  )}
+                >
+                  {message.type === "success" ? (
+                    <CheckCircle2 className="text-ok!" aria-hidden="true" />
+                  ) : (
+                    <AlertCircle aria-hidden="true" />
+                  )}
+                  <AlertTitle className="font-semibold">
+                    {message.type === "error"
+                      ? "Source intake error"
+                      : message.type === "warning"
+                        ? "Indexing needs attention"
+                        : "Source queued"}
+                  </AlertTitle>
+                  <AlertDescription className="break-words">{message.text}</AlertDescription>
+                  <button
+                    type="button"
+                    onClick={() => setMessage(null)}
+                    className="absolute right-1 top-1 grid size-11 place-items-center rounded-sm text-muted-foreground transition-colors hover:text-foreground"
+                    aria-label="Dismiss upload message"
                   >
-                    <div className="flex items-start gap-2 w-full">
-                      {message.type === "success" ? (
-                        <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-ok" />
-                      ) : (
-                        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                      )}
-                      <div className="flex-1 min-w-0">
-                        <AlertTitle className="text-sm font-semibold">
-                          {message.type === "error"
-                            ? "Source intake error"
-                            : message.type === "warning"
-                              ? "Indexing needs attention"
-                              : "Source queued"}
-                        </AlertTitle>
-                        <AlertDescription className="font-sans text-sm mt-1 break-words">
-                          {message.text}
-                        </AlertDescription>
-                      </div>
-                      <button
-                        onClick={() => setMessage(null)}
-                        className="-m-2 grid size-9 shrink-0 place-items-center rounded-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                        aria-label="Dismiss upload message"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </Alert>
-                </div>
+                    <X className="size-3.5" aria-hidden="true" />
+                  </button>
+                </Alert>
               )}
             </section>
 
             {filesState.status === "error" && (
-              <Alert variant="destructive" className="rounded-md border" role="alert">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <AlertTitle className="text-sm font-semibold">Could not refresh your sources</AlertTitle>
-                    <AlertDescription className="mt-1 font-sans text-sm">
-                      {filesState.error}
-                      {files.length > 0 ? " The list below may be out of date." : ""}
-                    </AlertDescription>
-                  </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="min-h-11 shrink-0 rounded-md px-4 text-xs"
-                    onClick={() => void fetchFiles()}
-                  >
+              <Alert variant="destructive" className="rounded-md">
+                <AlertCircle aria-hidden="true" />
+                <AlertTitle className="font-semibold">Could not refresh your sources</AlertTitle>
+                <AlertDescription>
+                  {filesState.error}
+                  {files.length > 0 ? " The list below may be out of date." : ""}
+                  <Button variant="outline" size="sm" className="mt-2 min-h-11 rounded-md px-4 text-xs" onClick={() => void fetchFiles()}>
                     Try again
                   </Button>
-                </div>
+                </AlertDescription>
               </Alert>
             )}
 

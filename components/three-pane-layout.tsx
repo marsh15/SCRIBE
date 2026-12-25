@@ -285,7 +285,7 @@ export function ThreePaneLayout({
             <ResizeHandle />
 
             <Panel id="main" defaultSize={`${layout.main}%`} minSize="40%">
-              <div ref={attachChatHost} className="flex h-full min-w-0 flex-col overflow-hidden bg-background" />
+              <main ref={attachChatHost} className="flex h-full min-w-0 flex-col overflow-hidden bg-background" />
             </Panel>
 
             <ResizeHandle />
