@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { SiteFooter, SiteHeader } from "@/components/site-chrome";
 import { flags } from "@/lib/flags";
 import { PlanComparison } from "./plan-comparison";
+
+export const metadata: Metadata = { title: "Pricing" };
 
 export default function PricingPage() {
   return (
@@ -15,8 +18,8 @@ export default function PricingPage() {
           <p className="mt-4 text-muted-foreground">
             Try Scribe with a free account. This portfolio deployment has billing disabled.
           </p>
-          <Link href="/sign-in" className="mt-6 inline-flex min-h-11 items-center rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground">
-            Sign in to Scribe
+          <Link href="/chat" className="mt-6 inline-flex min-h-11 items-center rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground">
+            Open workspace
           </Link>
         </main>
       )}

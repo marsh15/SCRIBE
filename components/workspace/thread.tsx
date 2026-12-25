@@ -9,6 +9,7 @@ import { collectEvidenceByLabel } from "@/lib/evidence/citations";
 import { verificationFromParts, type VerificationData } from "@/lib/evidence/verification";
 import { getMessageRagResults } from "@/lib/chat-tools";
 import { searchOutage } from "@/lib/rag-types";
+import { isIndexing, useSources } from "@/components/sources-context";
 import { cn } from "@/lib/utils";
 
 export function messageText(message: UIMessage) {
@@ -333,6 +334,32 @@ export function AskEmptyState({
   onPick: (prompt: string) => void;
   disabled?: boolean;
 }) {
+  const { files, loaded, error } = useSources();
+  // Nothing can be answered yet, so point at the step that comes first instead of offering questions.
+  if (loaded && !error && !files.some((file) => file.status === "ready")) {
+    const indexing = files.some((file) => isIndexing(file.status));
+    return (
+      <div className="pt-[8vh]">
+        <h2 className="text-[28px] font-semibold leading-tight tracking-[-0.022em] text-balance">
+          {indexing ? "Your sources are being indexed." : files.length > 0 ? "None of your sources can be searched." : "Add a source first."}
+        </h2>
+        <p className="mt-3 max-w-[56ch] text-[15px] leading-7 text-muted-foreground text-pretty">
+          {indexing
+            ? "Questions can be answered as soon as one of them shows Ready. This page updates by itself."
+            : files.length > 0
+              ? "Indexing failed for each of them. The reason is shown beside the source, where you can also retry it."
+              : "Answers cite only your own documents, and there are none yet. Add a PDF, Word, Markdown, text or CSV file to begin."}
+        </p>
+        <Link
+          href="/upload"
+          className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
+        >
+          <FileUp className="size-4" aria-hidden="true" />
+          {files.length > 0 ? "See your sources" : "Add a source"}
+        </Link>
+      </div>
+    );
+  }
   return (
     <div className="pt-[8vh] animate-file-in">
       <h2 className="text-[28px] font-semibold leading-tight tracking-[-0.022em] text-balance">
@@ -365,9 +392,9 @@ export function AskEmptyState({
 
       <p className="mt-6 flex items-center gap-2 text-sm text-muted-foreground">
         <FileUp className="size-4" aria-hidden="true" />
-        Nothing to search yet?
+        Not in your sources?
         <Link href="/upload" className="font-medium text-foreground underline decoration-rule hover:decoration-foreground">
-          Add a source
+          Add another
         </Link>
       </p>
     </div>

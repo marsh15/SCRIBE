@@ -146,15 +146,16 @@ const badge = "rounded-sm bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-fo
 
 export const OCR_WARNING = "OCR text — verify against original";
 
-function BlockLine({ block }: { block: StructureBlock }) {
+function BlockLine({ block, paged }: { block: StructureBlock; paged: boolean }) {
+  const where = [
+    block.page !== null ? `p. ${block.page}` : paged ? "page unavailable" : null,
+    block.rowNumber !== null ? `row ${block.rowNumber}` : null,
+  ].filter(Boolean);
   return (
     <li className="py-1.5" data-testid="block" data-ocr={block.ocr ? "true" : "false"}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className={badge}>{block.type}</span>
-        <span className="font-mono text-xs text-muted-foreground">
-          {block.page === null ? "page unavailable" : `p. ${block.page}`}
-          {block.rowNumber !== null ? `, row ${block.rowNumber}` : ""}
-        </span>
+        {where.length > 0 && <span className="font-mono text-xs text-muted-foreground">{where.join(", ")}</span>}
         {block.ocr && (
           <span
             className="rounded-sm border border-amber-500/40 bg-amber-50/60 px-1.5 py-0.5 text-xs text-amber-700 dark:bg-amber-950/20 dark:text-amber-400"
@@ -174,7 +175,7 @@ function BlockLine({ block }: { block: StructureBlock }) {
   );
 }
 
-function Section({ node }: { node: BlockTreeNode }) {
+function Section({ node, paged }: { node: BlockTreeNode; paged: boolean }) {
   return (
     <li data-testid="section" data-depth={node.depth}>
       <p className="mt-2 font-semibold tracking-[-0.02em] text-base text-foreground" role="heading" aria-level={Math.min(6, node.depth + 2)}>
@@ -184,14 +185,14 @@ function Section({ node }: { node: BlockTreeNode }) {
         {node.blocks.length > 0 && (
           <ul className="divide-y divide-border/30">
             {node.blocks.map((b) => (
-              <BlockLine key={b.id} block={b} />
+              <BlockLine key={b.id} block={b} paged={paged} />
             ))}
           </ul>
         )}
         {node.children.length > 0 && (
           <ul>
             {node.children.map((child, i) => (
-              <Section key={`${child.title}-${i}`} node={child} />
+              <Section key={`${child.title}-${i}`} node={child} paged={paged} />
             ))}
           </ul>
         )}
@@ -200,7 +201,8 @@ function Section({ node }: { node: BlockTreeNode }) {
   );
 }
 
-export function StructurePanel({ load }: { load: PageLoader<StructureBlock> }) {
+/** `paged`: the file format has pages, so a block without one is worth pointing out. */
+export function StructurePanel({ load, paged = true }: { load: PageLoader<StructureBlock>; paged?: boolean }) {
   const state = usePagedList(load);
   const tree = buildBlockTree(state.items);
   return (
@@ -208,14 +210,14 @@ export function StructurePanel({ load }: { load: PageLoader<StructureBlock> }) {
       {tree.blocks.length > 0 && (
         <ul className="divide-y divide-border/30" data-testid="structure-tree">
           {tree.blocks.map((b) => (
-            <BlockLine key={b.id} block={b} />
+            <BlockLine key={b.id} block={b} paged={paged} />
           ))}
         </ul>
       )}
       {tree.children.length > 0 && (
         <ul data-testid={tree.blocks.length === 0 ? "structure-tree" : undefined}>
           {tree.children.map((child, i) => (
-            <Section key={`${child.title}-${i}`} node={child} />
+            <Section key={`${child.title}-${i}`} node={child} paged={paged} />
           ))}
         </ul>
       )}
@@ -232,8 +234,9 @@ const KINDS: Array<{ id: ChunkKind; label: string }> = [
   { id: "child", label: "Children" },
 ];
 
-function ChunkCard({ chunk }: { chunk: ChunkView }) {
-  const pages = describePages(chunk.spans);
+function ChunkCard({ chunk, paged }: { chunk: ChunkView; paged: boolean }) {
+  const pages = describePages(chunk.spans) ?? (paged ? "page unavailable" : null);
+  const spans = chunk.spans.map((span) => describeSpan(span, paged)).filter(Boolean);
   return (
     <li className="rounded-sm border border-border/50 bg-card p-3" data-testid="chunk" data-kind={chunk.kind}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -243,16 +246,18 @@ function ChunkCard({ chunk }: { chunk: ChunkView }) {
         {chunk.kind === "parent" && chunk.childCount !== null && (
           <span className="font-mono text-xs text-muted-foreground">{chunk.childCount} children</span>
         )}
-        <span className="font-mono text-xs text-muted-foreground" data-testid="chunk-pages">
-          {pages ?? "page unavailable"}
-        </span>
+        {pages && (
+          <span className="font-mono text-xs text-muted-foreground" data-testid="chunk-pages">
+            {pages}
+          </span>
+        )}
       </div>
       {chunk.headingText && <p className="mt-1 font-semibold tracking-[-0.02em] text-sm text-foreground">{chunk.headingText}</p>}
-      {chunk.spans.length > 0 && (
+      {spans.length > 0 && (
         <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5" aria-label="Source spans" data-testid="chunk-spans">
-          {chunk.spans.map((span, i) => (
+          {spans.map((span, i) => (
             <li key={i} className="font-mono text-xs text-muted-foreground">
-              {describeSpan(span)}
+              {span}
             </li>
           ))}
         </ul>
@@ -268,8 +273,10 @@ function ChunkCard({ chunk }: { chunk: ChunkView }) {
 export function ChunksPanel({
   makeLoader,
   legacyChunks,
+  paged = true,
 }: {
   makeLoader: (kind: ChunkKind) => PageLoader<ChunkView>;
+  paged?: boolean;
   legacyChunks?: Array<{ id: number; chunkIndex: number; content: string }>;
 }) {
   const [kind, setKind] = useState<ChunkKind>("all");
@@ -294,7 +301,7 @@ export function ChunksPanel({
       {state.items.length > 0 && (
         <ol className="space-y-2" data-testid="chunk-list">
           {state.items.map((chunk) => (
-            <ChunkCard key={chunk.id} chunk={chunk} />
+            <ChunkCard key={chunk.id} chunk={chunk} paged={paged} />
           ))}
         </ol>
       )}

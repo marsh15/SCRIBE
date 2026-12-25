@@ -1,5 +1,8 @@
+import type { Metadata } from "next";
 import { AuthAside } from "@/components/auth-aside";
 import { SignIn } from "@clerk/nextjs";
+
+export const metadata: Metadata = { title: "Sign in" };
 
 export default function SignInPage() {
     return (

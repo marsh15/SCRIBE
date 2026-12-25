@@ -84,3 +84,63 @@ it("shows the search unavailable alert from a stored tool result", () => {
   const el = mount(<RAGInspector messages={messages} status="ready" />);
   expect(el.querySelector('[role="alert"]')!.textContent).toContain("Search unavailable");
 });
+
+it("says what is really happening to the question, from the messages themselves", () => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ trace: null }))));
+  const question = { id: "u1", role: "user", parts: [{ type: "text", text: "q" }] };
+  const answer = (part: Record<string, unknown>) => ({
+    id: "a1", role: "assistant", parts: [{ type: "tool-searchKnowledgeBase", toolCallId: "t", ...part }],
+  });
+  const output = { type: "rag_search_result", query: "q", status: "ok", context: "", timings: { embeddingMs: 0, retrievalMs: 0, totalMs: 0 }, topK: 0, threshold: 0, chunks: [] };
+  const el = mount(<RAGInspector messages={[question] as never} status="submitted" />);
+  expect(el.textContent).toContain("Reading the question");
+  act(() => root!.render(<RAGInspector messages={[question, answer({ state: "input-available", input: {} })] as never} status="streaming" />));
+  expect(el.textContent).toContain("Searching your sources");
+  act(() => root!.render(<RAGInspector messages={[question, answer({ state: "output-available", input: {}, output })] as never} status="streaming" />));
+  expect(el.textContent).toContain("Writing the answer");
+  act(() => root!.render(<RAGInspector messages={[question, answer({ state: "output-available", input: {}, output })] as never} status="ready" />));
+  expect(el.textContent).not.toContain("Writing the answer");
+});
+
+it("does not promise a judge result for an answer that no judge will read", () => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ trace: null }))));
+  const messages = [{
+    id: "m1", role: "assistant",
+    parts: [{
+      type: "tool-searchKnowledgeBase", toolCallId: "t", state: "output-available", input: {},
+      output: { type: "rag_search_result", query: "q", status: "ok", context: "c", timings: { embeddingMs: 0, retrievalMs: 0, totalMs: 0 }, topK: 0, threshold: 0, retrieval, chunks: [chunk] },
+    }],
+  }] as never;
+  expect(mount(<RAGInspector messages={messages} status="ready" />).textContent).not.toContain("Evaluation pending");
+});
+
+it("counts and lists as cited only what the answer cites, and keeps the rest apart", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ trace: null, sourceDeleted: true }))));
+  const item = (label: string, sourceName: string) => ({ id: `item-${label}`, label, sourceName, pageStart: null, pageEnd: null, headingPath: [] });
+  const messages = (text: string) => [
+    { id: "u1", role: "user", parts: [{ type: "text", text: "q" }] },
+    {
+      id: "a1", role: "assistant",
+      parts: [
+        {
+          type: "tool-searchKnowledgeBase", toolCallId: "t", state: "output-available", input: {},
+          output: {
+            type: "rag_search_result", query: "q", status: "ok", context: "c", timings: { embeddingMs: 0, retrievalMs: 0, totalMs: 0 }, topK: 0, threshold: 0,
+            retrieval, chunks: [chunk], evidence: { bundleId: "b", items: [item("E1", "handbook.md"), item("E2", "notes.txt"), item("E3", "prices.csv")] },
+          },
+        },
+        { type: "text", text },
+      ],
+    },
+  ] as never;
+  const el = mount(<RAGInspector messages={messages("Thirty days [E1]. Taxis up to 40 euros [E3].")} status="ready" />);
+  const listed = (label: string) => [...(el.querySelector(`ol[aria-label="${label}"]`)?.querySelectorAll("li p[title]") ?? [])].map((p) => p.textContent);
+  expect(el.querySelector('[role="status"]')?.textContent).toBe("2 cited in the latest answer");
+  expect(listed("Exhibits cited in the latest answer")).toEqual(["handbook.md", "prices.csv"]);
+  expect(listed("Passages that were read but not cited")).toEqual(["notes.txt"]);
+
+  await act(async () => root!.render(<RAGInspector messages={messages("Your sources do not say.")} status="ready" />));
+  expect(el.querySelector('[role="status"]')?.textContent).toBe("");
+  expect(listed("Exhibits cited in the latest answer")).toEqual([]);
+  expect(listed("Passages that were read but not cited")).toHaveLength(3);
+});

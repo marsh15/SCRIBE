@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { sql } from "drizzle-orm";
 import { isAdmin } from "@/lib/auth";
@@ -6,6 +7,7 @@ import { paidPeriodIsOpen } from "@/lib/billing/current-plan";
 import { adminDb as db } from "@/lib/db-config";
 import { chats, files, ingestionJobs, subscriptions } from "@/lib/db-schema";
 
+export const metadata: Metadata = { title: "Analytics" };
 export const dynamic = "force-dynamic";
 
 async function getMetrics() {

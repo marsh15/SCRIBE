@@ -104,6 +104,13 @@ describe("planOpen", () => {
     expect(pageLabel(2.5)).toBe("page unavailable");
     expect(p.accessibleName).toBe("Citation E1: Handbook.pdf, page unavailable");
   });
+  it("shows no page at all for formats that have none, instead of a page that is 'unavailable'", () => {
+    for (const name of ["notes.md", "notes.txt", "prices.csv", "contract.docx"]) {
+      const p = planOpen({ ...base, sourceName: name, mimeType: null, page: null, spans: [] });
+      expect(p.pageLabel).toBeNull();
+      expect(p.accessibleName).toBe(`Citation E1: ${name}`);
+    }
+  });
   it("picks the highlight per format", () => {
     const csv = planOpen({
       ...base, sourceName: "prices.csv", mimeType: "text/csv", page: null,

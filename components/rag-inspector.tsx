@@ -2,14 +2,15 @@
 
 import type { UIMessage } from "@ai-sdk/react";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { AlertTriangle, Check, ChevronRight, ExternalLink, Loader2 } from "lucide-react";
+import { AlertTriangle, ChevronRight, ExternalLink, Loader2 } from "lucide-react";
 import { CitationLink, EvidenceViewer } from "@/components/evidence-viewer";
 import { useState, useEffect } from "react";
 import {
   countKnowledgeBaseInvocations,
   getLastKnowledgeBaseInvocation,
 } from "@/lib/chat-tools";
-import { EMBEDDING_MODEL_LABEL } from "@/lib/embedding-config";
+import { extractLabels } from "@/lib/evidence/claims";
+import { hasPages, pageLabel } from "@/lib/evidence/open-plan";
 import {
   extractRagToolResult,
   type RagAnswerability,
@@ -64,35 +65,13 @@ type TraceResponse = {
 };
 
 export function RAGInspector({ messages, status, chatId }: RAGInspectorProps) {
-  const isPendingStart = status === "submitted";
-  const isStreaming = status === "streaming";
-  const isLoading = isPendingStart || isStreaming;
+  const activity = currentActivity(messages, status);
+  const isLoading = activity !== null;
 
   const lastToolInvocation = getLastKnowledgeBaseInvocation(messages);
   const liveToolResult = extractRagToolResult(lastToolInvocation?.result);
 
-  const currentToolInvocation = isPendingStart ? undefined : lastToolInvocation;
-
-  const isSearching = !!currentToolInvocation && !("result" in currentToolInvocation) && isLoading;
-  const isActive = isLoading || isSearching;
-
-  const [activeStep, setActiveStep] = useState(0);
   const [persistedTrace, setPersistedTrace] = useState<PersistedTrace | null>(null);
-
-  useEffect(() => {
-    if (isPendingStart || isSearching) {
-      setActiveStep(1);
-      const t1 = setTimeout(() => setActiveStep(2), 400);
-      const t2 = setTimeout(() => setActiveStep(3), 900);
-      return () => { clearTimeout(t1); clearTimeout(t2); };
-    } else if (isStreaming) {
-      setActiveStep(4);
-      const t3 = setTimeout(() => setActiveStep(5), 400);
-      return () => clearTimeout(t3);
-    } else {
-      setActiveStep(0);
-    }
-  }, [isPendingStart, isSearching, isStreaming]);
 
   useEffect(() => {
     if (!chatId) {
@@ -162,15 +141,17 @@ export function RAGInspector({ messages, status, chatId }: RAGInspectorProps) {
       ? persistedTrace.chunks
       : liveToolResult?.chunks ?? [];
   const evaluation = persistedTrace?.evaluation ?? null;
-  const evalPending =
-    !isLoading &&
-    !!(trace || liveToolResult?.traceId) &&
-    !evaluation;
+  // Only the legacy engine has a judge, and only its answers have a persisted trace.
+  const evalPending = !isLoading && !!trace && !evaluation;
 
   const lastAssistant = [...messages].reverse().find((m) => m.role === "assistant");
   const exhibits = collectExhibits(lastAssistant?.parts);
+  const labelsInAnswer = new Set(
+    (lastAssistant?.parts ?? []).flatMap((part) => (part.type === "text" ? extractLabels(part.text) : [])),
+  );
+  const cited = exhibits.filter((item) => labelsInAnswer.has(item.label));
+  const notCited = exhibits.filter((item) => !labelsInAnswer.has(item.label));
   const answerability = liveToolResult?.answerability;
-  const stepLabel = PIPELINE_STEPS[Math.max(0, activeStep - 1)]?.label;
   const showPassages = exhibits.length === 0 && displayChunks.length > 0;
   const hasRecord = !!(timings || evaluation || evalPending || liveToolResult?.retrieval || displayChunks.length || messages.length);
 
@@ -179,16 +160,16 @@ export function RAGInspector({ messages, status, chatId }: RAGInspectorProps) {
       <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border px-5">
         <h2 className="text-sm font-semibold">Exhibits</h2>
         <p role="status" aria-live="polite" className="truncate text-xs text-muted-foreground">
-          {isActive
-            ? `Searching… ${stepLabel ? `· ${stepLabel}` : ""}`
-            : exhibits.length
-              ? `${exhibits.length} cited in the latest answer`
+          {activity
+            ? `${activity}…`
+            : cited.length
+              ? `${cited.length} cited in the latest answer`
               : showPassages
                 ? `${displayChunks.length} passages retrieved`
                 : ""}
         </p>
       </header>
-      {isActive && <div className="scan-bar shrink-0" aria-hidden="true" />}
+      {isLoading && <div className="scan-bar shrink-0" aria-hidden="true" />}
 
       <ScrollArea className="min-h-0 flex-1 [&_[data-radix-scroll-area-viewport]>div]:!block">
         <div className="space-y-6 px-5 py-5">
@@ -199,7 +180,7 @@ export function RAGInspector({ messages, status, chatId }: RAGInspectorProps) {
             </div>
           )}
 
-          {answerability && answerability.state !== "ANSWERABLE" && !isActive && (
+          {answerability && answerability.state !== "ANSWERABLE" && !isLoading && (
             <div role="note" className="rounded-md border border-warn/40 bg-warn/10 p-3 text-[13px] leading-5">
               <p className="font-semibold">
                 {answerability.state === "RETRIEVAL_FAILED" ? "The search did not complete" : "Your sources may not answer this"}
@@ -208,7 +189,7 @@ export function RAGInspector({ messages, status, chatId }: RAGInspectorProps) {
             </div>
           )}
 
-          {isActive && exhibits.length === 0 && (
+          {isLoading && exhibits.length === 0 && (
             <p className="text-[13px] leading-5 text-muted-foreground">
               Exhibits appear here as soon as the answer cites them.
             </p>
@@ -216,33 +197,15 @@ export function RAGInspector({ messages, status, chatId }: RAGInspectorProps) {
 
           {exhibits.length > 0 && (
             <EvidenceViewer>
-              <ol aria-label="Exhibits cited in the latest answer" className="space-y-2">
-                {exhibits.map((item, i) => (
-                  <li
-                    key={item.label}
-                    className="animate-file-in rounded-md border border-border bg-background p-3 transition-colors duration-150 hover:border-rule"
-                    style={{ animationDelay: `${Math.min(i, 6) * 40}ms` }}
-                  >
-                    <div className="flex items-start gap-2.5">
-                      <CitationLink itemId={item.id} label={item.label} sourceName={item.sourceName} page={item.pageStart} className="exhibit-tag ml-0 mt-0.5 shrink-0" />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-[13px] font-medium leading-5" title={item.sourceName}>
-                          {item.sourceName}
-                        </p>
-                        <p className="mt-0.5 font-mono text-[11px] leading-4 text-muted-foreground">
-                          {locatorFor(item)}
-                        </p>
-                      </div>
-                    </div>
-                    <ExhibitQuote itemId={item.id} />
-                    {item.headingPath.length > 0 && (
-                      <p className="mt-2 border-t border-border pt-2 text-xs leading-5 text-muted-foreground">
-                        {item.headingPath.join(" › ")}
-                      </p>
-                    )}
-                  </li>
-                ))}
-              </ol>
+              {cited.length > 0 && <ExhibitList label="Exhibits cited in the latest answer" items={cited} />}
+              {notCited.length > 0 && !isLoading && (
+                <section aria-labelledby="not-cited-heading" className={cited.length > 0 ? "mt-6" : undefined}>
+                  <h3 id="not-cited-heading" className="mb-2 text-xs font-semibold text-muted-foreground">
+                    Read for the latest answer, not cited
+                  </h3>
+                  <ExhibitList label="Passages that were read but not cited" items={notCited} />
+                </section>
+              )}
             </EvidenceViewer>
           )}
 
@@ -293,26 +256,10 @@ export function RAGInspector({ messages, status, chatId }: RAGInspectorProps) {
 
               <div className="space-y-6 pb-4 pt-2">
                 <section>
-                  <h3 className="mb-2 text-xs font-semibold text-muted-foreground">Pipeline</h3>
-                  <ol className="pl-0.5">
-                    {PIPELINE_STEPS.map((step, i) => (
-                      <Step
-                        key={step.label}
-                        label={step.label === "Embed" ? `Embed (${EMBEDDING_MODEL_LABEL})` : step.label}
-                        step={i + 1}
-                        active={activeStep === i + 1}
-                        done={activeStep > i + 1 || (!isLoading && messages.length > 0)}
-                        isLast={i === PIPELINE_STEPS.length - 1}
-                      />
-                    ))}
-                  </ol>
-                </section>
-
-                <section>
                   <h3 className="mb-2 text-xs font-semibold text-muted-foreground">Session</h3>
                   <dl className="grid grid-cols-2 gap-2">
                     <Metric label="Messages" value={String(totalMessages)} />
-                    <Metric label="Searches" value={String(Math.max(toolInvocations, messages.filter((m) => m.role === "user").length))} />
+                    <Metric label="Searches" value={String(toolInvocations)} />
                   </dl>
                 </section>
 
@@ -397,13 +344,14 @@ export function RAGInspector({ messages, status, chatId }: RAGInspectorProps) {
   );
 }
 
-const PIPELINE_STEPS = [
-  { label: "Read the question" },
-  { label: "Embed" },
-  { label: "Search sources" },
-  { label: "Assemble evidence" },
-  { label: "Write the answer" },
-] as const;
+/** What is happening right now, read from the answer as it arrives. Null when nothing is. */
+function currentActivity(messages: UIMessage[], status: string): string | null {
+  if (status !== "submitted" && status !== "streaming") return null;
+  const last = messages.at(-1);
+  const search = last?.role === "assistant" ? getLastKnowledgeBaseInvocation([last]) : undefined;
+  if (!search) return "Reading the question";
+  return search.result === undefined && search.state !== "output-error" ? "Searching your sources" : "Writing the answer";
+}
 
 type ExhibitItem = {
   id: string;
@@ -414,7 +362,7 @@ type ExhibitItem = {
   headingPath: string[];
 };
 
-/** The cited evidence items carried by one answer's own search results, in label order. */
+/** The evidence items one answer's own searches handed to it, in label order. It does not have to cite all of them. */
 function collectExhibits(parts: readonly unknown[] | undefined): ExhibitItem[] {
   const seen = new Map<string, ExhibitItem>();
   for (const raw of parts ?? []) {
@@ -438,8 +386,40 @@ function collectExhibits(parts: readonly unknown[] | undefined): ExhibitItem[] {
   return [...seen.values()].sort((a, b) => labelNumber(a.label) - labelNumber(b.label));
 }
 
+function ExhibitList({ label, items }: { label: string; items: ExhibitItem[] }) {
+  return (
+    <ol aria-label={label} className="space-y-2">
+      {items.map((item, i) => (
+        <li
+          key={item.label}
+          className="animate-file-in rounded-md border border-border bg-background p-3 transition-colors duration-150 hover:border-rule"
+          style={{ animationDelay: `${Math.min(i, 6) * 40}ms` }}
+        >
+          <div className="flex items-start gap-2.5">
+            <CitationLink itemId={item.id} label={item.label} sourceName={item.sourceName} page={item.pageStart} className="exhibit-tag ml-0 mt-0.5 shrink-0" />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[13px] font-medium leading-5" title={item.sourceName}>
+                {item.sourceName}
+              </p>
+              {locatorFor(item) && (
+                <p className="mt-0.5 font-mono text-[11px] leading-4 text-muted-foreground">{locatorFor(item)}</p>
+              )}
+            </div>
+          </div>
+          <ExhibitQuote itemId={item.id} />
+          {item.headingPath.length > 0 && (
+            <p className="mt-2 border-t border-border pt-2 text-xs leading-5 text-muted-foreground">
+              {item.headingPath.join(" › ")}
+            </p>
+          )}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 function locatorFor(item: ExhibitItem) {
-  if (item.pageStart == null) return "Page unavailable";
+  if (item.pageStart == null) return pageLabel(null, hasPages(item.sourceName));
   if (item.pageEnd != null && item.pageEnd !== item.pageStart) return `pp. ${item.pageStart}–${item.pageEnd}`;
   return `p. ${item.pageStart}`;
 }
@@ -668,37 +648,5 @@ function Metric({ label, value }: { label: string; value: string }) {
       <dt className="text-[11px] leading-4 text-muted-foreground">{label}</dt>
       <dd className="mt-0.5 font-mono text-sm font-medium tabular-nums">{value}</dd>
     </div>
-  );
-}
-
-function Step({
-  label,
-  step,
-  active,
-  done,
-  isLast,
-}: {
-  label: string;
-  step: number;
-  active?: boolean;
-  done?: boolean;
-  isLast?: boolean;
-}) {
-  return (
-    <li className="relative flex items-center gap-2.5 py-1.5 text-xs" aria-current={active ? "step" : undefined}>
-      {!isLast && <span className="absolute left-[7px] top-[22px] h-[calc(100%-10px)] w-px bg-border" aria-hidden="true" />}
-      <span
-        className={`relative z-10 grid size-4 shrink-0 place-items-center rounded-full border ${
-          active ? "border-foreground" : done ? "border-foreground bg-foreground text-background" : "border-rule"
-        }`}
-        aria-hidden="true"
-      >
-        {active ? <Loader2 className="size-2.5 animate-spin" /> : done ? <Check className="size-2.5" strokeWidth={3} /> : null}
-      </span>
-      <span className={active ? "font-medium" : done ? "text-foreground/85" : "text-muted-foreground"}>
-        <span className="sr-only">Step {step}: </span>
-        {label}
-      </span>
-    </li>
   );
 }

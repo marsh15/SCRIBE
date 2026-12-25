@@ -1,19 +1,31 @@
+import type { Metadata } from "next";
+import { cache } from "react";
 import { notFound } from "next/navigation";
 import { resolveWorkspace } from "@/lib/workspace";
 import { getSourceHeader } from "@/lib/files/source-detail";
 import { isValidSourceId } from "@/lib/files/source-detail-paging";
 import FileViewer from "./file-viewer";
 
+type Props = { params: Promise<{ id: string }> };
+
+/** The caller's own Source, or null. Read once for the title and the page. */
+const loadHeader = cache(async (id: string) => {
+    const sourceId = Number(id);
+    if (!isValidSourceId(sourceId)) return null;
+    const { userId, workspaceId } = await resolveWorkspace();
+    return getSourceHeader(workspaceId, userId, sourceId);
+});
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+    return { title: (await loadHeader((await params).id))?.name ?? "Source not found" };
+}
+
 /**
  * Source detail. Existence is decided on the server, scoped to the caller's workspace and user: a missing, foreign or
  * soft-deleted Source is a real 404 (indistinguishable from each other), never an empty shell.
  */
-export default async function SourceDetailPage({ params }: { params: Promise<{ id: string }> }) {
-    const { id } = await params;
-    const sourceId = Number(id);
-    if (!isValidSourceId(sourceId)) notFound();
-    const { userId, workspaceId } = await resolveWorkspace();
-    const header = await getSourceHeader(workspaceId, userId, sourceId);
+export default async function SourceDetailPage({ params }: Props) {
+    const header = await loadHeader((await params).id);
     if (!header) notFound();
-    return <FileViewer sourceId={sourceId} />;
+    return <FileViewer sourceId={header.id} />;
 }

@@ -115,8 +115,9 @@ export function describePages(spans: SpanView[]): string | null {
   return lo === hi ? `p. ${lo}` : `pp. ${lo}-${hi}`;
 }
 
-export function describeSpan(span: SpanView): string {
-  const where = span.page === null ? "page unavailable" : `p. ${span.page}`;
-  const range = span.charStart === null || span.charEnd === null ? "" : `, chars ${span.charStart}-${span.charEnd}`;
-  return `${where}${range}`;
+/** `paged` is false for formats without pages, where a missing page says nothing. */
+export function describeSpan(span: SpanView, paged = true): string {
+  const where = span.page !== null ? `p. ${span.page}` : paged ? "page unavailable" : null;
+  const range = span.charStart === null || span.charEnd === null ? null : `chars ${span.charStart}-${span.charEnd}`;
+  return [where, range].filter(Boolean).join(", ");
 }

@@ -42,6 +42,13 @@ describe("answer evidence inspector", () => {
     expect(details[1].textContent).toContain("Verification is unavailable");
   });
 
+  it("does not call the page of a Markdown file unavailable: it has none", () => {
+    const el = render(<CitedMarkdown text="A claim [E1]." evidence={new Map([["E1", { itemId: "one", label: "E1", sourceName: "notes.md", page: null }]])} />);
+    expand(el.querySelector("details")!);
+    expect(el.textContent).toContain("notes.md");
+    expect(el.textContent?.toLowerCase()).not.toContain("page unavailable");
+  });
+
   it("describes unavailable and in-progress data without asserting verification", () => {
     const el = render(<CitedMarkdown text="Answer" evidence={new Map()} verification={{ state: "unavailable" }} />);
     expand(el.querySelector("details")!);

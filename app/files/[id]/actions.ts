@@ -2,7 +2,7 @@
 
 import { db } from "@/lib/db-config";
 import { scoped } from "@/lib/scoped";
-import { files, documents } from "@/lib/db-schema";
+import { files, documents, sourceVersions } from "@/lib/db-schema";
 import { eq, and, sql, isNull } from "drizzle-orm";
 import { isNotAuthenticatedError } from "@/lib/auth";
 import { resolveWorkspace } from "@/lib/workspace";
@@ -43,8 +43,17 @@ export async function getFileWithChunks(fileId: number) {
                 createdAt: files.createdAt,
                 hasFileData: sql<boolean>`file_data IS NOT NULL`.as("has_file_data"),
                 hasStorageUrl: sql<boolean>`storage_url IS NOT NULL`.as("has_storage_url"),
+                activeVersionNumber: sourceVersions.versionNumber,
+                // What search can find: the active index, or the legacy chunks of a Source that has none.
+                chunkCount: sql<number>`coalesce(
+                    (select g.expected_chunks from index_generations g
+                     where g.source_version_id = ${files.activeVersionId} and g.status = 'ACTIVE'
+                     order by g.created_at desc limit 1),
+                    (select count(*)::int from documents d where d.file_id = ${files.id})
+                )`.as("chunk_count"),
             })
             .from(files)
+            .leftJoin(sourceVersions, eq(sourceVersions.id, files.activeVersionId))
             .where(and(eq(files.id, fileId), eq(files.userId, userId), eq(files.workspaceId, workspaceId), isNull(files.deletedAt)))
             .limit(1)]);
 
@@ -61,34 +70,25 @@ export async function getFileWithChunks(fileId: number) {
             createdAt: file.createdAt,
         };
 
-        if (file.status !== "ready") {
-            return {
-                file: filePayload,
-                chunks: [],
-                extractedText: file.extractedText,
-                hasFileData: file.hasFileData,
-                hasStorageUrl: file.hasStorageUrl,
-            };
-        }
-
-        const [chunks] = await ws.batch([db
+        const [chunks] = file.status === "ready" ? await ws.batch([db
             .select({
                 id: documents.id,
                 chunkIndex: documents.chunkIndex,
                 content: documents.content,
-                metadata: documents.metadata,
             })
             .from(documents)
             .where(eq(documents.fileId, fileId))
             .orderBy(documents.chunkIndex)
-            .limit(MAX_LEGACY_CHUNKS)]);
+            .limit(MAX_LEGACY_CHUNKS)]) : [[]];
 
         return {
             file: filePayload,
             chunks,
+            chunkCount: Number(file.chunkCount),
             extractedText: file.extractedText,
             hasFileData: file.hasFileData,
             hasStorageUrl: file.hasStorageUrl,
+            activeVersionNumber: file.activeVersionNumber,
         };
     } catch (error) {
         console.error("Failed to load file with chunks:", error);

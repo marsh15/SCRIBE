@@ -18,14 +18,10 @@ vi.mock("@/app/chat/actions", () => ({
   getChatMessages: chatMocks.getChatMessages,
   getChatVerifications: chatMocks.getChatVerifications,
 }));
-vi.mock("next/navigation", () => ({
-  useParams: () => ({ id: "chat-1" }),
-  useRouter: () => ({ replace: vi.fn() }),
-}));
 vi.mock("ai", () => ({ DefaultChatTransport: class { constructor(_options: unknown) {} } }));
 vi.mock("react-markdown", () => ({ default: ({ children }: { children: string }) => <div>{children}</div> }));
 
-import DynamicRagChatbot from "@/app/chat/[id]/page";
+import { Conversation } from "@/app/chat/[id]/conversation";
 import { saveFirstQuestion } from "@/lib/chat/first-question";
 
 beforeEach(() => {
@@ -47,7 +43,7 @@ it("never auto-sends the first question into a chat whose history failed to load
   document.body.append(container);
   const root = createRoot(container);
 
-  await act(async () => root.render(<DynamicRagChatbot />));
+  await act(async () => root.render(<Conversation chatId="chat-1" />));
 
   expect(chatMocks.sendMessage).not.toHaveBeenCalled();
   expect(container.querySelector('[role="alert"]')?.textContent).toContain("could not be loaded");
@@ -69,7 +65,7 @@ it("treats a thrown load the same way: an error, not an empty chat", async () =>
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
-  await act(async () => root.render(<DynamicRagChatbot />));
+  await act(async () => root.render(<Conversation chatId="chat-1" />));
   expect(chatMocks.sendMessage).not.toHaveBeenCalled();
   expect(container.querySelector('[role="alert"]')).not.toBeNull();
   await act(async () => root.unmount());

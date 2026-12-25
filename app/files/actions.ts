@@ -22,14 +22,19 @@ export async function getFiles() {
         const ws = scoped(workspaceId);
         const [allFiles] = await ws.batch([
             db.query.files.findMany({
+                // The list is polled, so it carries what the rows show and never the document text or the legacy file bytes.
+                columns: {
+                    id: true, name: true, type: true, size: true, status: true, processingError: true, createdAt: true,
+                    reuploadRequiredAt: true, activeVersionId: true, desiredVersionId: true,
+                },
                 where: and(eq(files.userId, userId), eq(files.workspaceId, workspaceId), isNull(files.deletedAt)),
                 orderBy: [desc(files.createdAt)],
             }),
         ]);
         if (allFiles.length === 0) return ok([]);
-        // T18: show stage / attempts / last error code next to each Source.
+        // T18: the newest job of each Source, for its stage, attempts and last error.
         const [jobs] = await ws.batch([db
-            .select({
+            .selectDistinctOn([ingestionJobs.fileId], {
                 fileId: ingestionJobs.fileId,
                 sourceVersionId: ingestionJobs.sourceVersionId,
                 stage: ingestionJobs.stage,
@@ -38,25 +43,24 @@ export async function getFiles() {
                 lastError: ingestionJobs.lastError,
                 embeddedChunks: indexGenerations.embeddedChunks,
                 expectedChunks: indexGenerations.expectedChunks,
-                updatedAt: ingestionJobs.updatedAt,
             })
             .from(ingestionJobs)
             .leftJoin(indexGenerations, eq(ingestionJobs.generationId, indexGenerations.id))
             .where(inArray(ingestionJobs.fileId, allFiles.map((f) => f.id)))
-            .orderBy(desc(ingestionJobs.updatedAt))]);
-        const latest = new Map<number, (typeof jobs)[number]>();
-        for (const job of jobs) if (!latest.has(job.fileId)) latest.set(job.fileId, job);
-        const withJobs = allFiles.map((file) => {
+            .orderBy(ingestionJobs.fileId, desc(ingestionJobs.updatedAt))]);
+        const latest = new Map(jobs.map((job) => [job.fileId, job]));
+        const withJobs = allFiles.map(({ desiredVersionId, ...file }) => {
             const job = latest.get(file.id);
+            // When a new version is desired, don't show counts from its predecessor's generation.
+            const current = job?.sourceVersionId === desiredVersionId ? job : undefined;
             return {
                 ...file,
                 jobStage: job?.stage ?? null,
                 jobAttempts: job?.attempts ?? 0,
                 jobErrorCode: job?.errorCode ?? null,
                 jobLastError: job?.lastError ?? null,
-                // When a new version is desired, don't show counts from its predecessor's generation.
-                jobEmbeddedChunks: job?.sourceVersionId === file.desiredVersionId ? job.embeddedChunks : null,
-                jobExpectedChunks: job?.sourceVersionId === file.desiredVersionId ? job.expectedChunks : null,
+                jobEmbeddedChunks: current?.embeddedChunks ?? null,
+                jobExpectedChunks: current?.expectedChunks ?? null,
             };
         });
         return ok(withJobs);

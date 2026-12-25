@@ -4,17 +4,6 @@ import { useCallback, useState } from "react";
 import { put } from "@vercel/blob/client";
 import { sourceMimeTypeForName } from "@/lib/ingestion/source-intake-policy";
 
-type UploadStatus =
-  | "idle"
-  | "reserving"
-  | "uploading"
-  | "queued"
-  | "processing"
-  | "retrying"
-  | "ready"
-  | "failed"
-  | "error";
-
 export type IntakeCounts = {
   claimed?: number;
   ready?: number;
@@ -43,205 +32,106 @@ export function describeIntake(counts: IntakeCounts): { status: IntakeOutcome; m
   return { status: "queued", message: "Source is queued. Use Process now if it does not start shortly." };
 }
 
-interface SourceUploadState {
-  status: UploadStatus;
-  progress: number;
-  sourceId: number | null;
-  error: string | null;
-  intakeSummary: string | null;
+/** The server said no, in words meant for the user. Any other error is a broken connection. */
+class Refused extends Error {
+  constructor(message: string, readonly code?: string) {
+    super(message);
+  }
 }
 
-const INITIAL_STATE: SourceUploadState = {
-  status: "idle",
-  progress: 0,
-  sourceId: null,
-  error: null,
-  intakeSummary: null,
-};
-
-function sourceMimeType(file: File) {
-  return sourceMimeTypeForName(file.name) ?? (file.type || "application/octet-stream");
+async function postJson<T>(url: string, body: unknown): Promise<T> {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = (await response.json()) as T & { error?: string; code?: string };
+  if (!response.ok) throw new Refused(data.error ?? "Scribe could not do that right now. Try again in a moment.", data.code);
+  return data;
 }
+
+/** Ask for this source to be indexed now. The queue also gets to it by itself. */
+export async function processSourceNow(sourceId: number): Promise<IntakeCounts> {
+  for (let attempt = 1; ; attempt += 1) {
+    const counts = await postJson<IntakeCounts>("/api/sources/process-now", { sourceId });
+    if ((counts.claimed ?? 0) > 0 || counts.ticked || attempt === 3) return counts;
+    await new Promise((resolve) => setTimeout(resolve, attempt * 1200));
+  }
+}
+
+type Failure = { success: false; error: string; rateLimited?: true };
+type Reservation = { uploadPath: string; clientToken: string };
 
 export function useSourceUpload() {
-  const [state, setState] = useState<SourceUploadState>(INITIAL_STATE);
+  const [state, setState] = useState<{ status: "idle" | "reserving" | "uploading" | "error"; progress: number }>({
+    status: "idle",
+    progress: 0,
+  });
 
-  const processSourceNow = useCallback(async (sourceId: number) => {
-    for (let attempt = 1; attempt <= 3; attempt += 1) {
-      const response = await fetch("/api/sources/process-now", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sourceId }),
+  /** Reserve at `url`, then send the bytes straight to private storage with the token that came back. */
+  const upload = useCallback(
+    async <T extends Reservation>(url: string, file: File, onReserved?: (reservation: T) => void): Promise<T> => {
+      const type = sourceMimeTypeForName(file.name);
+      if (!type) throw new Refused("This file type is not supported. Use PDF, Word (.docx), Markdown, text or CSV.");
+      if (file.size === 0) throw new Refused("This file is empty.");
+      setState({ status: "reserving", progress: 0 });
+      const reservation = await postJson<T>(url, { name: file.name, size: file.size, type });
+      onReserved?.(reservation);
+      setState({ status: "uploading", progress: 0 });
+      await put(reservation.uploadPath, file, {
+        access: "private",
+        token: reservation.clientToken,
+        contentType: type,
+        multipart: file.size > 5 * 1024 * 1024,
+        onUploadProgress: ({ percentage }) => setState({ status: "uploading", progress: Math.round(percentage) }),
       });
-      const result = (await response.json()) as {
-        ok?: boolean;
-        error?: string;
-        claimed?: number;
-        ready?: number;
-        retrying?: number;
-        failed?: number;
-        ticked?: boolean;
-      };
+      return reservation;
+    },
+    [],
+  );
 
-      if (!response.ok) {
-        throw new Error(result.error || "Could not start Source intake");
-      }
-
-      if ((result.claimed ?? 0) > 0 || result.ticked) {
-        return result;
-      }
-
-      if (attempt < 3) {
-        await new Promise((resolve) => setTimeout(resolve, attempt * 1200));
-      }
+  const fail = useCallback((error: unknown): Failure => {
+    setState({ status: "error", progress: 0 });
+    if (!(error instanceof Refused)) {
+      console.error("Upload did not finish:", error);
+      return { success: false, error: "The upload did not finish. Check your connection and try again." };
     }
-
-    return { ok: true, claimed: 0, ready: 0, retrying: 0, failed: 0 };
+    return { success: false, error: error.message, ...(error.code === "rate_limited" && { rateLimited: true }) };
   }, []);
 
-  const uploadSource = useCallback(async (file: File) => {
-    setState({
-      status: "reserving",
-      progress: 0,
-      sourceId: null,
-      error: null,
-      intakeSummary: null,
-    });
-
-    try {
-      const type = sourceMimeType(file);
-      const reservationResponse = await fetch("/api/sources/reserve", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: file.name, size: file.size, type }),
-      });
-      const reservation = (await reservationResponse.json()) as {
-        ok?: boolean;
-        error?: string;
-        source?: { id: number };
-        uploadPath?: string;
-        clientToken?: string;
-      };
-
-      if (
-        !reservationResponse.ok ||
-        !reservation.source?.id ||
-        !reservation.uploadPath ||
-        !reservation.clientToken
-      ) {
-        throw new Error(reservation.error || "Could not reserve the Source upload");
-      }
-
-      setState({
-        status: "uploading",
-        progress: 0,
-        sourceId: reservation.source.id,
-        error: null,
-        intakeSummary: null,
-      });
-
-      await put(reservation.uploadPath, file, {
-        access: "private",
-        token: reservation.clientToken,
-        contentType: type,
-        multipart: file.size > 5 * 1024 * 1024,
-        onUploadProgress: ({ percentage }) => {
-          setState((current) => ({
-            ...current,
-            status: "uploading",
-            progress: Math.round(percentage),
-          }));
-        },
-      });
-
-      setState({
-        status: "processing",
-        progress: 100,
-        sourceId: reservation.source.id,
-        error: null,
-        intakeSummary: "Upload complete. Starting indexing now.",
-      });
-
-      let intake: Awaited<ReturnType<typeof processSourceNow>>;
+  const uploadSource = useCallback(
+    async (file: File): Promise<{ success: true; sourceId: number } | Failure> => {
+      let sourceId: number | null = null;
       try {
-        intake = await processSourceNow(reservation.source.id);
-      } catch {
-        intake = { ok: true, claimed: 0, ready: 0, retrying: 0, failed: 0 };
+        const { source } = await upload<Reservation & { source: { id: number } }>("/api/sources/reserve", file, (reservation) => {
+          sourceId = reservation.source.id;
+        });
+        await processSourceNow(source.id).catch(() => null);
+        setState({ status: "idle", progress: 0 });
+        return { success: true, sourceId: source.id };
+      } catch (error) {
+        // Nothing was stored, so take the empty source back out of the list instead of leaving it "Uploading" for a day.
+        if (sourceId !== null) await fetch(`/api/sources/${sourceId}`, { method: "DELETE" }).catch(() => null);
+        return fail(error);
       }
-      const outcome = describeIntake(intake);
+    },
+    [upload, fail],
+  );
 
-      setState({
-        status: outcome.status,
-        progress: 100,
-        sourceId: reservation.source.id,
-        error: outcome.status === "failed" ? outcome.message : null,
-        intakeSummary: outcome.message,
-      });
-      return {
-        success: true as const,
-        sourceId: reservation.source.id,
-        status: outcome.status,
-        message: outcome.message,
-      };
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Source upload failed";
-      setState((current) => ({ ...current, status: "error", error: message }));
-      return { success: false as const, error: message };
-    }
-  }, [processSourceNow]);
-
-  /**
-   * "Upload new version": reserve version N+1 of an existing Source, upload it privately, then nudge the queue.
-   * The current version stays searchable the whole time; the server decides duplicates once the bytes are stored.
-   */
-  const uploadNewVersion = useCallback(async (sourceId: number, file: File) => {
-    setState({ status: "reserving", progress: 0, sourceId, error: null, intakeSummary: null });
-    try {
-      const type = sourceMimeType(file);
-      const response = await fetch(`/api/sources/${sourceId}/versions`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: file.name, size: file.size, type }),
-      });
-      const reservation = (await response.json()) as {
-        error?: string;
-        version?: { id: string; versionNumber: number };
-        uploadPath?: string;
-        clientToken?: string;
-      };
-      if (!response.ok || !reservation.version || !reservation.uploadPath || !reservation.clientToken) {
-        throw new Error(reservation.error || "Could not reserve the new version");
-      }
-      setState({ status: "uploading", progress: 0, sourceId, error: null, intakeSummary: null });
-      await put(reservation.uploadPath, file, {
-        access: "private",
-        token: reservation.clientToken,
-        contentType: type,
-        multipart: file.size > 5 * 1024 * 1024,
-        onUploadProgress: ({ percentage }) =>
-          setState((current) => ({ ...current, status: "uploading", progress: Math.round(percentage) })),
-      });
+  /** The current version stays searchable the whole time; the server decides duplicates once the bytes are stored. */
+  const uploadNewVersion = useCallback(
+    async (sourceId: number, file: File): Promise<{ success: true; sourceId: number; versionNumber: number } | Failure> => {
       try {
-        await processSourceNow(sourceId);
-      } catch {
-        // the tick chain and the daily sweep still pick the job up
+        const { version } = await upload<Reservation & { version: { versionNumber: number } }>(`/api/sources/${sourceId}/versions`, file);
+        await processSourceNow(sourceId).catch(() => null);
+        setState({ status: "idle", progress: 0 });
+        return { success: true, sourceId, versionNumber: version.versionNumber };
+      } catch (error) {
+        return fail(error);
       }
-      setState({
-        status: "processing",
-        progress: 100,
-        sourceId,
-        error: null,
-        intakeSummary: "New version uploaded. The current version stays searchable until it is indexed.",
-      });
-      return { success: true as const, sourceId, versionNumber: reservation.version.versionNumber };
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Version upload failed";
-      setState((current) => ({ ...current, status: "error", error: message }));
-      return { success: false as const, error: message };
-    }
-  }, [processSourceNow]);
+    },
+    [upload, fail],
+  );
 
-  const reset = useCallback(() => setState(INITIAL_STATE), []);
-
-  return { state, uploadSource, uploadNewVersion, processSourceNow, reset };
+  return { state, uploadSource, uploadNewVersion, processSourceNow };
 }

@@ -29,14 +29,14 @@ vi.mock("next/navigation", () => ({ useParams: () => ({ id: "chat-1" }), useRout
 vi.mock("ai", () => ({ DefaultChatTransport: class { constructor(_options: unknown) {} } }));
 vi.mock("react-markdown", () => ({ default: ({ children }: { children: string }) => <div>{children}</div> }));
 
-import DynamicRagChatbot from "@/app/chat/[id]/page";
+import { Conversation } from "@/app/chat/[id]/conversation";
 
 async function open(error: Error | null) {
   chat.error = error;
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
-  await act(async () => root.render(<DynamicRagChatbot />));
+  await act(async () => root.render(<Conversation chatId="chat-1" />));
   const retry = [...container.querySelectorAll("button")].find((b) => b.textContent === "Try again");
   return { alert: container.querySelector('[role="alert"]')?.textContent ?? "", retry, root };
 }

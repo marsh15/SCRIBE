@@ -34,7 +34,8 @@ export async function uploadBufferToBlob(input: {
   };
 }
 
-export async function downloadBlobToBuffer(url: string) {
+/** The stored bytes as they arrive, for handing straight to the browser. */
+export async function openBlob(url: string): Promise<ReadableStream<Uint8Array>> {
   const token = blobToken();
   if (!token) {
     throw new Error("Missing BLOB_READ_WRITE_TOKEN");
@@ -50,7 +51,11 @@ export async function downloadBlobToBuffer(url: string) {
     throw new Error("Blob not found");
   }
 
-  return new Response(result.stream).arrayBuffer();
+  return result.stream;
+}
+
+export async function downloadBlobToBuffer(url: string) {
+  return new Response(await openBlob(url)).arrayBuffer();
 }
 
 export async function deleteBlob(urlOrPathname: string) {

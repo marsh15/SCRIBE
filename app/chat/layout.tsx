@@ -1,26 +1,9 @@
-"use client";
+import type { Metadata } from "next";
+import { ChatShell } from "@/components/workspace/chat-shell";
 
-import { ThreePaneLayout } from "@/components/three-pane-layout";
-import { ChatProvider, useChatState } from "@/components/chat-context";
-import { ReactNode } from "react";
-import { useParams } from "next/navigation";
+// A nested layout replaces the root template for the pages below it, so it is repeated here for the conversation titles.
+export const metadata: Metadata = { title: { default: "New question", template: "%s | Scribe" } };
 
-function ChatLayoutInner({ children }: { children: ReactNode }) {
-    const { messages, status } = useChatState();
-    const params = useParams();
-    const chatId = typeof params.id === "string" ? params.id : undefined;
-
-    return (
-        <ThreePaneLayout messages={messages} status={status} chatId={chatId}>
-            {children}
-        </ThreePaneLayout>
-    );
-}
-
-export default function ChatLayout({ children }: { children: ReactNode }) {
-    return (
-        <ChatProvider>
-            <ChatLayoutInner>{children}</ChatLayoutInner>
-        </ChatProvider>
-    );
+export default function ChatLayout({ children }: { children: React.ReactNode }) {
+    return <ChatShell>{children}</ChatShell>;
 }

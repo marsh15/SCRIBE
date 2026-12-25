@@ -7,7 +7,8 @@ import type { UIMessage } from "@ai-sdk/react";
 import { Sidebar } from "@/components/sidebar";
 import { RAGInspector } from "@/components/rag-inspector";
 import { useEffect, useState } from "react";
-import { Files, MessageSquare, Stamp } from "lucide-react";
+import { Files, MessageSquare, Stamp, type LucideIcon } from "lucide-react";
+import { SourcesProvider } from "@/components/sources-provider";
 import { cn } from "@/lib/utils";
 
 interface ThreePaneLayoutProps {
@@ -15,9 +16,11 @@ interface ThreePaneLayoutProps {
   messages?: UIMessage[];
   status?: string;
   chatId?: string;
-  /** Replace the data-backed source rail (used by the development fixture route). */
-  renderSidebar?: (options: { onResetLayout: () => void }) => ReactNode;
+  /** What the middle pane shows, for its tab on small screens. */
+  mainTab?: { label: string; icon: LucideIcon };
 }
+
+const ASK_TAB = { label: "Ask", icon: MessageSquare };
 
 const DEFAULT_LAYOUT = {
   sidebar: 20,
@@ -94,12 +97,20 @@ function persistLayout(layout: LayoutMap) {
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(layout));
 }
 
-export function ThreePaneLayout({
+export function ThreePaneLayout(props: ThreePaneLayoutProps) {
+  return (
+    <SourcesProvider>
+      <Panes {...props} />
+    </SourcesProvider>
+  );
+}
+
+function Panes({
   children,
   messages = [],
   status = "ready",
   chatId,
-  renderSidebar,
+  mainTab = ASK_TAB,
 }: ThreePaneLayoutProps) {
   const groupRef = useGroupRef();
   const [layout, setLayout] = useState(DEFAULT_LAYOUT);
@@ -185,7 +196,7 @@ export function ThreePaneLayout({
 
   const mobileTabs = [
     ["sources", Files, "Sources"],
-    ["chat", MessageSquare, "Ask"],
+    ["chat", mainTab.icon, mainTab.label],
     ["evidence", Stamp, "Exhibits"],
   ] as const;
 
@@ -196,7 +207,7 @@ export function ThreePaneLayout({
           <main className="relative min-h-0 flex-1">
             {mobilePane === "sources" && (
               <div className="absolute inset-0">
-                {renderSidebar ? renderSidebar({ onResetLayout: () => {} }) : <Sidebar />}
+                <Sidebar />
               </div>
             )}
             {/* Kept mounted while another pane is shown. `invisible` + `inert` hide it from sight, focus and
@@ -271,15 +282,9 @@ export function ThreePaneLayout({
               minSize="16%"
               maxSize="30%"
             >
-              <div className="h-full overflow-hidden">
-                {renderSidebar ? (
-                  // resetLayout reads groupRef only when the reset control is clicked, never during render.
-                  // eslint-disable-next-line react-hooks/refs
-                  renderSidebar({ onResetLayout: resetLayout })
-                ) : (
-                  <Sidebar onResetLayout={resetLayout} />
-                )}
-              </div>
+              <aside aria-label="Sources and questions" className="h-full overflow-hidden">
+                <Sidebar onResetLayout={resetLayout} />
+              </aside>
             </Panel>
 
             <ResizeHandle />
@@ -296,13 +301,13 @@ export function ThreePaneLayout({
               minSize="20%"
               maxSize="38%"
             >
-              <div className="h-full overflow-hidden bg-paper">
+              <aside aria-label="Exhibits" className="h-full overflow-hidden bg-paper">
                 <RAGInspector
                   messages={messages}
                   status={status}
                   chatId={chatId}
                 />
-              </div>
+              </aside>
             </Panel>
           </Group>
         </div>

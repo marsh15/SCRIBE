@@ -29,11 +29,6 @@ vi.mock("@/app/chat/actions", () => ({
   getChatVerifications: chatMocks.getChatVerifications,
 }));
 
-vi.mock("next/navigation", () => ({
-  useParams: () => ({ id: "chat-1" }),
-  useRouter: () => ({ replace: vi.fn() }),
-}));
-
 vi.mock("ai", () => ({
   DefaultChatTransport: class {
     constructor(_options: unknown) {}
@@ -44,7 +39,7 @@ vi.mock("react-markdown", () => ({
   default: ({ children }: { children: string }) => <div>{children}</div>,
 }));
 
-import DynamicRagChatbot from "@/app/chat/[id]/page";
+import { Conversation } from "@/app/chat/[id]/conversation";
 import { saveFirstQuestion } from "@/lib/chat/first-question";
 
 beforeEach(() => {
@@ -67,7 +62,7 @@ it("sends the first prompt once when the chat remounts during streaming", async 
   const firstRoot = createRoot(firstContainer);
 
   await act(async () => {
-    firstRoot.render(<DynamicRagChatbot />);
+    firstRoot.render(<Conversation chatId="chat-1" />);
   });
   expect(chatMocks.sendMessage).toHaveBeenCalledTimes(1);
   expect(chatMocks.sendMessage).toHaveBeenCalledWith({ text: "hello" });
@@ -81,7 +76,7 @@ it("sends the first prompt once when the chat remounts during streaming", async 
   const secondRoot = createRoot(secondContainer);
 
   await act(async () => {
-    secondRoot.render(<DynamicRagChatbot />);
+    secondRoot.render(<Conversation chatId="chat-1" />);
   });
 
   expect(chatMocks.sendMessage).toHaveBeenCalledTimes(1);
@@ -98,7 +93,7 @@ it("sends one message for one Enter keypress in an existing chat", async () => {
   const root = createRoot(container);
 
   await act(async () => {
-    root.render(<DynamicRagChatbot />);
+    root.render(<Conversation chatId="chat-1" />);
   });
 
   const textarea = container.querySelector("textarea")!;

@@ -57,7 +57,7 @@ const S = vi.hoisted(() => {
     claimPaymentEvent: vi.fn(),
     setUserSubscription: vi.fn(),
     completeSourceUpload: vi.fn(),
-    downloadBlob: vi.fn(),
+    openBlob: vi.fn(),
     env: { INGEST_ENGINE: "python", RETRIEVAL_ENGINE: "python", CRON_SECRET: "cron-secret" } as Record<string, string | undefined>,
   };
 });
@@ -95,7 +95,7 @@ vi.mock("@/lib/db-config", () => ({
     execute: vi.fn(async () => []),
   },
 }));
-vi.mock("@/lib/storage/blob", () => ({ downloadBlobToBuffer: S.downloadBlob, getBlobMetadata: vi.fn(), deleteBlob: vi.fn() }));
+vi.mock("@/lib/storage/blob", () => ({ openBlob: S.openBlob, downloadBlobToBuffer: S.openBlob, getBlobMetadata: vi.fn(), deleteBlob: vi.fn() }));
 vi.mock("@/lib/ingestion/tick", () => ({ fireTick: S.fireTick, runSweep: S.runSweep, runPurge: S.runPurge, runStep: S.runStep, MAX_TICK_HOPS: 200 }));
 vi.mock("@/lib/ingestion/source-intake", async () => {
   const policy = await vi.importActual<typeof import("@/lib/ingestion/source-intake-policy")>("@/lib/ingestion/source-intake-policy");
@@ -286,16 +286,14 @@ const ROUTE_HANDLERS: Record<string, () => Promise<void>> = {
     signedOut();
     expect((await viewGET(url(`/api/files/${FOREIGN_SOURCE}/view`), ctx(String(FOREIGN_SOURCE)))).status).toBe(401);
     signedIn();
-    // legacy path (no ?version): Drizzle where with id + user + workspace
-    let res = await viewGET(url(`/api/files/${FOREIGN_SOURCE}/view`), ctx(String(FOREIGN_SOURCE)));
-    expect(res.status).toBe(404);
-    expectWhereHas(FOREIGN_SOURCE, USER_A, WS_A);
-    // version path: raw SQL scoped by workspace + user + not deleted
-    S.sql.mockClear();
-    res = await viewGET(url(`/api/files/${FOREIGN_SOURCE}/view?version=2`), ctx(String(FOREIGN_SOURCE)));
-    expect(res.status).toBe(404);
-    expectScoped(sqlCalls(), FOREIGN_SOURCE);
-    expect(S.downloadBlob).not.toHaveBeenCalled();
+    // with and without ?version: every lookup is raw SQL scoped by workspace + user + not deleted
+    for (const query of ["", "?version=2"]) {
+      S.sql.mockClear();
+      const res = await viewGET(url(`/api/files/${FOREIGN_SOURCE}/view${query}`), ctx(String(FOREIGN_SOURCE)));
+      expect(res.status).toBe(404);
+      expectScoped(sqlCalls(), FOREIGN_SOURCE);
+    }
+    expect(S.openBlob).not.toHaveBeenCalled();
   },
 
   "app/api/rag/latest/route.ts": async () => {

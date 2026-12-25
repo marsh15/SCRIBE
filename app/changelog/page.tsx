@@ -1,4 +1,7 @@
+import type { Metadata } from "next";
 import { SiteFooter, SiteHeader } from "@/components/site-chrome";
+
+export const metadata: Metadata = { title: "Changelog" };
 
 const entries = [
   {

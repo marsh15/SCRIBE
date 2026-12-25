@@ -1,17 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import {
   FileSpreadsheet,
   FileText,
   File as FileIcon,
   Plus,
   RotateCcw,
-  Trash2,
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { ConfirmDelete, ConfirmDeleteAll } from "@/components/confirm-delete";
 import { ScribeMark } from "@/components/scribe-mark";
 
 export type SidebarFile = {
@@ -67,56 +67,6 @@ function FileGlyph({ type, name }: { type: string; name: string }) {
   return <FileIcon className={className} aria-hidden="true" />;
 }
 
-/** Two-step delete: the first press arms it, the second confirms. Disarms after 3 s or on blur. */
-function ConfirmDelete({
-  onConfirm,
-  disabled,
-  label,
-}: {
-  onConfirm: () => void;
-  disabled?: boolean;
-  label: string;
-}) {
-  const [armed, setArmed] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current);
-  }, []);
-
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      aria-label={armed ? `Confirm: ${label}` : label}
-      title={armed ? "Press again to confirm" : label}
-      onBlur={() => setArmed(false)}
-      onClick={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        if (disabled) return;
-        if (armed) {
-          if (timer.current) clearTimeout(timer.current);
-          setArmed(false);
-          onConfirm();
-          return;
-        }
-        setArmed(true);
-        timer.current = setTimeout(() => setArmed(false), 3000);
-      }}
-      className={cn(
-        "relative grid h-8 shrink-0 place-items-center rounded-sm text-rail-muted transition-[opacity,background-color,color,width] duration-150",
-        "before:absolute before:-inset-1.5 before:content-['']",
-        armed
-          ? "w-auto bg-rail-bad/15 px-2 font-mono text-[10px] font-semibold uppercase tracking-wide text-rail-bad opacity-100"
-          : "w-8 opacity-0 hover:bg-rail-rule hover:text-rail-foreground focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100",
-      )}
-    >
-      {armed ? "Delete" : <Trash2 className="size-3.5" aria-hidden="true" />}
-    </button>
-  );
-}
-
 function SectionHeading({ id, children, count, action }: { id: string; children: ReactNode; count?: number; action?: ReactNode }) {
   return (
     <div className="flex h-9 items-center justify-between px-3">
@@ -140,7 +90,6 @@ export type SidebarViewProps = {
   /** A one-off message, e.g. a failed delete. */
   notice?: string | null;
   onDismissNotice?: () => void;
-  deletingFileId?: number | null;
   deletingChatId?: string | null;
   /** Sources whose status changed since the user last looked. Cleared when the row is visited. */
   changedFileIds?: ReadonlySet<number>;
@@ -165,7 +114,6 @@ export function SidebarView({
   onRetryLoad,
   notice,
   onDismissNotice,
-  deletingFileId,
   deletingChatId,
   changedFileIds,
   onSeenFile,
@@ -177,7 +125,6 @@ export function SidebarView({
   account,
   onResetLayout,
 }: SidebarViewProps) {
-  const [confirmClearAll, setConfirmClearAll] = useState(false);
   const readyCount = files.filter((file) => (file.status ?? "ready") === "ready").length;
 
   return (
@@ -283,10 +230,7 @@ export function SidebarView({
                 return (
                   <li
                     key={file.id}
-                    className={cn(
-                      "group relative flex items-center gap-1 rounded-md pr-1 transition-[background-color,opacity] duration-150 hover:bg-rail-raised focus-within:bg-rail-raised",
-                      deletingFileId === file.id && "pointer-events-none opacity-40",
-                    )}
+                    className="group relative flex items-center gap-1 rounded-md pr-1 transition-colors duration-150 hover:bg-rail-raised focus-within:bg-rail-raised"
                     onMouseEnter={changed ? () => onSeenFile?.(file.id) : undefined}
                   >
                     <Link
@@ -318,11 +262,7 @@ export function SidebarView({
                         </span>
                       </span>
                     </Link>
-                    <ConfirmDelete
-                      label={`Delete source ${file.name}`}
-                      disabled={deletingFileId === file.id}
-                      onConfirm={() => onDeleteFile(file.id)}
-                    />
+                    <ConfirmDelete label={`Delete source ${file.name}`} onConfirm={() => onDeleteFile(file.id)} />
                   </li>
                 );
               })}
@@ -334,36 +274,7 @@ export function SidebarView({
               <span>
                 {readyCount} of {files.length} searchable
               </span>
-              {confirmClearAll ? (
-                <span className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    className="relative h-8 rounded-sm px-2 font-semibold text-rail-bad before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] hover:bg-rail-bad/15"
-                    onClick={() => {
-                      setConfirmClearAll(false);
-                      onDeleteAllFiles();
-                    }}
-                  >
-                    Delete all {files.length}
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Cancel"
-                    className="relative grid size-8 place-items-center rounded-sm before:absolute before:-bottom-1.5 before:-left-1 before:-right-2 before:-top-1.5 before:content-[''] hover:bg-rail-raised"
-                    onClick={() => setConfirmClearAll(false)}
-                  >
-                    <X className="size-3.5" aria-hidden="true" />
-                  </button>
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  className="relative h-8 rounded-sm px-2 before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] hover:bg-rail-raised hover:text-rail-foreground"
-                  onClick={() => setConfirmClearAll(true)}
-                >
-                  Remove all
-                </button>
-              )}
+              <ConfirmDeleteAll count={files.length} onConfirm={onDeleteAllFiles} />
             </div>
           )}
         </section>

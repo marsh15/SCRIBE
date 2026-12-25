@@ -3,6 +3,7 @@ import { getUserId, isNotAuthenticatedError } from "@/lib/auth";
 import { getUsageSummary } from "@/lib/billing/usage";
 import { PLAN_CATALOG } from "@/lib/billing/plans";
 import { isBillingPortalAvailable } from "@/lib/billing/portal";
+import { flags } from "@/lib/flags";
 
 export async function GET() {
   try {
@@ -13,6 +14,7 @@ export async function GET() {
       ok: true,
       ...summary,
       plan: PLAN_CATALOG[summary.planCode],
+      billingEnabled: flags.billingEnabled,
       billingPortalAvailable: isBillingPortalAvailable(),
     });
   } catch (error) {

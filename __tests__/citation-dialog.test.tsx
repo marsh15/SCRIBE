@@ -9,6 +9,9 @@ import type { VerificationData } from "@/lib/evidence/verification";
 // An answer re-renders on every streamed token and again when its verdicts arrive. None of that may take the citation the
 // reader has open, or their keyboard focus, away from them.
 
+// Opening the dialog alone takes jsdom over a second, more on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
+
 const EVIDENCE = new Map(
   ["E1", "E2"].map((label) => [label, { itemId: `item-${label}`, label, sourceName: "Policy.docx", page: null }]),
 );

@@ -26,6 +26,7 @@ vi.mock("@clerk/nextjs", () => ({
 }));
 
 import { Sidebar } from "@/components/sidebar";
+import { SourcesProvider } from "@/components/sources-provider";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -50,7 +51,7 @@ afterEach(() => {
 });
 
 const render = async () => {
-  await act(async () => root.render(<Sidebar />));
+  await act(async () => root.render(<SourcesProvider><Sidebar /></SourcesProvider>));
   await flush();
 };
 const confirmDelete = async (label: string) => {
@@ -110,8 +111,9 @@ it("drops a slow poll response that arrives after a newer one", async () => {
     .mockReturnValueOnce(new Promise((r) => (resolveSlow = r)))
     .mockResolvedValueOnce(loaded(file(1, "contract.pdf", "ready")));
   await render();
-  await act(async () => { await vi.advanceTimersByTimeAsync(5000); }); // poll #2 hangs
-  await act(async () => { await vi.advanceTimersByTimeAsync(5000); }); // poll #3 answers: ready
+  await act(async () => { await vi.advanceTimersByTimeAsync(5000); }); // the poll hangs
+  await act(async () => void window.dispatchEvent(new Event("focus"))); // a newer refresh answers first: ready
+  await flush();
   expect(text()).toContain("Ready");
 
   await act(async () => resolveSlow(loaded(file(1, "contract.pdf", "processing"))));

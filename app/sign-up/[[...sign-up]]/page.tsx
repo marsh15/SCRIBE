@@ -1,5 +1,8 @@
+import type { Metadata } from "next";
 import { AuthAside } from "@/components/auth-aside";
 import { SignUp } from "@clerk/nextjs";
+
+export const metadata: Metadata = { title: "Create an account" };
 
 export default function SignUpPage() {
     return (

@@ -49,11 +49,19 @@ it("disables Retry while a retry is in flight and renders nothing for ready Sour
   expect(host.textContent).toBe("");
 });
 
-it("shows progress for a ready Source only when its latest job has generation counts", () => {
+it("shows progress for a ready Source only while a newer version is being indexed", () => {
   render({ status: "ready", embeddedChunks: 2, expectedChunks: 3 });
   expect(host.textContent).toContain("66.7%");
+  render({ status: "ready", stage: "DONE", attempts: 1, embeddedChunks: 3, expectedChunks: 3 });
+  expect(host.textContent).toBe("");
   render({ status: "ready" });
   expect(host.textContent).toBe("");
+});
+
+it("counts attempts only once there has been more than one", () => {
+  render({ status: "processing", stage: "PARSE", attempts: 1 });
+  expect(host.textContent).toContain("Reading document");
+  expect(host.textContent).not.toContain("Attempts");
 });
 
 it("shows a Re-upload to upgrade note only for Sources marked by the legacy backfill", async () => {

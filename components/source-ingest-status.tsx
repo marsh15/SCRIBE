@@ -25,12 +25,16 @@ const STAGE_LABEL: Record<string, string> = {
   SUPERSEDED: "Replaced by a newer version",
 };
 
-/** Stage, attempts and last error code for one Source, plus Retry once indexing has failed. */
+/**
+ * Stage, attempts and last error code for one Source, plus Retry once indexing has failed. A ready Source shows this only
+ * while a newer version of it is being indexed.
+ */
 export function SourceIngestStatus({ status, stage, attempts = 0, errorCode, lastError, embeddedChunks, expectedChunks, retrying, onRetry }: IngestStatusProps) {
   const hasProgress = typeof embeddedChunks === "number" && typeof expectedChunks === "number";
-  if ((status === "ready" || status === "uploading") && !hasProgress) return null;
-  const progressPct = hasProgress && expectedChunks! > 0
-    ? Math.min(100, Math.round((1000 * embeddedChunks!) / expectedChunks!) / 10)
+  if (status === "uploading" && !hasProgress) return null;
+  if (status === "ready" && !(hasProgress && embeddedChunks < expectedChunks)) return null;
+  const progressPct = hasProgress && expectedChunks > 0
+    ? Math.min(100, Math.round((1000 * embeddedChunks) / expectedChunks) / 10)
     : null;
   const stageLabel = stage ? (STAGE_LABEL[stage] ?? stage) : null;
   return (
@@ -62,7 +66,7 @@ export function SourceIngestStatus({ status, stage, attempts = 0, errorCode, las
           )}
         </div>
       )}
-      {attempts > 0 && (
+      {attempts > 1 && (
         <span className="font-mono text-[11px] text-muted-foreground" data-testid="ingest-attempts">
           Attempts: {attempts}
         </span>
@@ -76,11 +80,11 @@ export function SourceIngestStatus({ status, stage, attempts = 0, errorCode, las
         <Button
           variant="outline"
           size="sm"
-          className="h-6 rounded-sm px-2 text-[11px] font-mono"
+          className="relative h-8 rounded-sm px-2 font-mono text-[11px] before:absolute before:-inset-1.5 before:content-['']"
           onClick={onRetry}
           disabled={retrying}
         >
-          {retrying ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : <RotateCcw className="mr-1 h-3 w-3" />}
+          {retrying ? <Loader2 className="mr-1 size-3 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <RotateCcw className="mr-1 size-3" aria-hidden="true" />}
           Retry
         </Button>
       )}

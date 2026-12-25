@@ -63,3 +63,43 @@ it("surfaces a refused reservation without uploading anything", async () => {
   expect(put).not.toHaveBeenCalled();
   expect(api().state.status).toBe("error");
 });
+
+it("takes a source back out of the list when its bytes never arrive", async () => {
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce(json({ source: { id: 31 }, uploadPath: "sources/u/31/notes.md", clientToken: "tok" }))
+    .mockResolvedValueOnce(json({ ok: true }));
+  vi.stubGlobal("fetch", fetchMock);
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  put.mockRejectedValue(new TypeError("Failed to fetch"));
+  let result: Awaited<ReturnType<ReturnType<typeof api>["uploadSource"]>> | undefined;
+  await act(async () => {
+    result = await api().uploadSource(file);
+  });
+  expect(result).toEqual({ success: false, error: "The upload did not finish. Check your connection and try again." });
+  expect(fetchMock.mock.calls[1]).toEqual(["/api/sources/31", { method: "DELETE" }]);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  [new File(["x"], "photo.heic", { type: "image/heic" }), "This file type is not supported"],
+  [new File([], "notes.md", { type: "text/markdown" }), "This file is empty."],
+])("refuses a file it could never index without sending anything", async (bad, reason) => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  let result: Awaited<ReturnType<ReturnType<typeof api>["uploadSource"]>> | undefined;
+  await act(async () => {
+    result = await api().uploadSource(bad);
+  });
+  expect(result).toMatchObject({ success: false, error: expect.stringContaining(reason) });
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it("marks a refusal that every following file would get too", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(json({ error: "Too many uploads.", code: "rate_limited" }, 429)));
+  let result: Awaited<ReturnType<ReturnType<typeof api>["uploadSource"]>> | undefined;
+  await act(async () => {
+    result = await api().uploadSource(file);
+  });
+  expect(result).toEqual({ success: false, error: "Too many uploads.", rateLimited: true });
+});

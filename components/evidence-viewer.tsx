@@ -7,6 +7,7 @@ import { bboxToViewportRect, type ViewportRect } from "@/lib/evidence/geometry";
 import { citationAccessibleName, citedFileUrl, planOpen, type OpenPlan } from "@/lib/evidence/open-plan";
 import { findCsvRowRange, findQuoteInTextItems, splitAroundQuote, type TextRange } from "@/lib/evidence/quote-match";
 import type { EvidenceAvailable, EvidenceOpen } from "@/lib/evidence/types";
+import { useStoredText } from "@/lib/files/stored-text";
 
 /** Highlight: contrast >= 3:1 against the page in both themes, plus an outline so it is never colour-only. */
 const MARK = "passage-mark";
@@ -119,7 +120,7 @@ function EvidenceViewerBody({ itemId, onCloseAutoFocus }: { itemId: string; onCl
       <div className="sticky top-0 z-10 flex items-start gap-3 border-b border-border bg-paper px-6 py-4">
         <DialogTitle ref={titleRef} tabIndex={-1} className="min-w-0 flex-1 text-base font-semibold leading-6 outline-none">
           {load.state === "ready" && !load.evidence.sourceDeleted
-            ? `${load.evidence.sourceName}, ${planOpen(load.evidence).pageLabel}`
+            ? [load.evidence.sourceName, planOpen(load.evidence).pageLabel].filter(Boolean).join(", ")
             : "Citation"}
         </DialogTitle>
         <DialogClose className="-mr-2 -mt-1 inline-flex min-h-10 items-center rounded-md px-3 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
@@ -164,9 +165,15 @@ function EvidenceContent({ evidence }: { evidence: EvidenceAvailable }) {
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-xs text-muted-foreground">
         <span className="exhibit-tag ml-0 cursor-default">{evidence.label}</span>
         <span>
-          {evidence.sourceName}
-          {evidence.versionNumber !== null && ` · version ${evidence.versionNumber}`} · {plan.pageLabel}
-          {evidence.headingPath.length > 0 && ` · ${evidence.headingPath.join(" › ")}`}
+          {[
+            evidence.sourceName,
+            evidence.versionNumber !== null && `version ${evidence.versionNumber}`,
+            plan.pageLabel,
+            plan.highlight.kind === "csv-row" && `row ${plan.highlight.rowNumber}`,
+            evidence.headingPath.join(" › "),
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         </span>
       </p>
       {plan.ocrNotice && (
@@ -195,31 +202,20 @@ function EvidenceContent({ evidence }: { evidence: EvidenceAvailable }) {
 const WINDOW = 1500;
 
 function TextPassage({ evidence, plan }: { evidence: EvidenceAvailable; plan: OpenPlan }) {
-  const url = citedFileUrl(evidence);
-  const [text, setText] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-  const markRef = useRef<HTMLElement>(null);
   const previewable = plan.format === "md" || plan.format === "txt" || plan.format === "csv";
+  const stored = useStoredText(previewable ? citedFileUrl(evidence) : null);
+  const markRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    if (!previewable) return;
-    const ctl = new AbortController();
-    fetch(url, { signal: ctl.signal })
-      .then((r) => (r.ok ? r.text() : Promise.reject(new Error("view"))))
-      .then(setText)
-      .catch((e) => e?.name !== "AbortError" && setFailed(true));
-    return () => ctl.abort();
-  }, [url, previewable]);
-
-  useEffect(() => {
-    markRef.current?.scrollIntoView({ block: "center", behavior: scrollBehavior() });
-  }, [text]);
+    if (stored.status === "ready") markRef.current?.scrollIntoView({ block: "center", behavior: scrollBehavior() });
+  }, [stored]);
 
   if (!previewable) {
     return <p className="text-sm text-muted-foreground">A rendered preview is not available for this file type; the cited passage is shown above.</p>;
   }
-  if (failed) return <p role="alert" className="text-sm">The original file could not be loaded.</p>;
-  if (text === null) return <p className="text-sm text-muted-foreground">Loading the original…</p>;
+  if (stored.status === "failed") return <p role="alert" className="text-sm">The original file could not be loaded.</p>;
+  if (stored.status === "loading") return <p className="text-sm text-muted-foreground">Loading the original…</p>;
+  const { text } = stored;
 
   let parts: [string, string, string] | null = null;
   if (plan.highlight.kind === "csv-row") {

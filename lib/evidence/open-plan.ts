@@ -16,8 +16,8 @@ export type Highlight =
 export type OpenPlan = {
   format: EvidenceFormat;
   page: number | null;
-  /** "Page 3" or "page unavailable": an estimated page is never shown (INV-7). */
-  pageLabel: string;
+  /** "Page 3", "page unavailable" (never estimated, INV-7), or null for a format that has no pages. */
+  pageLabel: string | null;
   highlight: Highlight;
   ocrNotice: string | null;
   /** Screen-reader name for the citation link and the viewer. */
@@ -35,12 +35,19 @@ export function detectFormat(mimeType: string | null, name: string): EvidenceFor
   return "other";
 }
 
-export function pageLabel(page: number | null | undefined): string {
-  return typeof page === "number" && Number.isInteger(page) && page > 0 ? `Page ${page}` : PAGE_UNAVAILABLE;
+/** Word, Markdown, text and CSV files have no pages: they are located by section or row, so a missing page means nothing. */
+export function hasPages(sourceName: string, mimeType: string | null = null): boolean {
+  return ["pdf", "other"].includes(detectFormat(mimeType, sourceName));
+}
+
+export function pageLabel(page: number | null | undefined, paged = true): string | null {
+  if (typeof page === "number" && Number.isInteger(page) && page > 0) return `Page ${page}`;
+  return paged ? PAGE_UNAVAILABLE : null;
 }
 
 export function citationAccessibleName(sourceName: string, page: number | null | undefined, label?: string): string {
-  return `${label ? `Citation ${label}: ` : "Open citation: "}${sourceName}, ${pageLabel(page).toLowerCase()}`;
+  const where = pageLabel(page, hasPages(sourceName))?.toLowerCase();
+  return `${label ? `Citation ${label}: ` : "Open citation: "}${sourceName}${where ? `, ${where}` : ""}`;
 }
 
 export function planOpen(ev: EvidenceAvailable): OpenPlan {
@@ -65,7 +72,7 @@ export function planOpen(ev: EvidenceAvailable): OpenPlan {
   return {
     format,
     page,
-    pageLabel: pageLabel(page),
+    pageLabel: pageLabel(page, format === "pdf" || format === "other"),
     highlight,
     ocrNotice: ocr ? (ev.ocrNotice ?? OCR_NOTICE) : null,
     accessibleName: citationAccessibleName(ev.sourceName, page, ev.label),

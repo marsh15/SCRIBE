@@ -39,6 +39,7 @@ vi.mock("@/lib/env", () => ({
 vi.mock("@/lib/storage/blob", () => ({
   deleteBlob: h.deleteBlob,
   downloadBlobToBuffer: async () => new Uint8Array([104, 105]),
+  openBlob: async () => new Response("hi").body,
   getBlobMetadata: vi.fn(),
 }));
 vi.mock("@/lib/billing/usage", () => ({
@@ -112,7 +113,10 @@ describe.skipIf(!enabled)("files and ingestion under RLS with a non-owner login"
 
   it("lists only the caller's Sources and resets the context", async () => {
     as("user_a", WA);
-    expect((await loadedFiles()).map((f) => f.id)).toEqual([fileA]);
+    const mine = await loadedFiles();
+    expect(mine.map((f) => f.id)).toEqual([fileA]);
+    expect(Object.keys(mine[0])).not.toEqual(expect.arrayContaining(["extractedText"]));
+    expect(Object.keys(mine[0])).not.toEqual(expect.arrayContaining(["fileData"]));
     expect(h.contextAfter).toBe("");
     as("user_b", WB);
     expect((await loadedFiles()).map((f) => f.id)).toEqual([fileB]);

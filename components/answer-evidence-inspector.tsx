@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { CitationLink } from "@/components/evidence-viewer";
 import type { EvidenceByLabel } from "@/lib/evidence/citations";
+import { hasPages } from "@/lib/evidence/open-plan";
 import { STATUS_META, type VerificationData } from "@/lib/evidence/verification";
 import type { RagToolResult } from "@/lib/rag-types";
 import { AnswerRetrievalDiagnostics } from "@/components/answer-retrieval-diagnostics";
@@ -36,7 +37,10 @@ export function AnswerEvidenceInspector({
                 {[...evidence.values()].map((item) => (
                   <li key={item.label} className="flex flex-wrap items-center gap-x-2 py-1">
                     <CitationLink itemId={item.itemId} label={item.label} sourceName={item.sourceName} page={item.page} />
-                    <span className="min-w-0 break-words">{item.sourceName} · {item.page == null ? "Page unavailable" : `Page ${item.page}`}</span>
+                    <span className="min-w-0 break-words">
+                      {item.sourceName}
+                      {item.page != null ? ` · Page ${item.page}` : hasPages(item.sourceName) ? " · Page unavailable" : ""}
+                    </span>
                   </li>
                 ))}
               </ul>

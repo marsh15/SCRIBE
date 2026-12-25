@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn() }) }));
 vi.mock("next/script", () => ({ default: () => null }));
 
-import BillingSettingsPage from "@/app/settings/billing/page";
+import { BillingPage } from "@/app/settings/billing/billing-page";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -19,6 +19,7 @@ const open = vi.fn();
 const usageBody = (planCode: string) => ({
   ok: true,
   planCode,
+  billingEnabled: true,
   billingPortalAvailable: false,
   usage: { modelInputTokens: 1, modelOutputTokens: 1, embeddingTokens: 1, storageGbDay: 0 },
   included: { modelInputTokens: 10, modelOutputTokens: 10, embeddingTokens: 10, storageGb: 1 },
@@ -55,7 +56,7 @@ const order = { ok: true, order: { orderId: "o1", amount: 100, currency: "INR", 
 it("does not pretend to know the plan, and does not spin forever, when usage fails to load", async () => {
   const fetchMock = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(json(usageBody("team")));
   vi.stubGlobal("fetch", fetchMock);
-  await act(async () => root.render(<BillingSettingsPage />));
+  await act(async () => root.render(<BillingPage />));
   await flush();
 
   expect(text()).toContain("Could not load your usage.");
@@ -71,7 +72,7 @@ it("does not pretend to know the plan, and does not spin forever, when usage fai
 
 it("keeps every checkout button disabled while the Razorpay modal is open, and frees them only on dismiss", async () => {
   vi.stubGlobal("fetch", vi.fn(async (url: string) => (url.includes("usage") ? json(usageBody("free")) : json(order))));
-  await act(async () => root.render(<BillingSettingsPage />));
+  await act(async () => root.render(<BillingPage />));
   await flush();
 
   await act(async () => choose("Pro").click());
@@ -102,7 +103,7 @@ it("reports a verified payment as success even when the usage refresh afterwards
       return json(order);
     }),
   );
-  await act(async () => root.render(<BillingSettingsPage />));
+  await act(async () => root.render(<BillingPage />));
   await flush();
   await act(async () => choose("Pro").click());
   await flush();
@@ -128,7 +129,7 @@ it("reports a refused verification as a verification failure", async () => {
       url.includes("usage") ? json(usageBody("free")) : url.includes("verify") ? json({ ok: false, error: "bad" }, 400) : json(order),
     ),
   );
-  await act(async () => root.render(<BillingSettingsPage />));
+  await act(async () => root.render(<BillingPage />));
   await flush();
   await act(async () => choose("Pro").click());
   await flush();
@@ -136,4 +137,14 @@ it("reports a refused verification as a verification failure", async () => {
     await razorpayOptions!.handler({ razorpay_payment_id: "p", razorpay_order_id: "o1", razorpay_signature: "s" });
   });
   expect(text()).toContain("Payment verification failed");
+});
+
+it("offers no plans and shows no meters when billing is off, because nothing is recorded", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => json({ ...usageBody("free"), billingEnabled: false })));
+  await act(async () => root.render(<BillingPage />));
+  await flush();
+  expect(text()).toContain("Billing is switched off");
+  expect(text()).not.toContain("Model Input Tokens");
+  expect(text()).not.toContain("Current Plan");
+  expect(choose("Pro")).toBeUndefined();
 });
