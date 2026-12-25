@@ -8,14 +8,29 @@ import httpx
 import jwt
 import pytest
 from _db import aconnect, doc, new_file, new_workspace, skip_or_fail_if_foreign_jobs
-from conftest import DATABASE_URL_TEST, SECRET, needs_db
+from conftest import APP_DATABASE_URL_TEST, DATABASE_URL_TEST, SECRET, needs_db
 from scribe_ingest.embedding import EmbeddingError, FakeEmbedder
 from scribe_ingest.indexer import Fence, LeaseLost, embed_generation
 from scribe_intel import ingest_steps
-from scribe_intel.ingest_steps import claim, run_step, sweep
+from scribe_intel.ingest_steps import claim
 
 pytestmark = needs_db
 URL = "https://blob.example/x.md"
+
+
+async def _as_service(work, *args, **kwargs):
+    """A step on a connection of its own, like the service: scripts/test-python-rls.py makes it a login bound by row-level
+    security. The tests prepare and look with the owner's connection."""
+    async with await aconnect(APP_DATABASE_URL_TEST) as service:
+        return await work(service, *args, **kwargs)
+
+
+async def run_step(_owner, *args, **kwargs):
+    return await _as_service(ingest_steps.run_step, *args, **kwargs)
+
+
+async def sweep(_owner):
+    return await _as_service(ingest_steps.sweep)
 
 
 class Killed(BaseException):
@@ -225,7 +240,7 @@ async def test_deleted_source_is_cancelled_and_superseded_version_stops(env):
 async def test_concurrent_claims_respect_cap_and_never_double_claim(env):
     conn, wid = env
     jids = [(await make_job(conn, wid))[1] for _ in range(5)]
-    conns = [await aconnect(DATABASE_URL_TEST) for _ in range(6)]
+    conns = [await aconnect(APP_DATABASE_URL_TEST) for _ in range(6)]
     try:
         results = await asyncio.gather(*[claim(c, max_live=3, lease_seconds=120, max_attempts=5) for c in conns])
     finally:
@@ -246,7 +261,7 @@ async def test_http_step_endpoint_scope_and_outcome(env, monkeypatch):
 
     conn, wid = env
     fid, jid = await make_job(conn, wid)
-    monkeypatch.setenv("DATABASE_URL", DATABASE_URL_TEST)
+    monkeypatch.setenv("DATABASE_URL", APP_DATABASE_URL_TEST)
     monkeypatch.setenv("SCRIBE_EMBEDDER", "fake")
     monkeypatch.setenv("SCRIBE_ALLOW_FAKE_EMBEDDINGS", "1")
     get_settings.cache_clear()
