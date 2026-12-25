@@ -59,7 +59,7 @@ export async function POST(req: Request) {
         { status: 402 },
       );
     }
-    if (!process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim()) {
+    if (!env.GOOGLE_GENERATIVE_AI_API_KEY) {
       console.error("[Chat] GOOGLE_GENERATIVE_AI_API_KEY is not set.");
       return text("No AI model is set up for this site yet, so questions cannot be answered.", 503);
     }

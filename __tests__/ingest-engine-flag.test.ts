@@ -1,11 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const envMock = vi.hoisted(() => ({
-  INGEST_ENGINE: "legacy" as "legacy" | "python",
-  INTERNAL_SERVICE_SECRET: "test-secret-test-secret-test-secret-32b",
-  INTELLIGENCE_BASE_URL: "http://py.test",
-  BLOB_READ_WRITE_TOKEN: "blob",
-}));
+const envMock = vi.hoisted(() => ({ INGEST_ENGINE: "legacy", BLOB_READ_WRITE_TOKEN: "blob" }));
 const mocks = vi.hoisted(() => ({
   sqlCalls: 0,
   batches: [] as unknown[][],
@@ -74,9 +69,6 @@ vi.mock("@/lib/scoped", async () => {
 
 import { runQueuedSourceIntake } from "@/lib/ingestion/source-intake";
 
-const ok = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-
 function lastBatchValues() {
   return (mocks.batches.at(-1) as Array<{ v?: Record<string, unknown> }>).map((q) => q.v);
 }
@@ -91,9 +83,9 @@ beforeEach(() => {
   mocks.embed.mockResolvedValue([[0.1]]);
 });
 
-describe("INGEST_ENGINE=legacy (default)", () => {
+// The Python engine has its own queue worker (leased steps, see ingest-tick.test.ts); this one belongs to the legacy engine.
+describe("the legacy queue worker", () => {
   it("uses the TypeScript pipeline and never calls the Python service", async () => {
-    envMock.INGEST_ENGINE = "legacy";
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     const out = await runQueuedSourceIntake(1);
@@ -105,7 +97,6 @@ describe("INGEST_ENGINE=legacy (default)", () => {
   });
 
   it("keeps the existing retry policy for a failing legacy extraction", async () => {
-    envMock.INGEST_ENGINE = "legacy";
     mocks.extract.mockRejectedValue(new Error("network blip"));
     const out = await runQueuedSourceIntake(1);
     expect(out.retrying).toBe(1);
@@ -113,66 +104,5 @@ describe("INGEST_ENGINE=legacy (default)", () => {
     mocks.extract.mockRejectedValue(new Error("No text extracted"));
     const permanent = await runQueuedSourceIntake(1);
     expect(permanent.failed).toBe(1);
-  });
-});
-
-describe("INGEST_ENGINE=python", () => {
-  beforeEach(() => {
-    envMock.INGEST_ENGINE = "python";
-  });
-
-  it("calls /api/py/ingest/source with an ingest-scoped token and skips the legacy pipeline", async () => {
-    const fetchMock = vi.fn(async () =>
-      ok({ status: "ACTIVE", generation_id: "g1", chunks: 12, embedded: 10, warnings: [], timings_ms: {} }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-    const out = await runQueuedSourceIntake(1);
-    expect(out.ready).toBe(1);
-    expect(mocks.extract).not.toHaveBeenCalled();
-    expect(mocks.embed).not.toHaveBeenCalled();
-    expect(mocks.download).not.toHaveBeenCalled();
-
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe("http://py.test/api/py/ingest/source");
-    expect(JSON.parse(init.body as string)).toEqual({ source_id: 7 });
-    const token = (new Headers(init.headers).get("authorization") ?? "").replace("Bearer ", "");
-    const payload = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString());
-    expect(payload).toMatchObject({
-      sub: "user_1",
-      wid: "11111111-1111-4111-8111-111111111111",
-      scope: "ingest",
-      aud: "scribe-intel",
-    });
-    expect(lastBatchValues().some((v) => v && v.status === "completed")).toBe(true);
-  });
-
-  it("treats a 422 as permanent (no retry)", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => ok({ detail: { error_code: "OCR_NOT_AVAILABLE", message: "scanned pages need OCR (T21)" } }, 422)),
-    );
-    const out = await runQueuedSourceIntake(1);
-    expect(out.failed).toBe(1);
-    expect(out.retrying).toBe(0);
-    expect(lastBatchValues().some((v) => v && v.processingError === "scanned pages need OCR (T21)")).toBe(true);
-  });
-
-  it("retries 5xx responses and network errors", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => ok({ detail: { message: "database unavailable" } }, 503)));
-    expect((await runQueuedSourceIntake(1)).retrying).toBe(1);
-    mocks.sqlCalls = 0;
-    vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("fetch failed"))));
-    expect((await runQueuedSourceIntake(1)).retrying).toBe(1);
-  });
-
-  it("gives up after the maximum attempts", async () => {
-    mocks.sqlCalls = 0;
-    const sqlMod = await import("@/lib/db-config");
-    (sqlMod.adminSql as unknown as ReturnType<typeof vi.fn>).mockImplementation(async () => {
-      mocks.sqlCalls += 1;
-      return mocks.sqlCalls === 4 ? [{ id: 1, file_id: 7, workspace_id: "22222222-2222-4222-8222-222222222222", attempts: 5 }] : [];
-    });
-    vi.stubGlobal("fetch", vi.fn(async () => ok({ detail: "boom" }, 500)));
-    expect((await runQueuedSourceIntake(1)).failed).toBe(1);
   });
 });

@@ -37,7 +37,8 @@ export async function getFileWithChunks(fileId: number) {
                 name: files.name,
                 type: files.type,
                 size: files.size,
-                extractedText: files.extractedText,
+                // Shown only when there is no original to show, and it can be megabytes.
+                extractedText: sql<string | null>`CASE WHEN storage_url IS NULL AND file_data IS NULL THEN extracted_text END`.as("extracted_text"),
                 status: files.status,
                 processingError: files.processingError,
                 createdAt: files.createdAt,
@@ -97,7 +98,7 @@ export async function getFileWithChunks(fileId: number) {
         return {
             error: isNotAuthenticatedError(error)
                 ? "Sign in again to view this document."
-                : "Could not load this document. Check the server logs for the full error.",
+                : "Could not load this document. Try again in a moment.",
         };
     }
 }

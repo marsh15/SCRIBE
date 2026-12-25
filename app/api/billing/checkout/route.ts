@@ -3,12 +3,7 @@ import { z } from "zod";
 import { currentUser } from "@clerk/nextjs/server";
 import { getUserId, isNotAuthenticatedError } from "@/lib/auth";
 import { flags } from "@/lib/flags";
-import {
-  PLAN_CATALOG,
-  getGatewayPriceId,
-  planAmountMinorUnit,
-} from "@/lib/billing/plans";
-
+import { PLAN_CATALOG, planAmountMinorUnit } from "@/lib/billing/plans";
 import { createRazorpayOrder } from "@/lib/billing/gateways/razorpay";
 
 const requestSchema = z.object({
@@ -51,8 +46,6 @@ export async function POST(req: Request) {
     }
 
     const plan = PLAN_CATALOG[planCode];
-    getGatewayPriceId(planCode, gateway, currency);
-
     const email = user?.primaryEmailAddress?.emailAddress ?? null;
 
     const metadata = {
@@ -61,8 +54,6 @@ export async function POST(req: Request) {
       gateway,
       currency,
     };
-
-
 
     // Razorpay Standard Checkout — returns order details for inline modal
     const order = await createRazorpayOrder({

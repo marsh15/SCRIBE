@@ -10,8 +10,7 @@ import { extractTextFromBuffer } from "@/lib/ingestion/extract";
 import { chunkContent } from "@/lib/chunking";
 import { generateEmbeddings } from "@/lib/embeddings";
 import { deleteBlob, downloadBlobToBuffer } from "@/lib/storage/blob";
-import { env, requireEnv } from "@/lib/env";
-import { ingestSourceViaPython, PermanentIngestError } from "@/lib/ingestion/python-engine";
+import { requireEnv } from "@/lib/env";
 import { ensurePersonalWorkspace } from "@/lib/workspace";
 import { hardDeleteSource, pythonEngineConfigured } from "@/lib/ingestion/source-delete";
 import {
@@ -20,6 +19,7 @@ import {
   isRetryableSourceError,
   retryDelayMinutes,
   MAX_SOURCE_ATTEMPTS,
+  PermanentIngestError,
   shouldRetrySource,
   sourceUploadPath,
   validateSourceUploadAllowance,
@@ -242,25 +242,6 @@ async function processClaimedSource(job: {
   }
 
   try {
-    if (env.INGEST_ENGINE === "python") {
-      // Python owns parse/chunk/embed/activate and has already set the Source to ready.
-      const indexed = await ingestSourceViaPython(source);
-      await ws.batch([
-        db.update(files).set({ updatedAt: new Date() }).where(eq(files.id, source.id)),
-        db
-          .update(ingestionJobs)
-          .set({
-            status: "completed",
-            lastError: null,
-            nextRetryAt: null,
-            finishedAt: new Date(),
-            updatedAt: new Date(),
-          })
-          .where(eq(ingestionJobs.id, job.id)),
-      ]);
-      console.info("[SourceIntake] ready (python)", { sourceId: source.id, chunks: indexed.chunks });
-      return { sourceId: source.id, status: "ready" as const, chunks: indexed.chunks };
-    }
     const bytes = source.storageUrl
       ? await downloadBlobToBuffer(source.storageUrl)
       : source.fileData

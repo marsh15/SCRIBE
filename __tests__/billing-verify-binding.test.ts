@@ -9,6 +9,8 @@ const h = vi.hoisted(() => ({
   markPaymentEventProcessed: vi.fn(),
   fetchRazorpayOrder: vi.fn(),
 }));
+const SECRET = vi.hoisted(() => "rzp_test_secret_not_real");
+vi.mock("@/lib/env", () => ({ env: { RAZORPAY_KEY_SECRET: SECRET }, requireEnv: () => SECRET }));
 vi.mock("@/lib/flags", () => ({ flags: { billingEnabled: true } }));
 vi.mock("@/lib/auth", () => ({ getUserId: vi.fn().mockResolvedValue("user_1"), isNotAuthenticatedError: () => false }));
 vi.mock("@/lib/billing/store", () => ({
@@ -23,7 +25,6 @@ vi.mock("@/lib/billing/gateways/razorpay", async (orig) => ({
 
 import { POST } from "@/app/api/billing/verify/route";
 
-const SECRET = "rzp_test_secret_not_real";
 const ORDER = "order_ABC123def456";
 const PAYMENT = "pay_XYZ789ghi012";
 const sign = (o = ORDER, p = PAYMENT) => crypto.createHmac("sha256", SECRET).update(`${o}|${p}`).digest("hex");
@@ -37,7 +38,6 @@ const proOrder = (over: Record<string, unknown> = {}) => ({
 
 describe("POST /api/billing/verify", () => {
   beforeEach(() => {
-    vi.stubEnv("RAZORPAY_KEY_SECRET", SECRET);
     for (const f of Object.values(h)) f.mockReset();
     h.fetchRazorpayOrder.mockResolvedValue(proOrder());
     h.claimPaymentEvent.mockResolvedValue({ state: "claimed", id: 5 });

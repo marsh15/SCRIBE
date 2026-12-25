@@ -8,9 +8,9 @@ import sys
 
 import pytest
 
-NUMBERS = {"INGEST_TIME_BUDGET_S": 270, "INGEST_STEP_BUDGET_S": 240, "PURGE_GRACE_SECONDS": 86400, "PURGE_BUDGET_S": 45}
+NUMBERS = {"INGEST_STEP_BUDGET_S": 240, "PURGE_GRACE_SECONDS": 86400, "PURGE_BUDGET_S": 45}
 CODE = ("import scribe_intel.app, scribe_intel.ingest_routes as r; "
-        "print(r.TIME_BUDGET_S, r.STEP_BUDGET_S, r.PURGE_GRACE_SECONDS, r.PURGE_BUDGET_S)")
+        "print(r.STEP_BUDGET_S, r.PURGE_GRACE_SECONDS, r.PURGE_BUDGET_S)")
 
 
 def _import_service(**env):

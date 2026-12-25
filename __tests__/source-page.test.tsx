@@ -70,6 +70,22 @@ describe("source page", () => {
     expect(text()).toContain("12 chunks");
   });
 
+  it("shows what the server loaded at once, and loads again only when the shared list knows better", async () => {
+    m.getFileWithChunks.mockResolvedValue(detail({ activeVersionNumber: 4 }, { activeVersionId: "v-4" }));
+    const page = (activeVersionId: string) => (
+      <SourcesContext value={{ files: [{ id: 7, status: "ready", warnings: [], activeVersionId } as unknown as SourceRow], loaded: true, error: null, refresh: async () => {}, remove: async () => [] }}>
+        <FileViewer sourceId={7} initial={detail() as never} />
+      </SourcesContext>
+    );
+    await act(async () => root.render(page("v-3")));
+    expect(host.querySelector("iframe")?.getAttribute("src")).toBe("/api/files/7/view?version=3");
+    await flush();
+    expect(m.getFileWithChunks).not.toHaveBeenCalled();
+    await show(page("v-4"));
+    expect(m.getFileWithChunks).toHaveBeenCalledTimes(1);
+    expect(host.querySelector("iframe")?.getAttribute("src")).toBe("/api/files/7/view?version=4");
+  });
+
   it("offers no original while the upload is still running, or when none was ever stored", async () => {
     m.getFileWithChunks.mockResolvedValue(detail({ activeVersionNumber: null }, { status: "uploading" }));
     await show(<FileViewer sourceId={7} />);

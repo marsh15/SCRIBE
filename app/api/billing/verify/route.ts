@@ -3,9 +3,9 @@ import { z } from "zod";
 import crypto from "node:crypto";
 import { getUserId, isNotAuthenticatedError } from "@/lib/auth";
 import { flags } from "@/lib/flags";
-import { claimPaymentEvent, markPaymentEventProcessed, setUserSubscription } from "@/lib/billing/store";
 import { fetchRazorpayOrder, RAZORPAY_ORDER_ID } from "@/lib/billing/gateways/razorpay";
-import { planAmountMinorUnit, type CurrencyCode, type PlanCode } from "@/lib/billing/plans";
+import { activatePurchase, purchaseOf } from "@/lib/billing/paid-order";
+import { env } from "@/lib/env";
 
 const verifySchema = z.object({
     razorpay_order_id: z.string().regex(RAZORPAY_ORDER_ID),
@@ -14,22 +14,6 @@ const verifySchema = z.object({
     planCode: z.enum(["pro", "team"]),
     gateway: z.literal("razorpay"),
 });
-
-const PAID_PLANS = new Set<PlanCode>(["pro", "team"]);
-const CURRENCIES = new Set<CurrencyCode>(["INR", "USD"]);
-
-/** Compute the same calendar day in the next month (handles 28/29/31-day months correctly). */
-function addOneMonth(date: Date): Date {
-    const next = new Date(Date.UTC(
-        date.getUTCFullYear(),
-        date.getUTCMonth() + 1,  // JS Date auto-rolls over if month > 11
-        date.getUTCDate(),
-        date.getUTCHours(),
-        date.getUTCMinutes(),
-        date.getUTCSeconds(),
-    ));
-    return next;
-}
 
 export async function POST(req: Request) {
     try {
@@ -49,12 +33,11 @@ export async function POST(req: Request) {
             razorpay_payment_id,
             razorpay_signature,
             planCode,
-            gateway,
         } = parsed.data;
 
         // Verify payment signature per Razorpay docs:
         // generated_signature = hmac_sha256(order_id + "|" + payment_id, key_secret)
-        const keySecret = process.env.RAZORPAY_KEY_SECRET;
+        const keySecret = env.RAZORPAY_KEY_SECRET;
         if (!keySecret) {
             return NextResponse.json({ error: "Server misconfiguration" }, { status: 500 });
         }
@@ -83,45 +66,17 @@ export async function POST(req: Request) {
         // much comes from the order as Razorpay stores it (written by /checkout with the server key), never from the
         // request body: otherwise a payment for "pro" could activate "team", or one user's payment another account.
         const order = await fetchRazorpayOrder(razorpay_order_id);
-        const orderPlan = order.notes.planCode as PlanCode;
-        const orderCurrency = order.currency as CurrencyCode;
-        if (
-            order.id !== razorpay_order_id ||
-            order.notes.userId !== userId ||
-            !PAID_PLANS.has(orderPlan) ||
-            orderPlan !== planCode ||
-            !CURRENCIES.has(orderCurrency) ||
-            order.amount !== planAmountMinorUnit(orderPlan, orderCurrency)
-        ) {
+        const purchase = purchaseOf(order);
+        if (order.id !== razorpay_order_id || !purchase || purchase.userId !== userId || purchase.planCode !== planCode) {
             return NextResponse.json({ error: "Payment verification failed" }, { status: 400 });
         }
 
         // One payment activates one period, once: a replayed (order, payment, signature) triple must not extend it.
-        const claim = await claimPaymentEvent({
-            gateway,
-            eventId: `verify:${razorpay_payment_id}`,
-            eventType: "checkout.verify",
-            payload: { orderId: razorpay_order_id, paymentId: razorpay_payment_id, planCode: orderPlan, userId },
-        });
-        if (claim.state === "duplicate") return NextResponse.json({ ok: true, verified: true, deduped: true });
-        if (claim.state === "in_progress") {
+        const outcome = await activatePurchase(purchase, { orderId: razorpay_order_id, paymentId: razorpay_payment_id });
+        if (outcome === "duplicate") return NextResponse.json({ ok: true, verified: true, deduped: true });
+        if (outcome === "in_progress") {
             return NextResponse.json({ error: "Payment is already being verified" }, { status: 409 });
         }
-
-        const periodStart = new Date();
-        const periodEnd = addOneMonth(periodStart);
-
-        await setUserSubscription({
-            userId,
-            planCode: orderPlan,
-            gateway,
-            providerSubscriptionId: razorpay_payment_id,
-            status: "active",
-            currentPeriodStart: periodStart,
-            currentPeriodEnd: periodEnd,
-            cancelAtPeriodEnd: false,
-        });
-        await markPaymentEventProcessed(claim.id);
 
         return NextResponse.json({ ok: true, verified: true });
     } catch (error) {

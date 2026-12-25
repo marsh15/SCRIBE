@@ -1,9 +1,8 @@
 import crypto from "node:crypto";
-
+import { requireEnv } from "@/lib/env";
 
 export function verifyRazorpaySignature(rawBody: string, signatureHeader: string | null) {
-  const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
-  if (!secret) throw new Error("Missing RAZORPAY_WEBHOOK_SECRET");
+  const secret = requireEnv("RAZORPAY_WEBHOOK_SECRET");
   if (!signatureHeader) return false;
 
   const expected = crypto.createHmac("sha256", secret).update(rawBody).digest("hex");

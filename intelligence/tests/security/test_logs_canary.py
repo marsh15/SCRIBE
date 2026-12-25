@@ -1,7 +1,7 @@
 """T27 / INV-13: private text never reaches logs. A canary string sits in documents, queries, quotes and claims (and in the
 MESSAGES of the provider errors the code has to survive); every path runs with ALL loggers at DEBUG plus stdout/stderr
 captured, and the canary must appear in none of it. Paths: retrieve (ok, embedding failure, rerank degrade), ingest
-(step runner, /ingest/source, corrupt documents, embedding failure), evidence open, verify (ok, provider error, timeout,
+(step runner, corrupt documents, embedding failure), evidence open, verify (ok, provider error, timeout,
 claims) and purge. A positive control proves the capture actually sees the service's own log lines."""
 from __future__ import annotations
 
@@ -223,17 +223,6 @@ async def test_embedding_provider_error_that_echoes_text_is_not_logged(env, spy)
 
     r = await run_step(conn, Echo(), download=dl(canary_doc()))
     assert r["claimed"]
-    spy.assert_clean()
-
-
-async def test_ingest_source_endpoint_logs_no_text(client, env, spy, monkeypatch):
-    from scribe_intel import ingest_routes
-
-    conn, wid = env
-    fid = await new_file(conn, wid, "note.md", "text/markdown", storage_url=URL)
-    monkeypatch.setattr(ingest_routes, "download_private_blob", lambda url, token, **k: canary_doc())
-    r = await client.post("/ingest/source", json={"source_id": fid}, headers=auth(wid, "ingest"))
-    assert r.status_code == 200, r.text
     spy.assert_clean()
 
 

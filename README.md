@@ -147,7 +147,7 @@ Values are never committed. `.env.example` lists the web app's names; Python-onl
 | `NEXT_PUBLIC_APP_URL` | no | Absolute URL for upload callbacks and metadata; falls back to the request origin and a hardcoded default |
 | `FEATURE_BILLING_ENABLED` | no | Default `false`. Gates Razorpay checkout, usage metering and plan limits |
 | `FEATURE_PUBLIC_LANDING_ENABLED` | no | Default `true`. Controls the `/` to `/chat` redirect |
-| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RAZORPAY_PLAN_PRO_INR`, `RAZORPAY_PLAN_TEAM_INR`, `RAZORPAY_MANAGE_BILLING_URL` | only with billing | Razorpay integration |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RAZORPAY_PLAN_PRO_INR`, `RAZORPAY_PLAN_TEAM_INR`, `RAZORPAY_MANAGE_BILLING_URL` | only with billing | Razorpay integration. The webhook (`/api/webhooks/razorpay`) needs the event `order.paid`, and the `subscription.*` events if plans renew by themselves |
 | `ENABLE_SUPERMEMORY`, `SUPERMEMORY_API_KEY` | no | Supermemory wrapper; ignored when `RETRIEVAL_ENGINE=python` |
 | `ENABLE_RAG_EVALS`, `GOOGLE_RAG_JUDGE_MODEL` | no | LLM-judge scoring of legacy-engine answers |
 | `SCRIBE_NONCE_PREVIEW` | no | `true` on an isolated Preview tests the per-request nonce CSP (report-only) |
@@ -164,7 +164,7 @@ Values are never committed. `.env.example` lists the web app's names; Python-onl
 | `SCRIBE_EMBEDDER`, `SCRIBE_OCR` | `gemini` (default) or `fake`. `fake` also needs `SCRIBE_ALLOW_FAKE_EMBEDDINGS=1` and a database whose name contains `test` |
 | `SCRIBE_RERANKER` | `voyage` (default), `fake` or `none`. `fake` also needs `SCRIBE_ALLOW_FAKE_RERANKER=1` |
 | `SCRIBE_CACHE_MODE` | Controls the embedding and rerank response cache used by the eval tooling |
-| `INGEST_TIME_BUDGET_S` (270), `INGEST_STEP_BUDGET_S` (240), `PURGE_GRACE_SECONDS` (86400), `PURGE_BUDGET_S` (45) | Time budgets; defaults in parentheses |
+| `INGEST_STEP_BUDGET_S` (240), `PURGE_GRACE_SECONDS` (86400), `PURGE_BUDGET_S` (45) | Time budgets; defaults in parentheses |
 | `DATABASE_URL_TEST` | Throwaway database for Python tests; its name must contain `test` |
 
 TypeScript tests read `TEST_DATABASE_URL` in a few baseline and migration suites and `BASELINE_NODE_DIR` in `__tests__/eval-baseline.test.ts`. `NEON_ADMIN_DATABASE_URL` (optional) is the owner connection used only by the allow-listed admin modules; it falls back to `NEON_DATABASE_URL`, so setting it is how the runtime and owner credentials are split later (see `docs/scribe2/archive/HUMAN_TODO.md` step 12).

@@ -21,6 +21,9 @@ const schema = z.object({
   RAZORPAY_KEY_ID: optionalText,
   RAZORPAY_KEY_SECRET: optionalText,
   RAZORPAY_WEBHOOK_SECRET: optionalText,
+  RAZORPAY_PLAN_PRO_INR: optionalText,
+  RAZORPAY_PLAN_TEAM_INR: optionalText,
+  RAZORPAY_MANAGE_BILLING_URL: optionalText,
 }).superRefine((value, ctx) => {
   // Each engine writes an index only its own search reads: legacy ingestion fills `documents`, Python ingestion fills the
   // structural-v1 generation. A mixed pair accepts uploads, marks them ready and never finds them in chat.

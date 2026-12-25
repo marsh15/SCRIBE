@@ -83,19 +83,25 @@ function originalUrl(detail: Detail) {
   return `/api/files/${file.id}/view${hasStorageUrl && activeVersionNumber ? `?version=${activeVersionNumber}` : ""}`;
 }
 
-export default function FileViewer({ sourceId }: { sourceId: number }) {
+type Props = {
+  sourceId: number;
+  /** What the server already loaded. Without it the page loads the source itself. */
+  initial?: Detail | null;
+};
+
+export default function FileViewer(props: Props) {
   return (
     <ThreePaneLayout mainTab={SOURCE_TAB}>
-      <SourcePane sourceId={sourceId} />
+      <SourcePane {...props} />
     </ThreePaneLayout>
   );
 }
 
-function SourcePane({ sourceId }: { sourceId: number }) {
+function SourcePane({ sourceId, initial = null }: Props) {
   const router = useRouter();
   const { files, refresh } = useSources();
   const row = files.find((entry) => entry.id === sourceId);
-  const [load, setLoad] = useState<LoadState>({ status: "loading" });
+  const [load, setLoad] = useState<LoadState>(initial ? { status: "ready", data: initial } : { status: "loading" });
   // Request generation: a slow response from an earlier poll (or an earlier file) must not overwrite a newer one.
   const loadRequest = useRef(0);
   const [notice, setNotice] = useState<{ text: string; failed: boolean } | null>(null);
@@ -115,12 +121,13 @@ function SourcePane({ sourceId }: { sourceId: number }) {
     });
   }, [sourceId]);
 
+  const loadedByServer = initial !== null;
   useEffect(() => {
-    void loadFile();
+    if (!loadedByServer) void loadFile();
     return () => {
       loadRequest.current += 1;
     };
-  }, [loadFile]);
+  }, [loadFile, loadedByServer]);
 
   // The shared list is kept up to date while anything is being indexed. When it knows better than this page, load again.
   const current = load.status === "ready" ? load.data.file : null;

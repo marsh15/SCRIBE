@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { resolveWorkspace } from "@/lib/workspace";
 import { getSourceHeader } from "@/lib/files/source-detail";
 import { isValidSourceId } from "@/lib/files/source-detail-paging";
+import { getFileWithChunks } from "./actions";
 import FileViewer from "./file-viewer";
 
 type Props = { params: Promise<{ id: string }> };
@@ -27,5 +28,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function SourceDetailPage({ params }: Props) {
     const header = await loadHeader((await params).id);
     if (!header) notFound();
-    return <FileViewer sourceId={header.id} />;
+    // Loaded here because a browser sends server actions one after the other: the page would wait for those of the rail.
+    const detail = await getFileWithChunks(header.id);
+    return <FileViewer key={header.id} sourceId={header.id} initial={detail?.file ? detail : null} />;
 }

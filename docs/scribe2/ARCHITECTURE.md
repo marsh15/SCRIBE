@@ -7,7 +7,7 @@ This file describes how the system is built **as of branch `scribe2/m0-foundatio
 | Component | Where | Role |
 |---|---|---|
 | Next.js app (Node) | `app/`, `components/`, `lib/`, `proxy.ts` | Clerk auth, chat streaming (AI SDK), Source intake and upload (Vercel Blob), billing, UI (chat, sources, source detail, compare lab, eval dashboard) |
-| Python intelligence service | `intelligence/src/scribe_intel/`, entry `api/py/index.py`, rewrite `/api/py/*` in `vercel.json` | FastAPI: `/health`, `/retrieve`, `/retrieval/trace`, `/compare`, `/evidence/open`, `/verify`, `/verify/read`, `/ingest/source`, `/ingest/step`, `/ingest/sweep`, `/ingest/purge` |
+| Python intelligence service | `intelligence/src/scribe_intel/`, entry `api/py/index.py`, rewrite `/api/py/*` in `vercel.json` | FastAPI: `/health`, `/retrieve`, `/retrieval/trace`, `/compare`, `/evidence/open`, `/verify`, `/verify/read`, `/ingest/step`, `/ingest/sweep`, `/ingest/purge` |
 | Ingestion library | `intelligence/src/scribe_ingest/` | Parsers (PDF, Markdown, TXT, DOCX, CSV), chunker, Gemini embedder and OCR client, indexer with the activation transaction, purge, legacy upgrade |
 | Evaluation CLI | `intelligence/src/scribe_eval/` (`scribe-eval`) | Dataset validation, metrics, scoring, answer scoring, run compare/publish, regression gate, corpus ingest |
 | Performance CLI | `intelligence/src/scribe_perf/` (`scribe-perf`) | Synthetic scaling harness for dense and lexical search |

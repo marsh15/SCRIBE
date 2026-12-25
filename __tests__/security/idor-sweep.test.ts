@@ -58,7 +58,7 @@ const S = vi.hoisted(() => {
     setUserSubscription: vi.fn(),
     completeSourceUpload: vi.fn(),
     openBlob: vi.fn(),
-    env: { INGEST_ENGINE: "python", RETRIEVAL_ENGINE: "python", CRON_SECRET: "cron-secret" } as Record<string, string | undefined>,
+    env: { INGEST_ENGINE: "python", RETRIEVAL_ENGINE: "python", CRON_SECRET: "cron-secret", GOOGLE_GENERATIVE_AI_API_KEY: "test-key" } as Record<string, string | undefined>,
   };
 });
 
@@ -210,7 +210,6 @@ async function drain() {
 
 const ROUTE_HANDLERS: Record<string, () => Promise<void>> = {
   "app/api/chat/route.ts": async () => {
-    vi.stubEnv("GOOGLE_GENERATIVE_AI_API_KEY", "test-key");
     const post = (chatId: string) =>
       chatPOST(url(`/api/chat?chatId=${chatId}`, { method: "POST", body: JSON.stringify({ messages: [{ id: "m1", role: "user", parts: [{ type: "text", text: "hi" }] }] }) }));
     signedOut();

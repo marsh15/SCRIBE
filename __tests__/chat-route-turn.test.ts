@@ -19,7 +19,7 @@ vi.mock("next/server", async () => ({
 }));
 vi.mock("@ai-sdk/google", () => ({ google: () => S.model }));
 vi.mock("@supermemory/tools/ai-sdk", () => ({ withSupermemory: (m: unknown) => m }));
-vi.mock("@/lib/env", () => ({ env: { get RETRIEVAL_ENGINE() { return S.engine; } } }));
+vi.mock("@/lib/env", () => ({ env: { GOOGLE_GENERATIVE_AI_API_KEY: "test-key", get RETRIEVAL_ENGINE() { return S.engine; } } }));
 vi.mock("@/lib/intelligence-client", () => ({
   callIntelligence: async (path: string, _token: unknown, init: { body: string }) => {
     if (path === "/verify") {
@@ -133,7 +133,6 @@ const evidence = (label = "E1") => ({
 });
 
 beforeEach(() => {
-  process.env.GOOGLE_GENERATIVE_AI_API_KEY = "test-key";
   S.engine = "legacy";
   S.searches.length = 0;
   S.cleared = 0;
