@@ -6,6 +6,7 @@ Start with the [project README](../README.md). The files below are grouped by wh
 
 | File | Contents |
 |---|---|
+| [`scribe2/WALKTHROUGH.md`](scribe2/WALKTHROUGH.md) | Start here to work on the code: one upload and one question followed through the real files, the rules that must not break, what happens on failure, how to extend it |
 | [`scribe2/ARCHITECTURE.md`](scribe2/ARCHITECTURE.md) | Components, runtime topology, data model, ingestion step machine, query path, evidence flow, RLS state, deployment |
 | [`scribe2/DESIGN.md`](scribe2/DESIGN.md) | Decisions D1-D22, data model, invariants INV-1 to INV-16, edge-case table, schedule. Source of truth when code and docs disagree |
 | [`adr/`](adr/) | Twelve architecture decision records (0001-0012) |

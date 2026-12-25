@@ -1,6 +1,6 @@
 # Scribe 2.0 architecture
 
-This file describes how the system is built **as of branch `scribe2/m0-foundation` (last reviewed against commit `17097d3`)**. It covers the code that exists. Decisions and invariants live in `DESIGN.md` (cited here as "Design §"). Anything not run against a real deployment or real provider is marked **not verified**.
+This file describes how the system is built today and is kept current with the code. To follow one question and one upload through the files, read [`WALKTHROUGH.md`](WALKTHROUGH.md) first. Decisions and invariants live in `DESIGN.md` (cited here as "Design §"). Anything not run against a real deployment or real provider is marked **not verified**.
 
 ## 1. Components
 
@@ -97,7 +97,7 @@ Answer inspection uses the tool results attached to that message, including ever
 
 The system runs as one Vercel Hobby project (300 s functions, 500 MB Python bundle, once-daily cron, non-commercial so `FEATURE_BILLING_ENABLED` stays off), with Neon Postgres and Vercel Blob. `vercel.json` has the two crons, the `/api/py/*` rewrite and the Python function config (`maxDuration` 300). Python dependencies for Vercel come from the root `requirements.txt`, which is kept in sync by hand with `intelligence/pyproject.toml`. If co-deployment fails, ADR-0002 prescribes a second Vercel project rooted at `intelligence/`. **Not verified on Vercel or Neon.**
 
-For local and CI use there are `docker-compose.yml` (pgvector pg17 on port 54329) and `.github/workflows/ci.yml` (jobs `node`, `python`, `retrieval-gate`; the three jobs pass on GitHub; the gate is armed, see `release-rules.md`).
+For local and CI use there are `docker-compose.yml` (pgvector pg17 on port 54329), `npm run local` (the whole product with stand-ins for the hosted providers, see `local-journey.md`) and `.github/workflows/ci.yml` (jobs `node`, `python`, `e2e` and `retrieval-gate`; the gate is armed, see `release-rules.md`). The `e2e` job is new and has not run on GitHub yet.
 
 ## 9. ADR index (`docs/adr/`)
 

@@ -46,7 +46,7 @@ All 198 retained cases are reviewed and the validation gate is armed. Keep the t
 
 The per-answer inspector now covers sources, claim statuses and separate search diagnostics, including queries, candidate stage ranks/scores, answerability/reason/calibration, recorded timings and stored cost/source versions. Python retrieval traces are distinct from legacy `rag_traces`; the exact-trace endpoint never substitutes the chat's latest trace. Advanced details stay collapsed and authorize stored reads again. New hybrid searches include the timestamp of the SQL statement that pinned the snapshot. Claim verification v2 distinguishes direct contradictions and conflicting passages from missing support, and records elapsed time before persistence. Older answers may lack these fields.
 
-**Completion evidence:** a user can follow a claim to its exact versioned passage, understand missing or contradictory evidence and inspect the correct answer's retrieval. Exercise keyboard navigation, mobile layout, loading, failure and deleted-source states in the authenticated browser.
+**Completion evidence:** a user can follow a claim to its exact versioned passage, understand missing or contradictory evidence and inspect the correct answer's retrieval. Exercise keyboard navigation, mobile layout, loading, failure and deleted-source states in the authenticated browser. Done on the local stack since 2026-12-25 by `npm run test:e2e` ([what it covers](local-journey.md#end-to-end-tests)); it remains to be repeated on the deployment with real providers.
 
 ### 5. Prove lifecycle failure recovery on the isolated deployment
 

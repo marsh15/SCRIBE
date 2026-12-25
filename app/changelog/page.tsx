@@ -11,6 +11,9 @@ const entries = [
       "With the Python engine enabled, open citations at the exact source version used in the answer.",
       "Review source version history and inspect which claims are supported by their cited passages.",
       "Use the redesigned workspace to navigate conversations, sources and the citation inspector.",
+      "Open a citation and find the line that backs the sentence already marked, on its page, line or row.",
+      "Two-column PDFs, Word clause numbers and footnotes, and CSV files without a header are read the way a person reads them.",
+      "Add several files at once. An upload or an indexing step that was interrupted is picked up again by itself.",
     ],
   },
   {

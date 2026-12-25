@@ -294,7 +294,7 @@ Workspace scoping on every query, 60-second audience-bound internal tokens, docu
 
 ## Documentation
 
-[`docs/README.md`](docs/README.md) indexes everything. Start with [`ARCHITECTURE.md`](docs/scribe2/ARCHITECTURE.md), then [`DESIGN.md`](docs/scribe2/DESIGN.md). [`CONTRIBUTING.md`](CONTRIBUTING.md) covers how to work on the repo, and [`HANDOVER.md`](docs/scribe2/archive/HANDOVER.md) is the running status log.
+[`docs/README.md`](docs/README.md) indexes everything. Start with the [`WALKTHROUGH.md`](docs/scribe2/WALKTHROUGH.md), which follows one upload and one question through the code. [`ARCHITECTURE.md`](docs/scribe2/ARCHITECTURE.md) and [`DESIGN.md`](docs/scribe2/DESIGN.md) are the reference. [`CONTRIBUTING.md`](CONTRIBUTING.md) covers how to work on the repo, and [`HANDOVER.md`](docs/scribe2/archive/HANDOVER.md) is the running status log.
 
 ## Repository layout
 
