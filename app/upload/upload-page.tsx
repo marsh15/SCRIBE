@@ -11,7 +11,8 @@ import { isIndexing, useSources, type SourceRow } from "@/components/sources-con
 import { ThreePaneLayout } from "@/components/three-pane-layout";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { describeIntake, useSourceUpload } from "@/hooks/useSourceUpload";
+import { useSourceUpload } from "@/hooks/useSourceUpload";
+import { describeIntake, processSourceNow } from "@/lib/ingestion/intake-client";
 import type { SourceVersionView } from "@/lib/ingestion/source-version-state";
 import { cn } from "@/lib/utils";
 
@@ -86,7 +87,7 @@ function SourcesPane() {
   const [versionUploadId, setVersionUploadId] = useState<number | null>(null);
   const [versionsPanel, setVersionsPanel] = useState<VersionsPanel | null>(null);
   const versionsRequest = useRef(0);
-  const { state: transfer, uploadSource, uploadNewVersion, processSourceNow } = useSourceUpload();
+  const { state: transfer, uploadSource, uploadNewVersion } = useSourceUpload();
 
   // Files wait here while one is uploading, so more can be added at any time.
   const queue = useRef<File[]>([]);

@@ -2,9 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { deleteFile, getFiles } from "@/app/files/actions";
-import { isIndexing, SourcesContext, type Sources } from "@/components/sources-context";
+import { SourcesContext, type Sources } from "@/components/sources-context";
+import { postJson } from "@/lib/ingestion/intake-client";
 
 const POLL_MS = 5000;
+const ASK_AGAIN_MS = 30_000;
+const ASK_AGAIN_MAX_MS = 10 * 60_000;
 const LOAD_FAILED = "Could not load your sources.";
 
 /** The signed-in user's sources. One list and one poll, shared by the rail and the page beside it. */
@@ -50,8 +53,21 @@ export function SourcesProvider({ children }: { children: ReactNode }) {
     };
   }, [refresh]);
 
-  // Poll while something is being indexed, or while the list is known to be out of date.
-  const polling = list.error !== null || list.files.some((file) => isIndexing(file.status));
+  // Nobody is working on an overdue source, so ask for it. One at a time, and less and less often while asking does not help.
+  const asked = useRef(new Map<number, { times: number; againAt: number }>());
+  useEffect(() => {
+    const overdue = list.files.filter((file) => file.overdue).map((file) => file.id);
+    for (const id of asked.current.keys()) if (!overdue.includes(id)) asked.current.delete(id);
+    const now = Date.now();
+    const sourceId = overdue.find((id) => now >= (asked.current.get(id)?.againAt ?? 0));
+    if (sourceId === undefined) return;
+    const times = asked.current.get(sourceId)?.times ?? 0;
+    asked.current.set(sourceId, { times: times + 1, againAt: now + Math.min(ASK_AGAIN_MAX_MS, ASK_AGAIN_MS * 2 ** times) });
+    postJson("/api/sources/process-now", { sourceId }).catch(() => undefined);
+  }, [list.files]);
+
+  // Poll while something is going to change, or while the list is known to be out of date.
+  const polling = list.error !== null || list.files.some((file) => file.busy);
   useEffect(() => {
     if (!polling) return;
     let timer: ReturnType<typeof setTimeout>;

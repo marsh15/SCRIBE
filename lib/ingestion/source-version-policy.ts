@@ -15,12 +15,12 @@ export interface ReservedVersion {
   duplicateOf: string | null;
 }
 
-export type CompleteOutcome = "queued" | "duplicate" | "replayed" | "source_deleted" | "not_found";
+export type CompleteOutcome = "queued" | "duplicate" | "superseded" | "replayed" | "source_deleted" | "not_found";
 
 export interface VersionCompletionAdapters {
   loadVersion(versionId: string): Promise<ReservedVersion | null>;
   hashBlob(url: string): Promise<string>;
-  /** scribe_complete_source_version: one atomic transition (see drizzle/0015). */
+  /** scribe_complete_source_version: one atomic transition (see drizzle/0015 and 0023). */
   complete(input: { versionId: string; url: string; sha256: string; size: number }): Promise<{
     outcome: CompleteOutcome;
     versionNumber: number | null;
@@ -114,6 +114,10 @@ export async function completeReservedVersionUpload(
       // identical bytes already live under another version: keep the row, drop the redundant original
       await discard(adapters, input.blob.url);
       return { ...NONE, duplicate: true, versionNumber: result.versionNumber };
+    case "superseded":
+      // a version reserved after this one arrived first and is the one wanted: keep this file, index nothing
+      await adapters.recordStorageUsage(version);
+      return { ...NONE, versionNumber: result.versionNumber };
     case "replayed": {
       const current = await adapters.loadVersion(input.versionId);
       const sameStoredBlob = !!current && current.sourceId === input.sourceId && current.uploadState === "stored" &&

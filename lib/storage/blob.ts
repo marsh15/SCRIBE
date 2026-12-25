@@ -1,4 +1,4 @@
-import { del, get, head, put } from "@vercel/blob";
+import { BlobNotFoundError, del, get, head, put } from "@vercel/blob";
 
 function blobToken() {
   const token = process.env.BLOB_READ_WRITE_TOKEN;
@@ -73,4 +73,15 @@ export async function getBlobMetadata(urlOrPathname: string) {
     throw new Error("Missing BLOB_READ_WRITE_TOKEN");
   }
   return head(urlOrPathname, { token });
+}
+
+/** What is stored at this pathname, or null when nothing is. */
+export async function findBlob(pathname: string) {
+  try {
+    const { url, pathname: storedAt, size, contentType } = await getBlobMetadata(pathname);
+    return { url, pathname: storedAt, size, contentType };
+  } catch (error) {
+    if (error instanceof BlobNotFoundError) return null;
+    throw error;
+  }
 }

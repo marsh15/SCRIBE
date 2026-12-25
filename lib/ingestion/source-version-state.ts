@@ -74,7 +74,8 @@ export function deriveVersionState(row: SourceVersionRow): VersionState {
       return "queued";
   }
   if (row.generationStatus === "BUILDING" || row.generationStatus === "READY") return "building";
-  return "queued";
+  // Stored but never queued: a newer version was already wanted when its upload finished (drizzle/0023).
+  return row.isDesired ? "queued" : "superseded";
 }
 
 export function toVersionView(row: SourceVersionRow): SourceVersionView {

@@ -30,10 +30,10 @@ import { OriginalPanel } from "./original-panel";
 import { retrySource } from "@/app/files/actions";
 import { ChunksPanel, HistoryPanel, StructurePanel, VersionsPanel } from "@/components/source-detail-panels";
 import { SourceTabs } from "@/components/source-tabs";
-import { isIndexing } from "@/components/sources-context";
+import { useSources } from "@/components/sources-context";
 import { ThreePaneLayout } from "@/components/three-pane-layout";
 import { Button } from "@/components/ui/button";
-import { describeIntake, processSourceNow } from "@/hooks/useSourceUpload";
+import { describeIntake, processSourceNow } from "@/lib/ingestion/intake-client";
 import { detectFormat, hasPages } from "@/lib/evidence/open-plan";
 import type { ChunkKind } from "@/lib/files/source-detail";
 
@@ -55,7 +55,9 @@ function formatDate(value: string | Date) {
   });
 }
 
-const STATUS: Record<string, { stamp: string; body?: string; action?: "Process now" | "Retry" }> = {
+type StatusCopy = { stamp: string; body?: string; action?: "Process now" | "Retry" };
+
+const STATUS: Record<string, StatusCopy> = {
   uploading: { stamp: "text-muted-foreground", body: "Waiting for the private upload to finish." },
   queued: { stamp: "text-muted-foreground", body: "Waiting to be indexed. This starts by itself.", action: "Process now" },
   processing: { stamp: "text-foreground", body: "Being read and indexed. This page keeps itself up to date." },
@@ -71,9 +73,12 @@ type LoadState = { status: "loading" } | { status: "ready"; data: Detail } | { s
 
 type TabId = "original" | "structure" | "chunks" | "versions" | "history";
 
+const hasOriginal = ({ hasStorageUrl, hasFileData }: Detail) => hasStorageUrl || hasFileData;
+
 /** The unversioned address follows the active version, so name the version: a cached copy is then never the wrong file. */
-function originalUrl({ file, hasStorageUrl, hasFileData, activeVersionNumber }: Detail) {
-  if (file.status === "uploading" || !(hasStorageUrl || hasFileData)) return null;
+function originalUrl(detail: Detail) {
+  const { file, hasStorageUrl, activeVersionNumber } = detail;
+  if (file.status === "uploading" || !hasOriginal(detail)) return null;
   return `/api/files/${file.id}/view${hasStorageUrl && activeVersionNumber ? `?version=${activeVersionNumber}` : ""}`;
 }
 
@@ -87,6 +92,8 @@ export default function FileViewer({ sourceId }: { sourceId: number }) {
 
 function SourcePane({ sourceId }: { sourceId: number }) {
   const router = useRouter();
+  const { files, refresh } = useSources();
+  const row = files.find((entry) => entry.id === sourceId);
   const [load, setLoad] = useState<LoadState>({ status: "loading" });
   // Request generation: a slow response from an earlier poll (or an earlier file) must not overwrite a newer one.
   const loadRequest = useRef(0);
@@ -114,12 +121,13 @@ function SourcePane({ sourceId }: { sourceId: number }) {
     };
   }, [loadFile]);
 
-  const status = load.status === "ready" ? load.data.file.status : null;
+  // The shared list is kept up to date while anything is being indexed. When it knows better than this page, load again.
+  const current = load.status === "ready" ? load.data.file : null;
+  const status = current?.status;
+  const outdated = !!row && !!current && (row.status !== current.status || row.activeVersionId !== current.activeVersionId);
   useEffect(() => {
-    if (!status || !isIndexing(status)) return;
-    const interval = setInterval(() => void loadFile(), 5000);
-    return () => clearInterval(interval);
-  }, [status, loadFile]);
+    if (outdated) void loadFile();
+  }, [outdated, row, loadFile]);
 
   useEffect(() => {
     let cancelled = false;
@@ -129,7 +137,7 @@ function SourcePane({ sourceId }: { sourceId: number }) {
     return () => {
       cancelled = true;
     };
-  }, [sourceId, status]);
+  }, [sourceId, status, current?.activeVersionId]);
 
   const loadStructure = useCallback((offset: number) => getSourceStructure(sourceId, { offset }), [sourceId]);
   const makeChunkLoader = useCallback((kind: ChunkKind) => (offset: number) => getSourceChunks(sourceId, { offset, kind }), [sourceId]);
@@ -150,7 +158,7 @@ function SourcePane({ sourceId }: { sourceId: number }) {
     } catch (error) {
       setNotice({ text: error instanceof Error ? error.message : "Could not start indexing.", failed: true });
     }
-    await loadFile();
+    await Promise.all([loadFile(), refresh()]);
     setActing(false);
   }
 
@@ -193,9 +201,13 @@ function SourcePane({ sourceId }: { sourceId: number }) {
   }
 
   const { file, chunks, chunkCount, extractedText } = load.data;
-  const copy = STATUS[file.status] ?? STATUS.ready;
+  // Without a stored file there is nothing to retry; the error under it says what to do instead.
+  const copy: StatusCopy =
+    file.status === "failed" && !hasOriginal(load.data) ? { stamp: STATUS.failed.stamp } : (STATUS[file.status] ?? STATUS.ready);
   const url = originalUrl(load.data);
   const paged = hasPages(file.name, file.type);
+  // The tabs load their own content; a new key makes them load it again once another version is searchable or a build ended.
+  const revision = `${file.activeVersionId} ${file.status} ${row?.busy ?? false}`;
   // Word files cannot be shown in the browser, so their text opens first.
   const activeTab = chosenTab ?? (detectFormat(file.type, file.name) === "docx" ? "structure" : "original");
 
@@ -273,19 +285,19 @@ function SourcePane({ sourceId }: { sourceId: number }) {
             id: "structure",
             label: "Structure",
             icon: <ListTree className="h-4 w-4" aria-hidden />,
-            render: () => <StructurePanel load={loadStructure} paged={paged} />,
+            render: () => <StructurePanel key={revision} load={loadStructure} paged={paged} />,
           },
           {
             id: "chunks",
             label: "Chunks",
             icon: <Layers className="h-4 w-4" aria-hidden />,
-            render: () => <ChunksPanel makeLoader={makeChunkLoader} legacyChunks={chunks} paged={paged} />,
+            render: () => <ChunksPanel key={revision} makeLoader={makeChunkLoader} legacyChunks={chunks} paged={paged} />,
           },
           {
             id: "versions",
             label: "Versions",
             icon: <GitBranch className="h-4 w-4" aria-hidden />,
-            render: () => <VersionsPanel load={loadVersions} sourceId={sourceId} />,
+            render: () => <VersionsPanel key={revision} load={loadVersions} sourceId={sourceId} />,
           },
           {
             id: "history",
@@ -293,6 +305,7 @@ function SourcePane({ sourceId }: { sourceId: number }) {
             icon: <History className="h-4 w-4" aria-hidden />,
             render: () => (
               <HistoryPanel
+                key={revision}
                 load={loadHistory}
                 ocrPages={overview?.ocr.pages ?? 0}
                 unreadablePages={overview?.ocr.unreadablePages}

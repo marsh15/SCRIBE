@@ -139,6 +139,14 @@ describe("completeReservedVersionUpload", () => {
     expect(deleted.recordStorageUsage).not.toHaveBeenCalled();
   });
 
+  it("keeps the file of a version that a newer one overtook, and starts no build for it", async () => {
+    const a = adapters({ outcome: "superseded" });
+    const result = await completeReservedVersionUpload(input, a);
+    expect(result).toEqual({ queued: false, replayed: false, duplicate: false, orphanDeleted: false, shouldKick: false, versionNumber: 2 });
+    expect(a.deleteBlob).not.toHaveBeenCalled();
+    expect(a.recordStorageUsage).toHaveBeenCalledTimes(1);
+  });
+
   it("marks identical bytes as a duplicate, builds nothing and drops the redundant original", async () => {
     const a = adapters({ outcome: "duplicate" });
     const result = await completeReservedVersionUpload(input, a);
@@ -221,6 +229,11 @@ describe("deriveVersionState", () => {
     expect(state({ jobStatus: "retrying", generationStatus: "BUILDING" })).toBe("retrying");
     expect(state({ jobStatus: "processing", generationStatus: "BUILDING" })).toBe("building");
     expect(state({ generationStatus: "READY" })).toBe("building");
+    expect(state({ isDesired: true })).toBe("queued");
+  });
+
+  it("does not call a version queued when a newer one overtook its upload: nothing will ever index it", () => {
+    expect(state({ isDesired: false })).toBe("superseded");
   });
 
   it("keeps the previous version Active while a newer one fails, and labels duplicates", () => {

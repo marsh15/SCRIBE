@@ -41,6 +41,7 @@ export async function getFileWithChunks(fileId: number) {
                 status: files.status,
                 processingError: files.processingError,
                 createdAt: files.createdAt,
+                activeVersionId: files.activeVersionId,
                 hasFileData: sql<boolean>`file_data IS NOT NULL`.as("has_file_data"),
                 hasStorageUrl: sql<boolean>`storage_url IS NOT NULL`.as("has_storage_url"),
                 activeVersionNumber: sourceVersions.versionNumber,
@@ -68,6 +69,7 @@ export async function getFileWithChunks(fileId: number) {
             status: file.status,
             processingError: file.processingError,
             createdAt: file.createdAt,
+            activeVersionId: file.activeVersionId,
         };
 
         const [chunks] = file.status === "ready" ? await ws.batch([db

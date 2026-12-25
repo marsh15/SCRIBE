@@ -13,11 +13,12 @@ vi.mock("@/app/files/[id]/actions", () => ({
   getSourceVersionsPage: m.empty,
   getSourceHistory: m.empty,
 }));
-vi.mock("@/app/files/actions", () => ({ retrySource: m.retrySource }));
+vi.mock("@/app/files/actions", () => ({ retrySource: m.retrySource, getFiles: vi.fn(), deleteFile: vi.fn() }));
 vi.mock("@/components/three-pane-layout", () => ({ ThreePaneLayout: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ back: m.back }) }));
 
 import FileViewer from "@/app/files/[id]/file-viewer";
+import { SourcesContext, type SourceRow } from "@/components/sources-context";
 import { OriginalPanel } from "@/app/files/[id]/original-panel";
 import { decodeText } from "@/lib/files/stored-text";
 
@@ -55,7 +56,7 @@ afterEach(() => {
 const detail = (over: Record<string, unknown> = {}, file: Record<string, unknown> = {}) => ({
   file: {
     id: 7, name: "contract.pdf", type: "application/pdf", size: 2048, status: "ready", processingError: null,
-    createdAt: new Date("2026-01-01T10:00:00Z"), ...file,
+    createdAt: new Date("2026-01-01T10:00:00Z"), activeVersionId: "v-3", ...file,
   },
   chunks: [], chunkCount: 12, extractedText: null, hasFileData: false, hasStorageUrl: true, activeVersionNumber: 3, ...over,
 });
@@ -86,6 +87,38 @@ describe("source page", () => {
     expect(host.querySelector('[role="alert"]')?.textContent).toContain("Only failed Sources can be retried");
     await press(byText("Retry"));
     expect(host.querySelector('[role="status"]')?.textContent).toContain("try again now");
+  });
+
+  it("offers no retry for a source whose file never arrived, only what to do instead", async () => {
+    const processingError = "The upload did not finish. Remove this source and add the file again.";
+    m.getFileWithChunks.mockResolvedValue(detail({ hasStorageUrl: false, activeVersionNumber: null }, { status: "failed", processingError }));
+    await show(<FileViewer sourceId={7} />);
+    expect(text()).toContain(processingError);
+    expect(text()).not.toContain("Retry it");
+    expect(byText("Retry")).toBeUndefined();
+  });
+
+  it("loads the source and the open tab again when the shared list says a new version became searchable", async () => {
+    const inList = (row: Partial<SourceRow>) => (
+      <SourcesContext value={{ files: [{ id: 7, status: "ready", ...row } as SourceRow], loaded: true, error: null, refresh: async () => {}, remove: async () => [] }}>
+        <FileViewer sourceId={7} />
+      </SourcesContext>
+    );
+    m.getFileWithChunks.mockResolvedValue(detail());
+    await show(inList({ activeVersionId: "v-3", busy: true }));
+    await act(async () => {
+      const versions = [...host.querySelectorAll('[role="tab"]')].find((tab) => tab.textContent === "Versions") as HTMLElement;
+      versions.click();
+    });
+    await flush();
+    expect(m.getFileWithChunks).toHaveBeenCalledTimes(1);
+    const tabLoads = m.empty.mock.calls.length;
+
+    m.getFileWithChunks.mockResolvedValue(detail({ activeVersionNumber: 4 }, { activeVersionId: "v-4" }));
+    await show(inList({ activeVersionId: "v-4", busy: false }));
+    expect(m.getFileWithChunks).toHaveBeenCalledTimes(2);
+    expect(m.empty.mock.calls.length).toBeGreaterThan(tabLoads);
+    expect([...host.querySelectorAll("a")].find((a) => a.textContent?.includes("Open original"))?.getAttribute("href")).toBe("/api/files/7/view?version=4");
   });
 
   it("opens a Word file on its text, because the browser cannot show the file", async () => {

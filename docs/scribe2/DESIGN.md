@@ -77,7 +77,7 @@ Browser ─► Next.js (Vercel, Node) ─────────────►
            Vercel Blob (private)   Gemini (embed, OCR, verifier) · Voyage (rerank)
 ```
 
-`/ingest/step` has four triggers: the upload-complete callback (through an `after()` tick), a tick that re-fires itself while claimable work remains, the user's "process now" action, and the daily cron sweep. Eval and perf run through `uv run scribe-eval` and `scribe-perf` in GitHub Actions.
+`/ingest/step` has five triggers: the upload-complete callback (through an `after()` tick), a tick that re-fires itself while claimable work remains, the user's "process now" action, an open page that sees an overdue source, and the daily cron sweep. Eval and perf run through `uv run scribe-eval` and `scribe-perf` in GitHub Actions.
 
 ### B2. Data model
 
@@ -154,6 +154,8 @@ If the reranker fails, the fused order is used and the result is marked `degrade
 | Case | Expected behavior | Task |
 |---|---|---|
 | Blob callback delivered twice | One version, one job | T19 |
+| Blob callback never delivered | The stored file is found and queued by an open page, or by the daily cron | — |
+| v2 finishes uploading after v3 | v2 is stored and shown as "Replaced"; v3 stays the desired version | — |
 | Worker step times out mid-embed | Lease expires; next claim resumes from embedded count | T18 |
 | Old worker finishes late | Its writes match zero rows and are discarded | T18 |
 | v3 uploaded while v2 building | v2 cancelled at next step boundary; v3 activates | T19 |

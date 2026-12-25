@@ -249,6 +249,41 @@ async def test_v3_uploaded_while_v2_builds_cancels_v2_and_v3_activates(env):
     assert [await gen_status(conn, v) for v in (v1, v2, v3)] == ["SUPERSEDED", "CANCELLED", "ACTIVE"]
 
 
+async def test_a_version_that_finishes_uploading_late_does_not_undo_a_newer_one(env):
+    """v2 is reserved first, but v3 is the smaller file and is stored first. v3 is what the user asked for last."""
+    conn, wid, blobs = env
+    fid, v1 = await v1_active(conn, wid, blobs)
+    v2, _ = await reserve(conn, wid, fid)
+    v3, _, out = await upload_version(conn, wid, fid, blobs, V3)
+    assert out[0] == "queued"
+    late = await complete(conn, wid, v2, blobs, V2, n="late-v2")
+    assert late[0] == "superseded" and late[1] == 2
+    assert await scalar(conn, "select upload_state from source_versions where id=%s", (v2,)) == "stored"
+    assert await job_for(conn, v2) == []
+    assert await scalar(conn, "select desired_version_id from files where id=%s", (fid,)) == v3
+    assert (await run_step(conn, FakeEmbedder(), download=blobs))["outcome"] == "completed"
+    assert await scalar(conn, "select active_version_id from files where id=%s", (fid,)) == v3
+    # ...and just as well when v3 has been searchable for a while
+    v4, _ = await reserve(conn, wid, fid)
+    v5, _, _ = await upload_version(conn, wid, fid, blobs, V2)
+    assert (await run_step(conn, FakeEmbedder(), download=blobs))["outcome"] == "completed"
+    assert (await complete(conn, wid, v4, blobs, mk("DELTAV4"), n="late-v4"))[0] == "superseded"
+    assert (await run_step(conn, FakeEmbedder(), download=blobs))["claimed"] is False
+    assert (await search(conn, wid, "BRAVOV2")) == ({v5}, {v5})
+
+
+async def test_a_late_copy_of_the_active_version_does_not_cancel_a_newer_build(env):
+    conn, wid, blobs = env
+    fid, v1 = await v1_active(conn, wid, blobs)
+    v2, _ = await reserve(conn, wid, fid)
+    v3, _, _ = await upload_version(conn, wid, fid, blobs, V3)
+    late = await complete(conn, wid, v2, blobs, V1, n="late-copy")
+    assert late[0] == "duplicate" and late[3] == v1
+    assert await scalar(conn, "select desired_version_id from files where id=%s", (fid,)) == v3
+    assert (await run_step(conn, FakeEmbedder(), download=blobs))["outcome"] == "completed"
+    assert await scalar(conn, "select active_version_id from files where id=%s", (fid,)) == v3
+
+
 async def test_queued_v2_replaced_by_v3_never_downloads(env):
     conn, wid, blobs = env
     fid, v1 = await v1_active(conn, wid, blobs)

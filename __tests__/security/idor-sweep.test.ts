@@ -99,11 +99,13 @@ vi.mock("@/lib/storage/blob", () => ({ openBlob: S.openBlob, downloadBlobToBuffe
 vi.mock("@/lib/ingestion/tick", () => ({ fireTick: S.fireTick, runSweep: S.runSweep, runPurge: S.runPurge, runStep: S.runStep, MAX_TICK_HOPS: 200 }));
 vi.mock("@/lib/ingestion/source-intake", async () => {
   const policy = await vi.importActual<typeof import("@/lib/ingestion/source-intake-policy")>("@/lib/ingestion/source-intake-policy");
+  const { scoped } = await import("@/lib/scoped");
   return {
     SourceIntakeError: policy.SourceIntakeError,
     parseSourceUploadCompletionPayload: (p: string) => JSON.parse(p),
     completeSourceUpload: S.completeSourceUpload,
     runQueuedSourceIntake: S.runQueuedSourceIntake,
+    intakeQuery: ({ workspaceId = "every workspace" }: { workspaceId?: string }) => scoped(workspaceId).sql,
     deleteSource: S.deleteSource,
     reserveSourceUpload: S.reserveSourceUpload,
   };
@@ -349,7 +351,11 @@ const ROUTE_HANDLERS: Record<string, () => Promise<void>> = {
     const unknown = await post({});
     expect(foreign.status).toBe(200);
     expect(await foreign.json()).toEqual(await unknown.json()); // a foreign id is a no-op with the identical response
-    const q = sqlCalls()[0];
+    const uploads = sqlCalls().find((call) => call.text.includes("'uploading'"))!;
+    expect(uploads.text).toContain('"user_id" =');
+    expect(uploads.text).toContain('"workspace_id" =');
+    expect(uploads.values).toEqual(expect.arrayContaining([USER_A, WS_A, FOREIGN_SOURCE]));
+    const q = sqlCalls().find((call) => call.text.includes('UPDATE "ingestion_jobs"'))!;
     expect(q.text).toContain('"workspace_id"');
     expect(q.values).toEqual([FOREIGN_SOURCE, WS_A]);
     expect(S.mutations).toEqual([]);

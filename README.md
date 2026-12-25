@@ -56,7 +56,8 @@ The diagram is generated from [`scripts/gen_architecture_diagram.py`](scripts/ge
 2. Blob calls `/api/sources/upload-complete`. One SQL statement marks the source `queued` and inserts an `ingestion_jobs` row. With `INGEST_ENGINE=python` a tick is fired.
 3. `/api/internal/ingest/tick` (authenticated with `CRON_SECRET`) calls Python `/ingest/step`. A step claims one job through a `SECURITY DEFINER` function using `FOR UPDATE SKIP LOCKED`, with a lease token. It runs PARSE, OCR (only for pages with almost no text), CHUNK, EMBED (batched, resumable) and ACTIVATE, and re-fires the tick while work remains. All writes are fenced by the lease token.
 4. ACTIVATE is one transaction that switches the active index generation for the source and deletes the superseded generation's embeddings. A new version never makes the old one unsearchable until it is ready.
-5. The two daily Vercel crons (`ingest/run`, `ingest/sweep`) are a safety net: `run` fails uploads that never finished (with the legacy engine it also processes the queue), and `sweep` requeues expired leases and purges soft-deleted sources after a 24-hour grace period.
+5. Work that got stuck is picked up again. A step that crashes does not end the tick chain (it gives up after three crashes in a row). An open page asks for a source that is overdue: its upload was stored but never reported, the time of a retry has come, or its worker died.
+6. With every page closed, the two daily Vercel crons do the same: `run` finishes uploads that were never reported and fails the ones that never arrived (with the legacy engine it also processes the queue), and `sweep` requeues expired leases, starts the queue and purges soft-deleted sources after a 24-hour grace period. A retry can therefore wait up to a day while nobody has Scribe open. Doing better needs a plan with a minute cron.
 
 With `INGEST_ENGINE=legacy` the TypeScript worker does extraction, 4,000-character chunking and 3,072-dimension embeddings inline.
 
@@ -170,11 +171,11 @@ TypeScript tests read `TEST_DATABASE_URL` in a few baseline and migration suites
 
 ## Database and migrations
 
-`lib/db-schema.ts` is the Drizzle schema and the source of truth. SQL lives in `drizzle/`, journaled in `drizzle/meta/_journal.json` (`0000` to `0022`).
+`lib/db-schema.ts` is the Drizzle schema and the source of truth. SQL lives in `drizzle/`, journaled in `drizzle/meta/_journal.json` (`0000` to `0023`).
 
 - `0000`-`0009` are the original Scribe history and cannot be replayed on an empty database (for example `0004` assumes columns earlier files never create).
-- `0010`-`0022` are hand-written and idempotent: source versions, profiles, index generations, chunks, retrieval, evidence and eval tables (`0010`), seed profiles (`0011`, `0012`), RLS roles and policies (`0013`), resumable ingestion (`0014`), version uploads (`0015`), soft delete and purge (`0016`), OCR pages (`0017`), legacy upgrade state (`0018`), composite workspace foreign keys (`0019`), the legacy-build workspace default shim (`0020`, lets the 1.0 build insert files, chats and traces without a `workspace_id` while it is a rollback target), per-user request limits (`0021`), and indexes for chat messages and usage (`0022`).
-- `drizzle/rollback/` holds `.down.sql` files for `0013` to `0022`. `drizzle/deferred/` holds guarded, manual, non-journaled SQL (`force_rls.sql`, `retire_legacy.sql`).
+- `0010`-`0023` are hand-written and idempotent: source versions, profiles, index generations, chunks, retrieval, evidence and eval tables (`0010`), seed profiles (`0011`, `0012`), RLS roles and policies (`0013`), resumable ingestion (`0014`), version uploads (`0015`), soft delete and purge (`0016`), OCR pages (`0017`), legacy upgrade state (`0018`), composite workspace foreign keys (`0019`), the legacy-build workspace default shim (`0020`, lets the 1.0 build insert files, chats and traces without a `workspace_id` while it is a rollback target), per-user request limits (`0021`), indexes for chat messages and usage (`0022`), and version uploads that finish out of order (`0023`).
+- `drizzle/rollback/` holds `.down.sql` files for `0013` to `0023`. `drizzle/deferred/` holds guarded, manual, non-journaled SQL (`force_rls.sql`, `retire_legacy.sql`).
 - Embeddings: `chunk_embeddings_1536` (HNSW, cosine) for 2.0 and `chunk_embeddings_3072` (legacy, exact search only, since HNSW is capped at 2,000 dimensions).
 
 For a **test or throwaway** database, `scripts/apply-migrations.sh <url>` exports the schema from `lib/db-schema.ts` with `drizzle-kit export` and replays `0010+`. `scripts/test-migrations-nosuperuser.sh` proves the migrations apply twice as a non-superuser that owns the database, as on a managed Postgres.
@@ -258,7 +259,7 @@ Hobby limits drive the design: functions run at most 300 seconds and cron runs o
 
 Not verified: that the Python function co-deploys with Next.js on Hobby (checklist in [`T02-verification.md`](docs/scribe2/T02-verification.md); the fallback is a second Vercel project rooted at `intelligence/`, ADR-0002). Before any production promotion:
 
-1. Rehearse migrations `0008`-`0022` on a Neon branch copy of production. Check `drizzle.__drizzle_migrations`, the Postgres version, `pgvector` 0.8 or newer for iterative HNSW scans, and whether the app's database role has `BYPASSRLS`.
+1. Rehearse migrations `0008`-`0023` on a Neon branch copy of production. Check `drizzle.__drizzle_migrations`, the Postgres version, `pgvector` 0.8 or newer for iterative HNSW scans, and whether the app's database role has `BYPASSRLS`.
 2. Deploy with `INGEST_ENGINE=legacy` and `RETRIEVAL_ENGINE=legacy` first, then switch both to `python` together on a preview. The app refuses to start with a mixed pair.
 3. Verify the full authenticated source lifecycle on Preview before following the [production cutover runbook](docs/scribe2/runbook-promote-rollback.md). The [optional non-owner RLS rollout](docs/scribe2/archive/HUMAN_TODO.md#12-split-the-database-credentials-then-force-rls-remote-optional-hardening) follows a stable Python rollout.
 
@@ -299,7 +300,7 @@ components/, lib/     UI components; server helpers (workspace, internal token, 
 proxy.ts              Clerk middleware and the public-route list
 api/py/index.py       Vercel entry for the Python service (rewrite in vercel.json)
 intelligence/         Python package: scribe_intel (service), scribe_ingest, scribe_eval, scribe_perf, tests
-drizzle/              Migrations 0000-0022, rollback/, deferred/
+drizzle/              Migrations 0000-0023, rollback/, deferred/
 benchmarks/           golden-v1 dataset, gate/ (baseline and provider cache), perf/ results
 fixtures/             Northwind corpus (24 docs), adversarial documents, distractor generators
 scripts/              Migration helpers, eval baseline, legacy backfill, demo seed, diagram generator

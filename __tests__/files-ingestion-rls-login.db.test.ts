@@ -23,6 +23,8 @@ const h = vi.hoisted(() => ({
   queued: null as Harness["queued"],
   lastColumns: [] as string[][],
   deleteBlob: vi.fn(async () => undefined),
+  // What storage holds, by pathname.
+  stored: new Map<string, { url: string; pathname: string; size: number; contentType: string }>(),
 }));
 
 vi.mock("@/lib/workspace", () => ({
@@ -41,6 +43,7 @@ vi.mock("@/lib/storage/blob", () => ({
   downloadBlobToBuffer: async () => new Uint8Array([104, 105]),
   openBlob: async () => new Response("hi").body,
   getBlobMetadata: vi.fn(),
+  findBlob: async (pathname: string) => h.stored.get(pathname) ?? null,
 }));
 vi.mock("@/lib/billing/usage", () => ({
   getUsageSummary: async () => ({ allowOverage: true, projectedOverageInr: 0, planCode: "free" }),
@@ -70,6 +73,8 @@ import { getFileWithChunks, getSourceChunks, getSourceHistory, getSourceOverview
 import { GET as viewFile } from "@/app/api/files/[id]/view/route";
 import { completeSourceUpload, deleteSource, recoverTimedOutJobs, reserveSourceUpload, runQueuedSourceIntake } from "@/lib/ingestion/source-intake";
 import { markSourceDue } from "@/lib/ingestion/python-queue";
+import { finishStoredUploads } from "@/lib/ingestion/finish-uploads";
+import { reserveSourceVersion } from "@/lib/ingestion/source-versions";
 import { purgeSoftDeletedSources } from "@/lib/ingestion/source-delete";
 import { scoped } from "@/lib/scoped";
 import { db } from "@/lib/db-config";
@@ -239,6 +244,115 @@ describe.skipIf(!enabled)("files and ingestion under RLS with a non-owner login"
     await runQueuedSourceIntake(1, { userId: "user_a", workspaceId: WA, sourceId: retryable });
     expect(state(retryable)).toEqual(["ready", "completed", 5]);
     admin("delete from files where id in ($1,$2)", [exhausted, retryable]);
+  });
+
+  describe("uploads whose end storage never reported", () => {
+    const callbackUrl = "http://x/cb";
+    const scope = (sourceId: number) => ({ userId: "user_a", workspaceId: WA, sourceId });
+    const status = (id: number) => admin("select status, processing_error from files where id = $1", [id])[0];
+    // A version's creation time is frozen by a trigger, so the test steps around it.
+    const age = (table: string, id: unknown, by: string) =>
+      runBatch(h as unknown as Harness, [
+        { sql: "set local session_replication_role = replica", params: [] },
+        { sql: `update ${table} set created_at = created_at - $2::interval where id = $1`, params: [id, by] },
+      ], true);
+    const reserve = async () => {
+      as("user_a", WA);
+      return reserveSourceUpload({ userId: "user_a", metadata: { name: "late.txt", size: 5, type: "text/plain" }, callbackUrl });
+    };
+    const arrive = (pathname: string, size = 5) => h.stored.set(pathname, { url: `https://blob.example/${pathname}`, pathname, size, contentType: "text/plain" });
+
+    it("queues a stored file, once, and leaves another workspace's upload alone", async () => {
+      const { source, uploadPath } = await reserve();
+      expect(await finishStoredUploads(scope(source.id))).toBe(0); // not there yet, and still within its time
+      expect(status(source.id)).toEqual(["uploading", null]);
+      arrive(uploadPath);
+      expect(await finishStoredUploads({ userId: "user_b", workspaceId: WB, sourceId: source.id })).toBe(0);
+      expect(status(source.id)[0]).toBe("uploading");
+      expect(await finishStoredUploads(scope(source.id))).toBe(1);
+      expect(await finishStoredUploads(scope(source.id))).toBe(0);
+      expect(status(source.id)[0]).toBe("queued");
+      expect(admin("select count(*) from ingestion_jobs where file_id = $1", [source.id])[0][0]).toBe(1);
+      expect(h.contextAfter).toBe("");
+    });
+
+    it("fails an upload that can no longer arrive, or that is not the file that was reserved", async () => {
+      const nothing = await reserve();
+      const other = await reserve();
+      arrive(other.uploadPath, 4);
+      expect(await finishStoredUploads(scope(other.source.id))).toBe(0);
+      expect(status(other.source.id)[0]).toBe("uploading");
+      for (const { source } of [nothing, other]) {
+        age("files", source.id, "31 minutes");
+        expect(await finishStoredUploads(scope(source.id))).toBe(0);
+        expect(status(source.id)).toEqual(["failed", "The upload did not finish. Remove this source and add the file again."]);
+      }
+    });
+
+    it("removes the stored file with its source even though nobody reported it", async () => {
+      const { source, uploadPath } = await reserve();
+      arrive(uploadPath);
+      h.deleteBlob.mockClear();
+      expect(await deleteSource("user_a", source.id)).toBe(true);
+      expect(h.deleteBlob).toHaveBeenCalledWith(uploadPath);
+    });
+
+    it("does the same for a new version, and says in the list who is waiting", async () => {
+      as("user_a", WA);
+      const id = Number(admin("insert into files(name,type,size,user_id,workspace_id,status,storage_url) values ('v.txt','text/plain',2,'user_a',$1,'ready','https://blob.example/v.txt') returning id", [WA])[0][0]);
+      const v1 = admin("insert into source_versions(source_id,workspace_id,version_number,storage_key,sha256,size_bytes,mime_type,upload_state) values ($1,$2,1,'https://blob.example/v.txt','one',2,'text/plain','stored') returning id", [id, WA])[0][0];
+      admin("update files set active_version_id = $2, desired_version_id = $2 where id = $1", [id, v1]);
+      const row = async () => (await loadedFiles()).find((file) => file.id === id)!;
+      expect(await row()).toMatchObject({ busy: false, overdue: false, hasOriginal: true });
+
+      const reserveVersion = () => reserveSourceVersion({ userId: "user_a", sourceId: id, metadata: { name: "v.txt", size: 5, type: "text/plain" }, callbackUrl });
+      const second = await reserveVersion();
+      const versionState = (versionId: string) => admin("select upload_state, storage_key from source_versions where id = $1", [versionId])[0];
+      expect(versionState(second.version.id)).toEqual(["uploading", second.uploadPath]);
+      expect(await row()).toMatchObject({ status: "ready", busy: true, overdue: false });
+      arrive(second.uploadPath);
+      expect(await finishStoredUploads(scope(id))).toBe(0); // its report may still be on the way
+      age("source_versions", second.version.id, "2 minutes");
+      expect(await row()).toMatchObject({ busy: true, overdue: true });
+      expect(await finishStoredUploads(scope(id))).toBe(1);
+      expect(versionState(second.version.id)).toEqual(["stored", `https://blob.example/${second.uploadPath}`]);
+      expect(await row()).toMatchObject({ busy: true, overdue: false }); // queued a moment ago
+      admin("update ingestion_jobs set status = 'completed' where file_id = $1", [id]);
+
+      const third = await reserveVersion();
+      age("source_versions", third.version.id, "31 minutes");
+      expect(await finishStoredUploads(scope(id))).toBe(0);
+      expect(versionState(third.version.id)[0]).toBe("failed");
+      expect(await row()).toMatchObject({ busy: false, overdue: false });
+      admin("delete from files where id = $1", [id]);
+    });
+  });
+
+  it("the list names the sources that nobody is working on", async () => {
+    as("user_a", WA);
+    const add = (status: string, job: string) => {
+      const id = Number(admin("insert into files(name,type,size,user_id,workspace_id,status,storage_url) values ('j.txt','text/plain',2,'user_a',$1,$2,'https://blob.example/j.txt') returning id", [WA, status])[0][0]);
+      admin(`insert into ingestion_jobs(file_id,status,attempts,updated_at,next_retry_at,started_at,lease_expires_at) select $1, ${job}`, [id]);
+      return id;
+    };
+    const minutes = (n: number) => `now() + interval '${n} minutes'`;
+    const waiting = add("queued", `'queued', 0, ${minutes(-5)}, null, null, null`);
+    const retryLater = add("retrying", `'retrying', 1, ${minutes(-5)}, ${minutes(5)}, null, null`);
+    const retryDue = add("retrying", `'retrying', 1, ${minutes(-5)}, ${minutes(-1)}, null, null`);
+    const leaseGone = add("processing", `'processing', 1, ${minutes(-9)}, null, ${minutes(-9)}, ${minutes(-3)}`);
+    const legacyGone = add("processing", `'processing', 1, ${minutes(-11)}, null, ${minutes(-11)}, null`);
+    const settled = add("ready", `'completed', 1, ${minutes(-60)}, null, null, null`);
+    const all = [waiting, retryLater, retryDue, leaseGone, legacyGone, settled];
+    const list = async () => {
+      const rows = (await loadedFiles()).filter((file) => all.includes(file.id));
+      const ids = (key: "busy" | "overdue") => rows.filter((file) => file[key]).map((file) => file.id).sort((a, b) => a - b);
+      return { busy: ids("busy"), overdue: ids("overdue") };
+    };
+    expect(await list()).toEqual({ busy: [waiting, retryLater, retryDue, leaseGone, legacyGone], overdue: [waiting, retryDue, leaseGone, legacyGone] });
+    // One live worker goes on to the jobs that wait, so those are not stuck.
+    admin("update ingestion_jobs set lease_expires_at = now() + interval '5 minutes' where file_id = $1", [leaseGone]);
+    expect((await list()).overdue).toEqual([legacyGone]);
+    admin("delete from files where id = any($1::int[])", [all]);
   });
 
   it("revoked privileges fail closed", async () => {

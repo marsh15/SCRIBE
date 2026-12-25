@@ -32,7 +32,7 @@ import { SourcesProvider } from "@/components/sources-provider";
 
 let host: HTMLDivElement;
 let root: Root;
-const file = (id: number, name: string, status = "ready") => ({ id, name, type: "application/pdf", status });
+const file = (id: number, name: string, status = "ready") => ({ id, name, type: "application/pdf", status, busy: status !== "ready", overdue: false });
 const loaded = (...files: ReturnType<typeof file>[]) => ({ ok: true as const, data: files });
 const text = () => host.textContent ?? "";
 const flush = () => act(async () => { await Promise.resolve(); });

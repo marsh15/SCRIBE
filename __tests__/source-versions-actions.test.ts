@@ -71,10 +71,13 @@ describe("reserveSourceVersion", () => {
   });
 
   it("closes the reservation when the client token cannot be issued", async () => {
-    mocks.sql.mockResolvedValueOnce([{ out_version_id: "vid-2", out_version_number: 2 }]).mockResolvedValueOnce([]);
+    mocks.sql.mockResolvedValueOnce([{ out_version_id: "vid-2", out_version_number: 2 }]).mockResolvedValue([]);
     mocks.generateClientToken.mockRejectedValueOnce(new Error("blob down"));
     await expect(reserveSourceVersion(base)).rejects.toThrow("blob down");
-    expect(mocks.sql.mock.calls[1][0]).toContain("'failed'");
+    const [, savePath, close] = mocks.sql.mock.calls;
+    expect(savePath[0]).toContain('SET "storage_key"');
+    expect(savePath[1][0]).toBe("sources/user_1/7/v2/notes-v2.md");
+    expect(close[0]).toContain("'failed'");
   });
 
   it("validates input before touching the database", async () => {

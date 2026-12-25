@@ -98,6 +98,10 @@ export async function reserveSourceUpload(input: {
   const uploadPath = sourceUploadPath(input.userId, source.id, metadata.name);
 
   try {
+    // Saved before the bytes exist: a delete then removes them even if storage never reports the upload.
+    await scoped(workspaceId).batch([
+      db.update(files).set({ storageKey: uploadPath }).where(and(eq(files.id, source.id), eq(files.workspaceId, workspaceId))),
+    ]);
     const clientToken = await generateClientTokenFromReadWriteToken({
       token: blobToken,
       pathname: uploadPath,
@@ -262,7 +266,7 @@ async function processClaimedSource(job: {
       : source.fileData
         ? dataUriToBuffer(source.fileData)
         : null;
-    if (!bytes) throw new Error("Source has no original payload");
+    if (!bytes) throw new PermanentIngestError("The original file was never stored. Remove this source and add the file again.");
 
     const sourceBuffer = bytes instanceof ArrayBuffer
       ? Buffer.from(new Uint8Array(bytes))
@@ -377,12 +381,12 @@ async function processClaimedSource(job: {
   }
 }
 
-type IntakeScope = { userId?: string; workspaceId?: string; sourceId?: number };
+export type IntakeScope = { userId?: string; workspaceId?: string; sourceId?: number };
 
 // A request from a signed-in user is confined to their workspace. The scope-less run (the cron worker) is the legacy
 // engine's queue boundary: it claims across workspaces, so it uses the owner connection. Python-engine queueing goes
 // through the SECURITY DEFINER functions instead (drizzle/0013).
-function intakeQuery(scope: IntakeScope): RowTag {
+export function intakeQuery(scope: IntakeScope): RowTag {
   if (scope.workspaceId) return scoped(scope.workspaceId).sql;
   return async <T>(strings: TemplateStringsArray, ...values: unknown[]) => (await adminSql(strings, ...values)) as unknown as T[];
 }

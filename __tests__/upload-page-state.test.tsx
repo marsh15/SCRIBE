@@ -26,18 +26,13 @@ vi.mock("@/components/three-pane-layout", async () => {
   const { SourcesProvider } = await import("@/components/sources-provider");
   return { ThreePaneLayout: ({ children }: { children: React.ReactNode }) => <SourcesProvider>{children}</SourcesProvider> };
 });
-vi.mock("@/hooks/useSourceUpload", async () => {
-  const actual = await vi.importActual<typeof import("@/hooks/useSourceUpload")>("@/hooks/useSourceUpload");
-  return {
-    ...actual,
-    useSourceUpload: () => ({
-      state: { status: "idle", progress: 0 },
-      uploadSource: m.uploadSource,
-      uploadNewVersion: m.uploadNewVersion,
-      processSourceNow: m.processSourceNow,
-    }),
-  };
-});
+vi.mock("@/hooks/useSourceUpload", () => ({
+  useSourceUpload: () => ({ state: { status: "idle", progress: 0 }, uploadSource: m.uploadSource, uploadNewVersion: m.uploadNewVersion }),
+}));
+vi.mock("@/lib/ingestion/intake-client", async (original) => ({
+  ...(await original<typeof import("@/lib/ingestion/intake-client")>()),
+  processSourceNow: m.processSourceNow,
+}));
 
 import { UploadPage } from "@/app/upload/upload-page";
 
@@ -56,6 +51,9 @@ const source = (over: Record<string, unknown> = {}) => ({
   processingError: null,
   reuploadRequiredAt: null,
   activeVersionId: "v-1",
+  hasOriginal: true,
+  busy: !["ready", "failed"].includes(String(over.status ?? "ready")),
+  overdue: false,
   jobStage: null,
   jobAttempts: 0,
   jobErrorCode: null,
@@ -132,6 +130,18 @@ it("keeps a source listed and says so when its delete fails", async () => {
   expect(notice()).toContain("contract.pdf was not removed");
   expect(host.querySelector('a[href="/files/1"]')?.textContent).toBe("contract.pdf");
   expect(button("Remove contract.pdf").disabled).toBe(false);
+});
+
+it("offers a retry only when the file of a failed source is stored", async () => {
+  m.getFiles.mockResolvedValue(loaded(
+    source({ id: 1, name: "stored.pdf", status: "failed", processingError: "No text found" }),
+    source({ id: 2, name: "lost.pdf", status: "failed", processingError: "The upload did not finish.", hasOriginal: false }),
+  ));
+  await render();
+  const row = (name: string) => [...host.querySelectorAll("li")].find((li) => li.textContent?.includes(name))!;
+  expect(row("stored.pdf").textContent).toContain("Retry");
+  expect(row("lost.pdf").textContent).toContain("The upload did not finish.");
+  expect(row("lost.pdf").textContent).not.toContain("Retry");
 });
 
 it("reports a partial failure when removing all sources, after a second press", async () => {

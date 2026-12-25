@@ -106,7 +106,7 @@ export function SourceItem({
           embeddedChunks={file.jobEmbeddedChunks}
           expectedChunks={file.jobExpectedChunks}
           retrying={retrying}
-          onRetry={onRetry}
+          onRetry={file.hasOriginal ? onRetry : undefined}
         />
         {file.status === "ready" && <ReuploadNote reuploadRequiredAt={file.reuploadRequiredAt} />}
 

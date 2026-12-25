@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { getUserId, runQueuedSourceIntake } = vi.hoisted(() => ({
+const { getUserId, runQueuedSourceIntake, finishStoredUploads } = vi.hoisted(() => ({
   getUserId: vi.fn(),
   runQueuedSourceIntake: vi.fn(),
+  finishStoredUploads: vi.fn(),
 }));
 
 vi.mock("@/lib/workspace", () => ({
@@ -18,6 +19,7 @@ vi.mock("@/lib/auth", () => ({
 }));
 vi.mock("@/lib/rate-limit", () => ({ takeRateLimit: async () => null, rateLimitMessage: () => "" }));
 vi.mock("@/lib/ingestion/source-intake", () => ({ runQueuedSourceIntake }));
+vi.mock("@/lib/ingestion/finish-uploads", () => ({ finishStoredUploads }));
 
 import { POST } from "@/app/api/sources/process-now/route";
 
@@ -25,6 +27,7 @@ describe("user Source intake route", () => {
   beforeEach(() => {
     getUserId.mockReset();
     runQueuedSourceIntake.mockReset();
+    finishStoredUploads.mockReset();
     getUserId.mockResolvedValue("user_123");
     runQueuedSourceIntake.mockResolvedValue({
       claimed: 1,
@@ -43,11 +46,11 @@ describe("user Source intake route", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(runQueuedSourceIntake).toHaveBeenCalledWith(1, {
-      userId: "user_123",
-      workspaceId: "ws_123",
-      sourceId: 42,
-    });
+    const scope = { userId: "user_123", workspaceId: "ws_123", sourceId: 42 };
+    expect(runQueuedSourceIntake).toHaveBeenCalledWith(1, scope);
+    // An upload whose end was never reported has no job yet, so it is finished before the queue is asked.
+    expect(finishStoredUploads).toHaveBeenCalledWith(scope);
+    expect(finishStoredUploads.mock.invocationCallOrder[0]).toBeLessThan(runQueuedSourceIntake.mock.invocationCallOrder[0]);
   });
 
   it("rejects invalid Source ids before touching the queue", async () => {
