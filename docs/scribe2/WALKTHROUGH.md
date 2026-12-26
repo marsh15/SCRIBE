@@ -111,6 +111,7 @@ Every table with user data has a `workspace_id` and a policy that compares it wi
 | A step is killed halfway | Its lease expires after 330 seconds. The next step or the daily sweep takes over from the last saved batch |
 | The upload report is lost | An open page notices after 30 seconds, the daily cron after a day |
 | A new version is bad | The old version stays active and searchable |
+| Deleting is slow, or the reader leaves at once | The row says "Removing" until the server has confirmed it. The request goes on without the page (`lib/delete-request.ts`) |
 
 With every page closed, only the daily cron drives retries. That is the price of the free plan, and the reason why open pages help.
 

@@ -5,7 +5,8 @@ import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-vi.mock("@/app/files/actions", () => ({ getFiles: async () => ({ ok: true, data: [] }), deleteFile: vi.fn() }));
+vi.mock("@/app/files/actions", () => ({ getFiles: async () => ({ ok: true, data: [] }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/components/sidebar", () => ({ Sidebar: () => <div data-testid="sidebar">Sources pane</div> }));
 vi.mock("@/components/rag-inspector", () => ({ RAGInspector: () => <div data-testid="inspector">Exhibits pane</div> }));
 vi.mock("react-resizable-panels", () => ({

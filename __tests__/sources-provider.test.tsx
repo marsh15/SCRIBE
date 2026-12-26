@@ -2,11 +2,13 @@
 
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const m = vi.hoisted(() => ({ getFiles: vi.fn(), deleteFile: vi.fn() }));
-vi.mock("@/app/files/actions", () => ({ getFiles: m.getFiles, deleteFile: m.deleteFile }));
+const m = vi.hoisted(() => ({ getFiles: vi.fn(), refresh: vi.fn() }));
+vi.mock("@/app/files/actions", () => ({ getFiles: m.getFiles }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: m.refresh }) }));
 
+import { useSources, type Sources } from "@/components/sources-context";
 import { SourcesProvider } from "@/components/sources-provider";
 
 /** Long enough for the list to be loaded once more, however long it has been polled. */
@@ -91,4 +93,65 @@ it("keeps going when asking fails", async () => {
   await open();
   await wait(POLL_MS);
   expect(m.getFiles.mock.calls.length).toBeGreaterThan(1);
+});
+
+describe("removing", () => {
+  let sources: Sources;
+  function Probe() {
+    sources = useSources();
+    return null;
+  }
+  const openPage = async () => {
+    await act(async () => root.render(<SourcesProvider key={Math.random()}><Probe /></SourcesProvider>));
+    await wait(0);
+  };
+  const ids = () => sources.files.map((file) => file.id);
+
+  it("does not load a list while something is being deleted, not even on the next page", async () => {
+    let respond!: (response: Response) => void;
+    fetchMock.mockReturnValueOnce(new Promise((resolve) => (respond = resolve)));
+    list({ id: 1 }, { id: 2 });
+    await openPage();
+    let refused: number[] | undefined;
+    await act(async () => void sources.remove([1]).then((result) => (refused = result)));
+    expect([...sources.removing]).toEqual([1]);
+
+    m.getFiles.mockClear();
+    await openPage(); // the reader goes on; this page has a list of its own
+    await wait(1_000);
+    expect(m.getFiles).not.toHaveBeenCalled(); // the server might still say that source 1 is there
+
+    list({ id: 2 });
+    await act(async () => respond(new Response("{}")));
+    await wait(0);
+    expect(ids()).toEqual([2]);
+    expect(refused).toEqual([]);
+  });
+
+  it("asks the server for all of them at once, so that none is lost when the page is left", async () => {
+    const respond: Array<(response: Response) => void> = [];
+    fetchMock.mockImplementation(() => new Promise((resolve) => respond.push(resolve)));
+    list({ id: 1 }, { id: 2 }, { id: 3 });
+    await openPage();
+    await act(async () => void sources.remove([1, 2, 3]));
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(["/api/sources/1", "/api/sources/2", "/api/sources/3"]);
+    await act(async () => respond.forEach((answer) => answer(new Response("{}"))));
+  });
+
+  it("reports only what is still there: a 404 can mean that it is gone, or that the session has ended", async () => {
+    list({ id: 1 }, { id: 2 });
+    await openPage();
+    fetchMock.mockImplementation(async () => new Response("", { status: 404 }));
+    list({ id: 2 }); // 1 was removed in another window
+    let refused: number[] | undefined;
+    await act(async () => void (refused = await sources.remove([1])));
+    expect(refused).toEqual([]);
+    expect(ids()).toEqual([2]);
+
+    m.getFiles.mockResolvedValue({ ok: false, error: "Could not load your sources." });
+    await act(async () => void (refused = await sources.remove([2])));
+    expect(refused).toEqual([2]);
+    expect(ids()).toEqual([2]);
+    expect(sources.removing.size).toBe(0);
+  });
 });

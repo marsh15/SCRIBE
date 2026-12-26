@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { deleteFile, getFiles } from "@/app/files/actions";
+import { useRouter } from "next/navigation";
+import { getFiles } from "@/app/files/actions";
 import { SourcesContext, type Sources } from "@/components/sources-context";
+import { deleteRequest, deletionsDone } from "@/lib/delete-request";
 import { postJson } from "@/lib/ingestion/intake-client";
 
 /** A short document is ready within seconds, so look often at first. A long one is worth fewer requests. */
@@ -17,31 +19,34 @@ export function SourcesProvider({ children }: { children: ReactNode }) {
   const [removing, setRemoving] = useState<ReadonlySet<number>>(new Set());
   // Only the newest request may write the list, so a slow older answer cannot undo a newer one.
   const newest = useRef(0);
+  const router = useRouter();
 
+  /** Returns the list, or null when it could not be loaded. */
   const refresh = useCallback(async () => {
     const mine = ++newest.current;
+    await deletionsDone();
     const result = await getFiles().catch(() => ({ ok: false as const, error: LOAD_FAILED }));
-    if (mine !== newest.current) return;
-    setList((current) =>
-      result.ok ? { files: result.data, loaded: true, error: null } : { ...current, loaded: true, error: result.error },
-    );
+    if (mine === newest.current) {
+      setList((current) =>
+        result.ok ? { files: result.data, loaded: true, error: null } : { ...current, loaded: true, error: result.error },
+      );
+    }
+    return result.ok ? result.data : null;
   }, []);
 
   const remove = useCallback(
     async (ids: number[]) => {
       setRemoving((current) => new Set([...current, ...ids]));
-      const refused: number[] = [];
-      for (const id of ids) {
-        const result = await deleteFile(id).catch(() => null);
-        if (!result?.success) refused.push(id);
-      }
-      const deleted = new Set(ids.filter((id) => !refused.includes(id)));
-      setList((current) => ({ ...current, files: current.files.filter((file) => !deleted.has(file.id)) }));
+      const confirmed = await Promise.all(ids.map((id) => deleteRequest(`/api/sources/${id}`)));
+      const deleted = ids.filter((_, i) => confirmed[i]);
+      setList((current) => ({ ...current, files: current.files.filter((file) => !deleted.includes(file.id)) }));
       setRemoving((current) => new Set([...current].filter((id) => !ids.includes(id))));
-      await refresh();
-      return refused;
+      if (deleted.length > 0) router.refresh(); // the browser's Back button would otherwise still show the page of a deleted source
+      const listed = await refresh();
+      // Refused and not listed: it was removed in another window.
+      return ids.filter((id) => !deleted.includes(id) && (listed?.some((file) => file.id === id) ?? true));
     },
-    [refresh],
+    [refresh, router],
   );
 
   useEffect(() => {
@@ -86,9 +91,6 @@ export function SourcesProvider({ children }: { children: ReactNode }) {
     };
   }, [polling, refresh]);
 
-  const value = useMemo<Sources>(
-    () => ({ ...list, files: list.files.filter((file) => !removing.has(file.id)), refresh, remove }),
-    [list, removing, refresh, remove],
-  );
+  const value = useMemo<Sources>(() => ({ ...list, removing, refresh, remove }), [list, removing, refresh, remove]);
   return <SourcesContext value={value}>{children}</SourcesContext>;
 }

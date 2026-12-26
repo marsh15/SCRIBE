@@ -69,22 +69,6 @@ export async function createChat(title: string) {
     }
 }
 
-export async function deleteChat(id: string) {
-    try {
-        const { userId, workspaceId } = await resolveWorkspace();
-        const [deleted] = await scoped(workspaceId).batch([
-            db.delete(chats).where(and(eq(chats.id, id), eq(chats.userId, userId), eq(chats.workspaceId, workspaceId))).returning({ id: chats.id }),
-        ]);
-        if (!deleted.length) return false;
-        revalidatePath("/");
-        revalidatePath("/chat");
-        return true;
-    } catch (err) {
-        console.error("Failed to delete chat:", err);
-        return false;
-    }
-}
-
 /** Stored claim verifications (T26) for a chat's assistant messages. Empty on any failure: no badges, never a false one. */
 export async function getChatVerifications(chatId: string): Promise<Record<string, VerificationData>> {
     try {

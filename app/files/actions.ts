@@ -10,7 +10,6 @@ import { env } from "@/lib/env";
 import { requeueFailedSource } from "@/lib/ingestion/python-queue";
 import { fireTick } from "@/lib/ingestion/tick";
 import { resolveWorkspace } from "@/lib/workspace";
-import { deleteSource } from "@/lib/ingestion/source-intake";
 import { MAX_PAGE_SIZE } from "@/lib/files/source-detail-paging";
 import { ok, fail } from "@/lib/result";
 import { listSourceVersions } from "@/lib/ingestion/source-versions";
@@ -111,20 +110,6 @@ export async function getFiles() {
     } catch (error) {
         console.error("Failed to fetch files:", error);
         return fail("Could not load your sources.");
-    }
-}
-
-export async function deleteFile(fileId: number) {
-    try {
-        const { userId } = await resolveWorkspace();
-        // T20: soft delete. The Source leaves search immediately; blobs and rows are purged later by the daily sweep.
-        const deleted = await deleteSource(userId, fileId);
-        if (!deleted) return { success: false, error: "Source not found" };
-        revalidatePath("/upload");
-        return { success: true };
-    } catch (error) {
-        console.error("Failed to delete file:", error);
-        return { success: false, error: "Failed to delete file" };
     }
 }
 

@@ -133,6 +133,7 @@ vi.mock("@/lib/rag-eval", () => ({ evaluateRagAnswer: vi.fn() }));
 
 import { GET as migrationGET, POST as migrationPOST } from "@/app/api/admin/migration/route";
 import { POST as chatPOST } from "@/app/api/chat/route";
+import { DELETE as chatDELETE } from "@/app/api/chats/[id]/route";
 import { POST as comparePOST } from "@/app/api/compare/route";
 import { GET as retrievalTraceGET } from "@/app/api/retrieval-traces/[id]/route";
 import { GET as evidenceGET } from "@/app/api/evidence/[id]/route";
@@ -310,6 +311,17 @@ const ROUTE_HANDLERS: Record<string, () => Promise<void>> = {
       expect(rendered().every((r) => !r.params.includes("ws-B") && !r.params.includes("other"))).toBe(true);
     }
     expect((await ragLatestGET(url("/api/rag/latest"))).status).toBe(400);
+  },
+
+  "app/api/chats/[id]/route.ts": async () => {
+    const del = () => chatDELETE(url(`/api/chats/${FOREIGN_CHAT}?workspaceId=ws-B&userId=other`, { method: "DELETE" }), ctx(FOREIGN_CHAT));
+    signedOut();
+    expect((await del()).status).toBe(401);
+    expect(rendered()).toEqual([]);
+    signedIn();
+    expect((await del()).status).toBe(404);
+    expectWhereHas(FOREIGN_CHAT, USER_A, WS_A);
+    expect(rendered().every((r) => !r.params.includes("ws-B") && !r.params.includes("other"))).toBe(true);
   },
 
   "app/api/sources/[id]/route.ts": async () => {
@@ -492,11 +504,6 @@ const ACTION_CASES: Record<string, Record<string, () => Promise<void>>> = {
       expect(await chatActions.getChatMessages(FOREIGN_CHAT)).toEqual({ ok: true, data: [] });
       expectWhereHas(FOREIGN_CHAT, USER_A, WS_A);
     },
-    deleteChat: async () => {
-      expect(await chatActions.deleteChat(FOREIGN_CHAT)).toBe(false);
-      expectWhereHas(FOREIGN_CHAT, USER_A, WS_A);
-      expect(S.mutations).toEqual([]); // nothing deleted
-    },
     getChatVerifications: async () => {
       expect(await chatActions.getChatVerifications(FOREIGN_CHAT)).toEqual({});
       expect(S.callIntelligence).not.toHaveBeenCalled(); // no message ids of a foreign chat are ever sent on
@@ -522,14 +529,6 @@ const ACTION_CASES: Record<string, Record<string, () => Promise<void>>> = {
       signedOut();
       // A signed-out load is a failed load, not an empty list of Sources.
       expect(await filesActions.getFiles()).toMatchObject({ ok: false });
-    },
-    deleteFile: async () => {
-      S.deleteSource.mockResolvedValue(false);
-      expect(await filesActions.deleteFile(FOREIGN_SOURCE)).toMatchObject({ success: false });
-      expect(S.deleteSource).toHaveBeenCalledWith(USER_A, FOREIGN_SOURCE);
-      signedOut();
-      expect(await filesActions.deleteFile(FOREIGN_SOURCE)).toMatchObject({ success: false });
-      expect(S.deleteSource).toHaveBeenCalledTimes(1);
     },
     retrySource: async () => {
       S.sql.mockResolvedValue([{ n: 0 }]);

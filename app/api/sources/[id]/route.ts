@@ -3,11 +3,7 @@ import { getUserId, isNotAuthenticatedError } from "@/lib/auth";
 import { internalError } from "@/lib/api-errors";
 import { deleteSource } from "@/lib/ingestion/source-intake";
 
-/**
- * Delete one Source. Same operation as the "delete" button (a server action), exposed so the preview smoke script can
- * exercise the delete lifecycle over HTTP. The caller's workspace is derived on the server; an id from another workspace
- * answers 404 exactly like an unknown id.
- */
+/** Delete one Source of the caller. An id of somebody else answers 404 exactly like an unknown one. */
 export async function DELETE(_req: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
     const userId = await getUserId();

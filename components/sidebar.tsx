@@ -4,12 +4,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { LogOut } from "lucide-react";
 import { SignInButton, SignOutButton, SignedIn, SignedOut, UserButton, useUser } from "@clerk/nextjs";
-import { getChats, deleteChat } from "@/app/chat/actions";
+import { getChats } from "@/app/chat/actions";
 import { getEvalAccess } from "@/app/eval/actions";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { SidebarView, type SidebarChat } from "@/components/sidebar-view";
 import { useSources } from "@/components/sources-context";
 import { CHAT_CREATED_EVENT, type SidebarChatSummary } from "@/lib/chat-events";
+import { deleteRequest, deletionsDone } from "@/lib/delete-request";
 
 function Account() {
   const { user } = useUser();
@@ -53,7 +54,7 @@ function Account() {
 }
 
 export function Sidebar({ onResetLayout }: { onResetLayout?: () => void } = {}) {
-  const { files, loaded: filesLoaded, error: filesError, refresh: refreshFiles, remove } = useSources();
+  const { files, loaded: filesLoaded, error: filesError, removing, refresh: refreshFiles, remove } = useSources();
   const [chats, setChats] = useState<SidebarChat[]>([]);
   const [chatsLoaded, setChatsLoaded] = useState(false);
   // A failed refresh keeps the last good conversations and says so.
@@ -61,7 +62,7 @@ export function Sidebar({ onResetLayout }: { onResetLayout?: () => void } = {}) 
   const [notice, setNotice] = useState<string | null>(null);
   // Only the newest fetch may write state, so a slow older answer cannot undo a newer result.
   const chatsRequest = useRef(0);
-  const [deletingChatId, setDeletingChatId] = useState<string | null>(null);
+  const [removingChats, setRemovingChats] = useState<ReadonlySet<string>>(new Set());
   const [canViewEval, setCanViewEval] = useState(false);
   const [changedFileIds, setChangedFileIds] = useState<ReadonlySet<number>>(new Set());
   const lastStatuses = useRef<Map<number, string> | null>(null);
@@ -70,13 +71,17 @@ export function Sidebar({ onResetLayout }: { onResetLayout?: () => void } = {}) 
 
   const activeChatId = pathname.startsWith("/chat/") ? pathname.replace("/chat/", "") : null;
 
+  /** Returns the conversations, or null when they could not be loaded. */
   const refreshChats = useCallback(async () => {
     const mine = ++chatsRequest.current;
+    await deletionsDone();
     const result = await getChats().catch(() => ({ ok: false as const, error: "Could not load your conversations." }));
-    if (mine !== chatsRequest.current) return;
-    if (result.ok) setChats(result.data);
-    setChatsError(result.ok ? null : result.error);
-    setChatsLoaded(true);
+    if (mine === chatsRequest.current) {
+      if (result.ok) setChats(result.data);
+      setChatsError(result.ok ? null : result.error);
+      setChatsLoaded(true);
+    }
+    return result.ok ? result.data : null;
   }, []);
 
   // The Eval link exists only for users who may open /eval (owner or member of the eval workspace).
@@ -131,19 +136,20 @@ export function Sidebar({ onResetLayout }: { onResetLayout?: () => void } = {}) 
   }
 
   async function handleDeleteChat(id: string) {
-    const snapshot = chats;
-    setDeletingChatId(id);
     setNotice(null);
-    setChats((current) => current.filter((chat) => chat.id !== id));
-    const deleted = await deleteChat(id).catch(() => false);
-    if (!deleted) {
-      setChats((current) => snapshot.filter((chat) => chat.id === id || current.some((c) => c.id === chat.id)));
-      setNotice("Could not delete that conversation. It is still in your list.");
-    } else if (activeChatId === id) {
-      router.push("/chat");
+    setRemovingChats((current) => new Set([...current, id]));
+    const deleted = await deleteRequest(`/api/chats/${id}`);
+    if (deleted) {
+      setChats((current) => current.filter((chat) => chat.id !== id));
+      if (window.location.pathname === `/chat/${id}`) router.push("/chat");
+      router.refresh(); // the browser's Back button would otherwise still show the deleted conversation
     }
-    await refreshChats();
-    setDeletingChatId(null);
+    setRemovingChats((current) => new Set([...current].filter((other) => other !== id)));
+    const listed = await refreshChats();
+    // Refused and not listed: it was deleted in another window.
+    if (!deleted && (listed?.some((chat) => chat.id === id) ?? true)) {
+      setNotice("Could not delete that conversation. It is still in your list.");
+    }
   }
 
   return (
@@ -159,7 +165,8 @@ export function Sidebar({ onResetLayout }: { onResetLayout?: () => void } = {}) 
       }}
       notice={notice}
       onDismissNotice={() => setNotice(null)}
-      deletingChatId={deletingChatId}
+      removingFiles={removing}
+      removingChats={removingChats}
       changedFileIds={changedFileIds}
       onSeenFile={(id) =>
         setChangedFileIds((current) => {
@@ -169,9 +176,8 @@ export function Sidebar({ onResetLayout }: { onResetLayout?: () => void } = {}) 
           return next;
         })
       }
-      onDeleteFile={(id) => void handleDeleteFiles([id])}
+      onDeleteFiles={(ids) => void handleDeleteFiles(ids)}
       onDeleteChat={(id) => void handleDeleteChat(id)}
-      onDeleteAllFiles={() => void handleDeleteFiles(files.map((file) => file.id))}
       canViewEval={canViewEval}
       headerActions={<ThemeToggle tone="rail" />}
       account={<Account />}

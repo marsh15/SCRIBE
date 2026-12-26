@@ -13,7 +13,7 @@ vi.mock("@/app/files/[id]/actions", () => ({
   getSourceVersionsPage: m.empty,
   getSourceHistory: m.empty,
 }));
-vi.mock("@/app/files/actions", () => ({ retrySource: m.retrySource, getFiles: vi.fn(), deleteFile: vi.fn() }));
+vi.mock("@/app/files/actions", () => ({ retrySource: m.retrySource, getFiles: vi.fn() }));
 vi.mock("@/components/three-pane-layout", () => ({ ThreePaneLayout: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ back: m.back }) }));
 
@@ -73,7 +73,7 @@ describe("source page", () => {
   it("shows what the server loaded at once, and loads again only when the shared list knows better", async () => {
     m.getFileWithChunks.mockResolvedValue(detail({ activeVersionNumber: 4 }, { activeVersionId: "v-4" }));
     const page = (activeVersionId: string) => (
-      <SourcesContext value={{ files: [{ id: 7, status: "ready", warnings: [], activeVersionId } as unknown as SourceRow], loaded: true, error: null, refresh: async () => {}, remove: async () => [] }}>
+      <SourcesContext value={{ files: [{ id: 7, status: "ready", warnings: [], activeVersionId } as unknown as SourceRow], loaded: true, error: null, removing: new Set(), refresh: async () => {}, remove: async () => [] }}>
         <FileViewer sourceId={7} initial={detail() as never} />
       </SourcesContext>
     );
@@ -116,7 +116,7 @@ describe("source page", () => {
 
   it("loads the source and the open tab again when the shared list says a new version became searchable", async () => {
     const inList = (row: Partial<SourceRow>) => (
-      <SourcesContext value={{ files: [{ id: 7, status: "ready", warnings: [], ...row } as unknown as SourceRow], loaded: true, error: null, refresh: async () => {}, remove: async () => [] }}>
+      <SourcesContext value={{ files: [{ id: 7, status: "ready", warnings: [], ...row } as unknown as SourceRow], loaded: true, error: null, removing: new Set(), refresh: async () => {}, remove: async () => [] }}>
         <FileViewer sourceId={7} />
       </SourcesContext>
     );

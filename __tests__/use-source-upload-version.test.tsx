@@ -77,7 +77,7 @@ it("takes a source back out of the list when its bytes never arrive", async () =
     result = await api().uploadSource(file);
   });
   expect(result).toEqual({ success: false, error: "The upload did not finish. Check your connection and try again." });
-  expect(fetchMock.mock.calls[1]).toEqual(["/api/sources/31", { method: "DELETE" }]);
+  expect(fetchMock.mock.calls[1]).toEqual(["/api/sources/31", expect.objectContaining({ method: "DELETE", keepalive: true })]);
   expect(fetchMock).toHaveBeenCalledTimes(2);
 });
 

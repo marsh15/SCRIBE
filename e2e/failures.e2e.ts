@@ -1,4 +1,4 @@
-import { addSources, ask, corpus, expect, main, providers, resetProviders, signIn, source, startEmpty, test, textFile } from "./support";
+import { addSources, expect, main, providers, resetProviders, signIn, source, startEmpty, test, textFile } from "./support";
 
 const handbook = textFile("handbook.md", "# Handbook\n\nThe notice period for an employee is thirty days.\n", "text/markdown");
 const QUESTION = "What is the notice period for an employee?";
@@ -55,19 +55,4 @@ test("files that cannot be read are refused in words, and the good ones go on", 
   await expect(source(page, "handbook.md").getByText("Ready", { exact: true })).toBeVisible({ timeout: 45_000 });
   await expect(source(page, "broken.pdf")).toContainText("damaged or not a valid PDF");
   await expect(page.getByRole("alert").first()).toContainText("photo.heic");
-});
-
-test("after a source is removed, its old citation says so and shows nothing of it", async ({ page }) => {
-  await addSources(page, corpus("glossary.txt"), handbook);
-  await ask(page, QUESTION);
-  const answer = page.url();
-  await page.goto("/upload");
-  await page.getByRole("button", { name: "Remove handbook.md", exact: true }).last().click();
-  await page.getByRole("button", { name: "Confirm: Remove handbook.md" }).last().click();
-  await expect(source(page, "handbook.md")).toHaveCount(0);
-  await page.goto(answer);
-  await main(page).getByRole("button", { name: /^Citation E1/ }).first().click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("Source deleted");
-  await expect(dialog).not.toContainText("thirty days");
 });

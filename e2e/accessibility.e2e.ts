@@ -9,6 +9,10 @@ const RULES = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-pra
 /** Everything axe can check by itself, and that nothing makes the page scroll sideways. */
 async function check(page: Page, name: string) {
   await page.waitForLoadState("networkidle");
+  // Text that is fading in has too little contrast until it has arrived. A spinner never arrives, so it is not waited for.
+  await page.evaluate(() =>
+    Promise.allSettled(document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity).map((a) => a.finished)),
+  );
   await page.evaluate(axe);
   const problems = await page.evaluate(async (rules) => {
     const { violations } = await (window as unknown as { axe: typeof import("axe-core") }).axe.run(document, { runOnly: rules });

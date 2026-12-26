@@ -23,7 +23,7 @@ afterEach(() => {
 
 const show = (statuses: string[], over: Partial<Sources> = {}) => {
   const files = statuses.map((status, id) => ({ id, name: `${id}.pdf`, status }) as SourceRow);
-  const value: Sources = { files, loaded: true, error: null, refresh: async () => {}, remove: async () => [], ...over };
+  const value: Sources = { files, loaded: true, error: null, removing: new Set(), refresh: async () => {}, remove: async () => [], ...over };
   act(() => root.render(<SourcesContext value={value}><AskEmptyState prompts={["What changed?"]} onPick={vi.fn()} /></SourcesContext>));
   return host.textContent ?? "";
 };

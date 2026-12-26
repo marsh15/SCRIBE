@@ -12,7 +12,7 @@ vi.setConfig({ hookTimeout: 60_000 });
 const workspaceA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const workspaceB = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const h = vi.hoisted(() => ({ user: "user_a", workspace: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", contextAfter: "", run: (_queries: { sql: string; params: unknown[] }[], _admin = false): unknown[][][] => [], queued: null as null | Array<{ sql: string; params: unknown[]; resolve: (result: { rows: unknown[] }) => void; reject: (err: Error) => void }> }));
-vi.mock("@/lib/auth", () => ({ getUserId: async () => h.user }));
+vi.mock("@/lib/auth", () => ({ getUserId: async () => h.user, isNotAuthenticatedError: () => false }));
 vi.mock("@/lib/workspace", () => ({ resolveWorkspace: async () => ({ userId: h.user, workspaceId: h.workspace }) }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/embeddings", () => ({ generateEmbedding: async () => Array(3072).fill(0.1) }));
@@ -39,7 +39,15 @@ vi.mock("@/lib/db-config", async () => {
   }});
   return { db };
 });
-import { getChats, getChatMessages, createChat, deleteChat } from "@/app/chat/actions";
+import { DELETE } from "@/app/api/chats/[id]/route";
+import { getChats, getChatMessages, createChat } from "@/app/chat/actions";
+
+/** False for the 404 of a conversation that the user does not have. Anything else that is not a success fails the test. */
+async function deleteChat(id: string) {
+  const { status } = await DELETE(new Request("http://x", { method: "DELETE" }), { params: Promise.resolve({ id }) });
+  expect([200, 404]).toContain(status);
+  return status === 200;
+}
 
 async function listChats() {
   const result = await getChats();

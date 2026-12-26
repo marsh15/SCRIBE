@@ -55,7 +55,7 @@ Migrations are `drizzle/0000`-`0025`. Only `0010` onward are replayable on an em
 4. Stages: PARSE, OCR (only pages with almost no text; bounded pages per step; OCR blocks flagged), CHUNK (children up to 384 tokens inside section parents, `o200k_base` as a recorded proxy), EMBED (batched, resumable from the embedded count), ACTIVATE.
 5. ACTIVATE is one transaction: lock the source, check it is not deleted and this version is still desired, check the generation is READY with all chunks embedded, upsert `active_indexes`, supersede the old generation, delete its embeddings (INV-4).
 6. Errors: retryable ones (rate limit, transient provider, database or storage) back off for up to 5 attempts. Permanent ones (invalid document, unsupported, resource limit, empty extraction) fail at once with a plain message. Limits: 300 pages, 50 OCR pages, 5,000 CSV rows per source (D21).
-7. Delete is a soft delete that removes the Source from retrieval in the same transaction (INV-14). A background purge removes blobs and rows later.
+7. Delete is a soft delete that removes the Source from retrieval in the same transaction (INV-14). A background purge removes blobs and rows later. The browser deletes sources and conversations with `DELETE` requests that outlive the page (`lib/delete-request.ts`), not with server actions, which run one after the other and are lost when the page is left. Until the server has confirmed it, the row stays and says "Removing".
 8. `INGEST_ENGINE=python|legacy` selects the engine. The default is `legacy`.
 
 ## 5. Query path (Design §B4)

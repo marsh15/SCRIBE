@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from "react";
 import { put } from "@vercel/blob/client";
+import { deleteRequest } from "@/lib/delete-request";
 import { postJson, processSourceNow, Refused } from "@/lib/ingestion/intake-client";
 import { sourceMimeTypeForName } from "@/lib/ingestion/source-intake-policy";
 
@@ -57,7 +58,7 @@ export function useSourceUpload() {
         return { success: true, sourceId: source.id };
       } catch (error) {
         // Nothing was stored, so take the empty source back out of the list instead of leaving it "Uploading" for a day.
-        if (sourceId !== null) await fetch(`/api/sources/${sourceId}`, { method: "DELETE" }).catch(() => null);
+        if (sourceId !== null) await deleteRequest(`/api/sources/${sourceId}`);
         return fail(error);
       }
     },

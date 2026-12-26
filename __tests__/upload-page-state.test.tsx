@@ -7,7 +7,7 @@ import { toVersionView, type SourceVersionRow } from "@/lib/ingestion/source-ver
 
 const m = vi.hoisted(() => ({
   getFiles: vi.fn(),
-  deleteFile: vi.fn(),
+  fetch: vi.fn(),
   retrySource: vi.fn(),
   getSourceVersions: vi.fn(),
   uploadSource: vi.fn(),
@@ -17,7 +17,6 @@ const m = vi.hoisted(() => ({
 
 vi.mock("@/app/files/actions", () => ({
   getFiles: m.getFiles,
-  deleteFile: m.deleteFile,
   retrySource: m.retrySource,
   getSourceVersions: m.getSourceVersions,
 }));
@@ -26,6 +25,7 @@ vi.mock("@/components/three-pane-layout", async () => {
   const { SourcesProvider } = await import("@/components/sources-provider");
   return { ThreePaneLayout: ({ children }: { children: React.ReactNode }) => <SourcesProvider>{children}</SourcesProvider> };
 });
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/hooks/useSourceUpload", () => ({
   useSourceUpload: () => ({ state: { status: "idle", progress: 0 }, uploadSource: m.uploadSource, uploadNewVersion: m.uploadNewVersion }),
 }));
@@ -75,6 +75,9 @@ const flush = async () => {
   for (let i = 0; i < 3; i += 1) await act(async () => { await Promise.resolve(); });
 };
 const text = () => host.textContent ?? "";
+const row = (name: string) => [...host.querySelectorAll("li")].find((li) => li.textContent?.includes(name))!;
+const answer = (status: number) => new Response("{}", { status });
+const deletions = () => m.fetch.mock.calls.map(([url, init]) => `${init.method} ${url}`);
 const button = (label: string) => host.querySelector(`button[aria-label="${label}"]`) as HTMLButtonElement;
 const byText = (label: string) => [...host.querySelectorAll("button")].find((b) => b.textContent?.includes(label)) as HTMLButtonElement;
 const press = async (el: HTMLElement) => {
@@ -95,7 +98,8 @@ async function choose(...files: File[]) {
 
 beforeEach(() => {
   Object.values(m).forEach((fn) => fn.mockReset());
-  m.deleteFile.mockResolvedValue({ success: true });
+  m.fetch.mockImplementation(async () => answer(200));
+  vi.stubGlobal("fetch", m.fetch);
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
@@ -104,6 +108,7 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 const render = async () => {
@@ -115,14 +120,14 @@ it("asks for a second press before it removes a source", async () => {
   m.getFiles.mockResolvedValue(loaded(source()));
   await render();
   await press(button("Remove contract.pdf"));
-  expect(m.deleteFile).not.toHaveBeenCalled();
+  expect(deletions()).toEqual([]);
   await press(button("Confirm: Remove contract.pdf"));
-  expect(m.deleteFile).toHaveBeenCalledWith(1);
+  expect(deletions()).toEqual(["DELETE /api/sources/1"]);
 });
 
 it("keeps a source listed and says so when its delete fails", async () => {
   m.getFiles.mockResolvedValue(loaded(source()));
-  m.deleteFile.mockResolvedValue({ success: false, error: "Source not found" });
+  m.fetch.mockResolvedValue(answer(500));
   await render();
 
   await press(button("Remove contract.pdf"));
@@ -130,7 +135,26 @@ it("keeps a source listed and says so when its delete fails", async () => {
 
   expect(notice()).toContain("contract.pdf was not removed");
   expect(host.querySelector('a[href="/files/1"]')?.textContent).toBe("contract.pdf");
-  expect(button("Remove contract.pdf").disabled).toBe(false);
+  expect(row("contract.pdf").hasAttribute("inert")).toBe(false);
+});
+
+it("shows a source as being removed until the server has confirmed it", async () => {
+  m.getFiles.mockResolvedValueOnce(loaded(source({ id: 1, name: "a.pdf" }), source({ id: 2, name: "b.pdf" }))).mockResolvedValue(loaded(source({ id: 2, name: "b.pdf" })));
+  const slow = deferred<Response>();
+  m.fetch.mockReturnValueOnce(slow.promise);
+  await render();
+  await press(button("Remove a.pdf"));
+  await press(button("Confirm: Remove a.pdf"));
+
+  expect(row("a.pdf").textContent).toContain("Removing");
+  expect(row("a.pdf").hasAttribute("inert")).toBe(true);
+  expect(row("b.pdf").textContent).toContain("Ready");
+  expect(byText("Remove all")).toBeUndefined(); // only one is left to remove
+
+  await act(async () => slow.resolve(answer(200)));
+  await flush();
+  expect(host.querySelector('a[href="/files/1"]')).toBeNull();
+  expect(notice()).toBe("");
 });
 
 it("says what is missing from a source that is ready", async () => {
@@ -147,7 +171,6 @@ it("offers a retry only when the file of a failed source is stored", async () =>
     source({ id: 2, name: "lost.pdf", status: "failed", processingError: "The upload did not finish.", hasOriginal: false }),
   ));
   await render();
-  const row = (name: string) => [...host.querySelectorAll("li")].find((li) => li.textContent?.includes(name))!;
   expect(row("stored.pdf").textContent).toContain("Retry");
   expect(row("lost.pdf").textContent).toContain("The upload did not finish.");
   expect(row("lost.pdf").textContent).not.toContain("Retry");
@@ -157,15 +180,15 @@ it("reports a partial failure when removing all sources, after a second press", 
   m.getFiles
     .mockResolvedValueOnce(loaded(source({ id: 1, name: "a.pdf" }), source({ id: 2, name: "b.pdf" })))
     .mockResolvedValue(loaded(source({ id: 2, name: "b.pdf" })));
-  m.deleteFile.mockResolvedValueOnce({ success: true }).mockResolvedValueOnce({ success: false, error: "nope" });
+  m.fetch.mockResolvedValueOnce(answer(200)).mockResolvedValueOnce(answer(500));
   await render();
 
   await press(byText("Remove all"));
-  expect(m.deleteFile).not.toHaveBeenCalled();
+  expect(deletions()).toEqual([]);
   expect(document.activeElement?.getAttribute("aria-label")).toBe("Cancel");
   await press(byText("Delete all 2"));
 
-  expect(m.deleteFile.mock.calls).toEqual([[1], [2]]);
+  expect(deletions()).toEqual(["DELETE /api/sources/1", "DELETE /api/sources/2"]);
   expect(notice()).toContain("b.pdf was not removed");
   expect(notice()).toContain("Removed 1 of 2");
   expect(host.querySelector('a[href="/files/1"]')).toBeNull();
@@ -178,7 +201,7 @@ it("removes nothing when 'Remove all' is cancelled", async () => {
   await press(byText("Remove all"));
   await press(button("Cancel"));
   expect(byText("Remove all")).toBeDefined();
-  expect(m.deleteFile).not.toHaveBeenCalled();
+  expect(deletions()).toEqual([]);
 });
 
 it("shows a retryable error, not 'No sources yet', when the list fails to load", async () => {

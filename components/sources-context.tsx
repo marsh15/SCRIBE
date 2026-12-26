@@ -12,8 +12,10 @@ export type Sources = {
   loaded: boolean;
   /** The last refresh failed. */
   error: string | null;
-  refresh: () => Promise<void>;
-  /** Hides these sources, deletes them, and brings back the ones the server refused. Returns the ids it refused. */
+  /** Sources that are being deleted. They stay in `files` until the server has confirmed it. */
+  removing: ReadonlySet<number>;
+  refresh: () => Promise<unknown>;
+  /** Deletes these sources. Returns the ids that are still there because the server refused. */
   remove: (ids: number[]) => Promise<number[]>;
 };
 
@@ -22,6 +24,7 @@ export const SourcesContext = createContext<Sources>({
   files: [],
   loaded: false,
   error: null,
+  removing: new Set(),
   refresh: async () => {},
   remove: async (ids) => ids,
 });

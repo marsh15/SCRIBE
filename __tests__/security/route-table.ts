@@ -15,6 +15,7 @@ export type RouteCategory = "idor" | "internal" | "session" | "admin" | "gone" |
 
 export const ROUTE_TABLE: Record<string, { category: RouteCategory; note: string }> = {
   "app/api/chat/route.ts": { category: "idor", note: "chatId query parameter; 404 for a chat the caller does not own" },
+  "app/api/chats/[id]/route.ts": { category: "idor", note: "DELETE by conversation id; keyed by the session user and workspace, a foreign id answers 404 like an unknown one" },
   "app/api/compare/route.ts": { category: "idor", note: "optional source ids in the body; workspace and user come from the session only, a foreign id yields empty rankings" },
   "app/api/evidence/[id]/route.ts": { category: "idor", note: "evidence item id; Python re-checks the workspace on every open (INV-8)" },
   "app/api/files/[id]/view/route.ts": { category: "idor", note: "source id and ?version=; scoped by workspace and user" },
@@ -61,7 +62,6 @@ export const ACTION_TABLE: Record<string, Record<string, ActionKind>> = {
     getChats: "session",
     createChat: "session",
     getChatMessages: "idor",
-    deleteChat: "idor",
     getChatVerifications: "idor",
   },
   "app/eval/actions.ts": {
@@ -69,7 +69,6 @@ export const ACTION_TABLE: Record<string, Record<string, ActionKind>> = {
   },
   "app/files/actions.ts": {
     getFiles: "session",
-    deleteFile: "idor",
     retrySource: "idor",
     getSourceVersions: "idor",
   },

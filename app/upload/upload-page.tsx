@@ -79,7 +79,7 @@ export function UploadPage() {
 }
 
 function SourcesPane() {
-  const { files, loaded, error: loadError, refresh, remove } = useSources();
+  const { files, loaded, error: loadError, removing, refresh, remove } = useSources();
   const [batch, setBatch] = useState(EMPTY_BATCH);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [processingId, setProcessingId] = useState<number | null>(null);
@@ -98,6 +98,7 @@ function SourcesPane() {
   const versions = versionsPanel?.versions ?? NO_VERSIONS;
   const shown = notice ?? describeBatch(batch, files);
   const anyReady = files.some((file) => file.status === "ready");
+  const removable = files.filter((file) => !removing.has(file.id));
 
   function clearNotices() {
     setNotice(null);
@@ -336,8 +337,8 @@ function SourcesPane() {
             <section aria-labelledby="your-sources">
               <div className="mb-4 flex items-center justify-between">
                 <h2 id="your-sources" className="text-sm font-semibold">Your sources</h2>
-                {files.length > 1 && (
-                  <ConfirmDeleteAll tone="page" count={files.length} onConfirm={() => void handleDelete(files.map((file) => file.id))} />
+                {removable.length > 1 && (
+                  <ConfirmDeleteAll tone="page" count={removable.length} onConfirm={() => void handleDelete(removable.map((file) => file.id))} />
                 )}
               </div>
               <ul className="divide-y divide-border border-y border-border">
@@ -358,6 +359,7 @@ function SourcesPane() {
                     versionUploading={versionUploadId === file.id}
                     processing={processingId === file.id}
                     retrying={retryingId === file.id}
+                    removing={removing.has(file.id)}
                     onToggleVersions={() => toggleVersions(file.id)}
                     onNewVersion={(chosen) => void handleNewVersion(file.id, chosen)}
                     onProcessNow={() => void handleProcessNow(file.id)}

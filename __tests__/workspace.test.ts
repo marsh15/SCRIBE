@@ -59,7 +59,8 @@ vi.mock("@/lib/db-config", async () => {
 });
 
 import { ensurePersonalWorkspace, resolveWorkspace } from "@/lib/workspace";
-import { getChats, getChatMessages, createChat, deleteChat } from "@/app/chat/actions";
+import { DELETE as deleteChat } from "@/app/api/chats/[id]/route";
+import { getChats, getChatMessages, createChat } from "@/app/chat/actions";
 import { getFiles } from "@/app/files/actions";
 import { searchDocuments } from "@/lib/search";
 import { getLatestRagTraceView, recordRagTrace } from "@/lib/rag-observability";
@@ -155,9 +156,9 @@ describe("workspace scoping of queries", () => {
     }
   });
 
-  it("createChat and deleteChat set / filter workspace_id", async () => {
+  it("creating a chat sets workspace_id, and deleting one filters on it", async () => {
     await createChat("hello");
-    await deleteChat("chat-1");
+    await deleteChat(new Request("http://x"), { params: Promise.resolve({ id: "chat-1" }) });
     const qs = nonWorkspaceQueries();
     const insert = qs.find((q) => /^insert into "chats"/i.test(q.sql))!;
     expect(insert.sql).toContain('"workspace_id"');

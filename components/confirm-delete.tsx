@@ -9,12 +9,10 @@ type Tone = "rail" | "page";
 /** Two-step delete: the first press arms it, the second confirms. Disarms after 3 s or on blur. */
 export function ConfirmDelete({
   onConfirm,
-  disabled,
   label,
   tone = "rail",
 }: {
   onConfirm: () => void;
-  disabled?: boolean;
   label: string;
   tone?: Tone;
 }) {
@@ -28,14 +26,12 @@ export function ConfirmDelete({
   return (
     <button
       type="button"
-      disabled={disabled}
       aria-label={armed ? `Confirm: ${label}` : label}
       title={armed ? "Press again to confirm" : label}
       onBlur={() => setArmed(false)}
       onClick={(event) => {
         event.preventDefault();
         event.stopPropagation();
-        if (disabled) return;
         if (timer.current) clearTimeout(timer.current);
         setArmed(!armed);
         if (armed) onConfirm();

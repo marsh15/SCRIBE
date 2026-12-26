@@ -34,6 +34,7 @@ const STATUS_COPY: Record<string, { label: string; tone: string; description: st
   retrying: { label: "Retrying", tone: "text-warn", description: "An attempt failed. Scribe will try again by itself." },
   failed: { label: "Failed", tone: "text-bad", description: "Indexing stopped." },
   ready: { label: "Ready", tone: "text-ok", description: "Searchable and ready to cite." },
+  removing: { label: "Removing", tone: "text-muted-foreground", description: "Being deleted." },
 };
 
 export type SourceItemProps = {
@@ -46,6 +47,8 @@ export type SourceItemProps = {
   versionUploading: boolean;
   processing: boolean;
   retrying: boolean;
+  /** Being deleted: still shown, but nothing can be done with it any more. */
+  removing: boolean;
   onToggleVersions: () => void;
   onNewVersion: (file: globalThis.File) => void;
   onProcessNow: () => void;
@@ -62,16 +65,17 @@ export function SourceItem({
   versionUploading,
   processing,
   retrying,
+  removing,
   onToggleVersions,
   onNewVersion,
   onProcessNow,
   onRetry,
   onDelete,
 }: SourceItemProps) {
-  const copy = STATUS_COPY[file.status] ?? STATUS_COPY.ready;
+  const copy = STATUS_COPY[removing ? "removing" : file.status] ?? STATUS_COPY.ready;
   const canProcessNow = file.status === "queued" || file.status === "retrying";
   return (
-    <li className="flex items-start gap-3 py-4">
+    <li inert={removing} className="flex items-start gap-3 py-4 transition-opacity duration-150 inert:opacity-60">
       <div className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-md border border-border bg-paper">
         {getFileIcon(file.type, file.name)}
       </div>

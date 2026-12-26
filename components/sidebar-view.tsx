@@ -37,6 +37,7 @@ const STATUS_COPY: Record<string, { label: string; tone: StatusTone; description
   uploading: { label: "Uploading", tone: "idle", description: "Upload in progress" },
   retrying: { label: "Retrying", tone: "busy", description: "Indexing failed once and is being retried" },
   failed: { label: "Failed", tone: "bad", description: "Indexing failed; open the source for details" },
+  removing: { label: "Removing", tone: "idle", description: "Being deleted" },
 };
 
 const TONE_CLASS: Record<StatusTone, string> = {
@@ -90,13 +91,14 @@ export type SidebarViewProps = {
   /** A one-off message, e.g. a failed delete. */
   notice?: string | null;
   onDismissNotice?: () => void;
-  deletingChatId?: string | null;
+  /** Being deleted: still shown, but nothing can be done with them any more. */
+  removingFiles?: ReadonlySet<number>;
+  removingChats?: ReadonlySet<string>;
   /** Sources whose status changed since the user last looked. Cleared when the row is visited. */
   changedFileIds?: ReadonlySet<number>;
   onSeenFile?: (id: number) => void;
-  onDeleteFile: (id: number) => void;
+  onDeleteFiles: (ids: number[]) => void;
   onDeleteChat: (id: string) => void;
-  onDeleteAllFiles?: () => void;
   canViewEval?: boolean;
   /** Header controls (theme toggle). */
   headerActions?: ReactNode;
@@ -114,18 +116,19 @@ export function SidebarView({
   onRetryLoad,
   notice,
   onDismissNotice,
-  deletingChatId,
+  removingFiles,
+  removingChats,
   changedFileIds,
   onSeenFile,
-  onDeleteFile,
+  onDeleteFiles,
   onDeleteChat,
-  onDeleteAllFiles,
   canViewEval,
   headerActions,
   account,
   onResetLayout,
 }: SidebarViewProps) {
   const readyCount = files.filter((file) => (file.status ?? "ready") === "ready").length;
+  const removable = files.filter((file) => !removingFiles?.has(file.id));
 
   return (
     <div className="rail-surface flex h-full flex-col bg-rail text-rail-foreground">
@@ -221,7 +224,8 @@ export function SidebarView({
           ) : (
             <ul className="space-y-px px-1">
               {files.map((file) => {
-                const meta = sourceStatus(file.status);
+                const removing = removingFiles?.has(file.id) ?? false;
+                const meta = sourceStatus(removing ? "removing" : file.status);
                 const changed = changedFileIds?.has(file.id) ?? false;
                 const progress =
                   meta.tone === "busy" && file.jobExpectedChunks
@@ -230,7 +234,8 @@ export function SidebarView({
                 return (
                   <li
                     key={file.id}
-                    className="group relative flex items-center gap-1 rounded-md pr-1 transition-colors duration-150 hover:bg-rail-raised focus-within:bg-rail-raised"
+                    inert={removing}
+                    className="group relative flex items-center gap-1 rounded-md pr-1 transition-[background-color,opacity] duration-150 hover:bg-rail-raised focus-within:bg-rail-raised inert:opacity-60"
                     onMouseEnter={changed ? () => onSeenFile?.(file.id) : undefined}
                   >
                     <Link
@@ -262,19 +267,19 @@ export function SidebarView({
                         </span>
                       </span>
                     </Link>
-                    <ConfirmDelete label={`Delete source ${file.name}`} onConfirm={() => onDeleteFile(file.id)} />
+                    <ConfirmDelete label={`Delete source ${file.name}`} onConfirm={() => onDeleteFiles([file.id])} />
                   </li>
                 );
               })}
             </ul>
           )}
 
-          {loaded && files.length > 1 && onDeleteAllFiles && (
+          {loaded && removable.length > 1 && (
             <div className="mt-1 flex items-center justify-between px-3 font-mono text-[11px] text-rail-muted">
               <span>
                 {readyCount} of {files.length} searchable
               </span>
-              <ConfirmDeleteAll count={files.length} onConfirm={onDeleteAllFiles} />
+              <ConfirmDeleteAll count={removable.length} onConfirm={() => onDeleteFiles(removable.map((file) => file.id))} />
             </div>
           )}
         </section>
@@ -292,10 +297,10 @@ export function SidebarView({
                 return (
                   <li
                     key={chat.id}
+                    inert={removingChats?.has(chat.id)}
                     className={cn(
-                      "group relative flex items-center gap-1 rounded-md pr-1 transition-[background-color,opacity] duration-150",
+                      "group relative flex items-center gap-1 rounded-md pr-1 transition-[background-color,opacity] duration-150 inert:opacity-40",
                       active ? "bg-rail-raised" : "hover:bg-rail-raised/70 focus-within:bg-rail-raised/70",
-                      deletingChatId === chat.id && "pointer-events-none opacity-40",
                     )}
                   >
                     {active && <span className="absolute inset-y-2 left-0 w-0.5 rounded-full bg-rail-foreground" aria-hidden="true" />}
@@ -311,11 +316,7 @@ export function SidebarView({
                         {chat.title || "Untitled question"}
                       </span>
                     </Link>
-                    <ConfirmDelete
-                      label={`Delete question ${chat.title || "Untitled question"}`}
-                      disabled={deletingChatId === chat.id}
-                      onConfirm={() => onDeleteChat(chat.id)}
-                    />
+                    <ConfirmDelete label={`Delete question ${chat.title || "Untitled question"}`} onConfirm={() => onDeleteChat(chat.id)} />
                   </li>
                 );
               })}
