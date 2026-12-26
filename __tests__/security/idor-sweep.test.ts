@@ -136,6 +136,7 @@ vi.mock("@/lib/rag-eval", () => ({ evaluateRagAnswer: vi.fn() }));
 import { GET as migrationGET, POST as migrationPOST } from "@/app/api/admin/migration/route";
 import { POST as chatPOST } from "@/app/api/chat/route";
 import { DELETE as chatDELETE } from "@/app/api/chats/[id]/route";
+import { POST as chatsPOST } from "@/app/api/chats/route";
 import { POST as comparePOST } from "@/app/api/compare/route";
 import { GET as retrievalTraceGET } from "@/app/api/retrieval-traces/[id]/route";
 import { GET as evidenceGET } from "@/app/api/evidence/[id]/route";
@@ -328,6 +329,13 @@ const ROUTE_HANDLERS: Record<string, () => Promise<void>> = {
       expect(params).not.toContain("ws-B");
       expect(params).not.toContain("other");
     }
+  },
+
+  "app/api/chats/route.ts": async () => {
+    // whose conversation it becomes: __tests__/chat-create-route.test.ts
+    signedOut();
+    expect((await chatsPOST(url("/api/chats", { method: "POST", body: JSON.stringify({ title: "t" }) }))).status).toBe(401);
+    expect(S.mutations).toEqual([]);
   },
 
   "app/api/sources/[id]/route.ts": async () => {

@@ -67,12 +67,16 @@ If the hosts match or the counts stay 0, stop and do not open more previews.
 
 ## Step 2. Preview smoke (ingest, retrieve, cite, update, delete)
 
-Set `INGEST_ENGINE=python`, `RETRIEVAL_ENGINE=python` and `INTERNAL_SERVICE_SECRET` for Preview only. Sign in on the preview with a Clerk **development** user, copy its `__session` cookie value into a shell variable (never into a file or a chat), then:
+Set `INGEST_ENGINE=python`, `RETRIEVAL_ENGINE=python` and `INTERNAL_SERVICE_SECRET` for Preview only. Sign in on the preview with a Clerk **development** user and read the ID of the session in the browser console: `Clerk.session.id` (it starts with `sess_`). Then, with the two secrets only in the shell (never in a file or a chat):
 
 ```bash
-export SCRIBE_SESSION_TOKEN='...'
-npx tsx scripts/smoke.ts --base-url https://<preview-host> --lifecycle --attempts 40 --wait-ms 3000
+export CLERK_SECRET_KEY='sk_test_...'              # of the development instance, the one that Preview uses
+export VERCEL_AUTOMATION_BYPASS_SECRET='...'      # if the preview is behind deployment protection
+npx tsx scripts/smoke.ts --base-url https://<preview-host> --session sess_... --lifecycle --attempts 40 --wait-ms 4000
+unset CLERK_SECRET_KEY VERCEL_AUTOMATION_BYPASS_SECRET
 ```
+
+The script asks Clerk for a new token before each request, because a Clerk token lives for 60 seconds and the run takes longer. A copied `__session` cookie does not work: Clerk accepts it only together with the other cookies of the browser. At most 15 questions a minute are allowed; the script waits when it reaches that limit.
 
 It walks: health, the Python auth guard, upload, ask with a citation, open the citation, upload version 2 and see the new value cited at version 2, delete, and see the citation withheld and the answers stop citing the Source. `SKIP` lines are **not** passes (the update steps skip when the deployment is not on the Python engine).
 
@@ -139,7 +143,7 @@ psql "$PROD_URL" -X -f scripts/neon-rehearsal/postcheck.sql                     
 (cd intelligence && DATABASE_URL_OWNER="$PROD_URL" uv run python -m scribe_intel.retrieval.seed_cli)
 ```
 
-**STOP: verify.** The second backfill run reports `filesSeen 0`; postcheck section 7 shows 0 `without_version` and 0 `without_active_legacy_index` for ready files. Run the legacy-engine parts of the smoke (`scripts/smoke.ts` without `--lifecycle`) against production with a real account.
+**STOP: verify.** The second backfill run reports `filesSeen 0`; postcheck section 7 shows 0 `without_version` and 0 `without_active_legacy_index` for ready files. Then check the running app, which is still on the legacy engine, with an account of your own: add a small text file, ask for something that only it says, open the link in the answer, delete the file. The smoke script can do the first part without `--lifecycle`, as in step 2 but with the secret key of the production instance; there the step "open returned citation" is a `SKIP`, because the legacy engine stores no passages, and `scribe-smoke.txt` has to be deleted by hand.
 
 ## Step 7. Engines (one switch, both flags together)
 

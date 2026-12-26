@@ -5,7 +5,7 @@ import { scoped } from "@/lib/scoped";
 import { chats, chatMessages } from "@/lib/db-schema";
 import { desc, eq, and } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { nanoid } from "nanoid";
+import { insertChat } from "@/lib/chat/create-chat";
 import { resolveWorkspace } from "@/lib/workspace";
 import { ok, fail } from "@/lib/result";
 import { readStoredVerifications, type VerificationData } from "@/lib/evidence/verification";
@@ -48,21 +48,11 @@ export async function getChatMessages(chatId: string) {
 
 export async function createChat(title: string) {
     try {
-        const { userId, workspaceId } = await resolveWorkspace();
-        const newChatId = nanoid();
-        const [newChat] = await scoped(workspaceId).batch([db
-            .insert(chats)
-            .values({
-                id: newChatId,
-                title,
-                userId,
-                workspaceId,
-            })
-            .returning()]);
+        const chat = await insertChat(await resolveWorkspace(), title);
 
         revalidatePath("/");
         revalidatePath("/chat");
-        return newChat[0];
+        return chat;
     } catch (err) {
         console.error("Failed to create chat:", err);
         throw new Error("Failed to create chat");

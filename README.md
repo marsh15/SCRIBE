@@ -216,7 +216,7 @@ scripts/test-migrations-nosuperuser.sh [admin-url]
 uv run --project intelligence python scripts/test-chat-rls.py <local-test-admin-url>
 uv run --project intelligence python scripts/test-python-rls.py <local-test-admin-url>
 scripts/arm-gate.sh --check        # preflight for arming the retrieval gate; spends nothing
-npx tsx scripts/smoke.ts --base-url <url> --lifecycle   # deployment smoke: ingest, ask, cite, update, delete
+npx tsx scripts/smoke.ts --base-url <url> --session <Clerk session ID> --lifecycle   # deployment smoke: ingest, ask, cite, update, delete
 npx tsx scripts/backfill-legacy-generations.ts --dry-run   # tsx is not a dependency; npx downloads it
 (cd intelligence && uv run python -m scribe_ingest.upgrade backfill|progress)
 uv run --project intelligence python scripts/demo-seed/demo_seed.py --help
