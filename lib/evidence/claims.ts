@@ -1,8 +1,9 @@
 /**
  * Claim splitting for post-stream verification (T26, D14/D15).
  *
- * A claim is a Markdown sentence or bullet of the answer that asserts something. Headings, code, table separators,
- * questions, filler ("Summarized above.") and refusal / insufficient-evidence / unavailable messages are NOT claims.
+ * A claim is a Markdown sentence or bullet of the answer that asserts something, or a row of a table: what a cell says is
+ * clear only from the first one of its row. Headings, table headers, code, questions, filler ("Summarized above.") and
+ * refusal / insufficient-evidence / unavailable messages are NOT claims.
  * A sentence that carries an `[E#]` label is always a claim. A factual sentence without one is still a claim: the
  * service marks it UNCITED. Offsets point into the original text so badges can be placed after each claim.
  *
@@ -72,25 +73,39 @@ function sentences(text: string, from: number, to: number): Array<[number, numbe
   return out;
 }
 
+/** The line between the header and the rows of a table: "|:--|--:|". */
+const isTableRule = (line = "") => /^[\s|:-]+$/.test(line) && line.includes("|") && line.includes("-");
+
 export function splitClaims(text: string): Claim[] {
   const claims: Claim[] = [];
+  const lines = text.split("\n");
   let inFence = false;
+  let inTable = false;
   let pos = 0;
-  for (const line of text.split("\n")) {
+  for (const [i, line] of lines.entries()) {
     const lineStart = pos;
     pos += line.length + 1;
     if (/^\s*(```|~~~)/.test(line)) {
       inFence = !inFence;
       continue;
     }
-    if (inFence || line.trim() === "") continue;
-    if (/^\s{0,3}#{1,6}(\s|$)/.test(line)) continue;
-    if (/^[\s|:\-*_=]+$/.test(line)) continue; // table separators, rules
-    const marker = /^\s*(?:>\s*)*(?:(?:[-*+]|\d+[.)])\s+)?/.exec(line)![0];
+    if (inFence) continue;
+    if (line.trim() === "" || /^\s{0,3}#{1,6}(\s|$)/.test(line)) {
+      inTable = false;
+      continue;
+    }
+    if (!inTable && line.includes("|") && isTableRule(lines[i + 1])) {
+      inTable = true; // this is the header
+      continue;
+    }
+    if (/^[\s|:\-*_=]+$/.test(line)) continue; // a rule, or a row of empty cells
+    const marker = (inTable ? /^\s*\|?\s*/ : /^\s*(?:>\s*)*(?:(?:[-*+]|\d+[.)])\s+)?/).exec(line)![0];
     const from = lineStart + marker.length;
-    const to = lineStart + line.trimEnd().length;
+    // The badge of a row belongs into its last cell. Behind the closing line it would be a cell too many, which is not shown.
+    const to = lineStart + (inTable ? line.replace(/\|\s*$/, "") : line).trimEnd().length;
     if (to <= from) continue;
-    for (const [s, e] of sentences(text, from, to)) {
+    const parts: Array<[number, number]> = inTable ? [[from, to]] : sentences(text, from, to);
+    for (const [s, e] of parts) {
       const raw = text.slice(s, e);
       const sentence = raw.trim();
       if (!isClaimText(sentence)) continue;

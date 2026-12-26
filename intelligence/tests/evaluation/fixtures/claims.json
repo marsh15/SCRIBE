@@ -40,10 +40,33 @@
    ]
   },
   {
-   "name": "a table",
-   "answer": "| Item | Days |\n|:--|--:|\n| Leave for staff | 25 [E1] |",
+   "name": "each row of a table is one claim, its header is none",
+   "answer": "Both plans in a table:\n\n| Plan | Price per month | Notice period |\n|:--|--:|---|\n| Basic | 10 € [E1] | 30 days. Longer for annual plans [E2] |\n| Team | 25 € | none |\n|  |  |  |\n\nPrices exclude tax [E1]. They may change.",
    "claims": [
-    "| Leave for staff | 25 [E1] |"
+    "Both plans in a table:",
+    "Basic | 10 € [E1] | 30 days. Longer for annual plans [E2]",
+    "Team | 25 € | none",
+    "Prices exclude tax [E1].",
+    "They may change."
+   ]
+  },
+  {
+   "name": "a table without outer lines, and a heading right after it",
+   "answer": "Kind of staff | Days of leave\n--- | ---\nEmployees | 25 [E1]\nContractors and interns | 0\n## Notes\nLeave accrues monthly. It expires in March.",
+   "claims": [
+    "Employees | 25 [E1]",
+    "Contractors and interns | 0",
+    "Leave accrues monthly.",
+    "It expires in March."
+   ]
+  },
+  {
+   "name": "a line under a sentence makes no table",
+   "answer": "The office opens at nine\n---\nCall 1 | 2 | 3 for the desk you need. It is on the first floor.",
+   "claims": [
+    "The office opens at nine",
+    "Call 1 | 2 | 3 for the desk you need.",
+    "It is on the first floor."
    ]
   },
   {

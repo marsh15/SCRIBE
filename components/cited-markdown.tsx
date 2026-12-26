@@ -13,6 +13,7 @@ import {
   type EvidenceByLabel,
 } from "@/lib/evidence/citations";
 import { extractLabels, splitClaims, type Claim } from "@/lib/evidence/claims";
+import { remarkTables } from "@/lib/markdown-tables";
 import {
   annotateClaims,
   matchClaims,
@@ -73,7 +74,14 @@ const COMPONENTS: Components = {
   // Never load an image from an answer. A hostile document can steer the text, and an image URL is fetched without a
   // click, so it could send private text to another server.
   img: ({ alt }) => (alt ? <span>{alt}</span> : null),
+  // A wide table scrolls by itself on a phone, also with the keyboard.
+  table: ({ children }) => (
+    <div role="group" aria-label="Table" tabIndex={0} className="overflow-x-auto">
+      <table>{children}</table>
+    </div>
+  ),
 };
+const PLUGINS = [remarkTables];
 
 /** Assistant markdown with `[E#]` rendered as CitationLink (T23 viewer) when backed by evidence, else as an invalid mark. */
 export function CitedMarkdown({
@@ -108,7 +116,7 @@ export function CitedMarkdown({
     <EvidenceViewer>
       <AnswerContext value={answer}>
         <div className="answer-prose">
-          <ReactMarkdown components={COMPONENTS}>{markdown}</ReactMarkdown>
+          <ReactMarkdown components={COMPONENTS} remarkPlugins={PLUGINS}>{markdown}</ReactMarkdown>
         </div>
       </AnswerContext>
       {verification || phase === "generating" ? <VerificationStatus phase={phase} data={verification} /> : null}

@@ -404,23 +404,34 @@ def _sentences(seg: str) -> list[str]:
     return out
 
 
+def _is_table_rule(line: str) -> bool:
+    """The line between the header and the rows of a table: "|:--|--:|"."""
+    return re.fullmatch(r"[\s|:-]+", line) is not None and "|" in line and "-" in line
+
+
 def split_claims(text: str) -> list[str]:
     claims: list[str] = []
-    in_fence = False
-    for line in text.split("\n"):
+    lines = text.split("\n")
+    in_fence = in_table = False
+    for line, below in zip(lines, [*lines[1:], ""]):
         if re.match(r"^\s*(```|~~~)", line):
             in_fence = not in_fence
             continue
-        is_heading = re.match(r"^\s{0,3}#{1,6}(\s|$)", line)
-        is_rule = re.match(r"^[\s|:\-*_=]+$", line)  # a table's or a horizontal one
-        if in_fence or is_heading or is_rule:
+        if in_fence:
             continue
-        body = re.sub(r"^\s*(?:>\s*)*(?:(?:[-*+]|\d+[.)])\s+)?", "", line).strip()
-        if not body:
+        if not line.strip() or re.match(r"^\s{0,3}#{1,6}(\s|$)", line):
+            in_table = False
             continue
-        for s in _sentences(body):
-            if is_claim_text(s):
-                claims.append(s.strip())
+        if not in_table and "|" in line and _is_table_rule(below):
+            in_table = True  # this is the header
+            continue
+        if re.match(r"^[\s|:\-*_=]+$", line):  # a rule, or a row of empty cells
+            continue
+        if in_table:
+            parts = [re.sub(r"^\s*\|?|\|\s*$", "", line)]
+        else:
+            parts = _sentences(re.sub(r"^\s*(?:>\s*)*(?:(?:[-*+]|\d+[.)])\s+)?", "", line).strip())
+        claims += [part.strip() for part in parts if is_claim_text(part)]
     return claims
 
 

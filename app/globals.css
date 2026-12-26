@@ -427,6 +427,8 @@ textarea {
   border-bottom: 1px solid var(--border);
   padding: 6px 8px;
   text-align: left;
+  vertical-align: top;
+  overflow-wrap: break-word; /* a column is never narrower than its longest word; the table scrolls instead */
 }
 .answer-prose th { font-weight: 600; }
 

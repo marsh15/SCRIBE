@@ -211,6 +211,24 @@ describe("badges in CitedMarkdown", () => {
     expect(live.textContent).toBe("Verification complete: 1 verified, 1 uncited, 1 partly supported, 1 unsupported, 1 invalid citation");
   });
 
+  it("shows a table as a table, with the tag in its cell and the verdict at the end of its row", () => {
+    const table = "| Plan | Price per month | Notice |\n|:--|--:|---|\n| Basic | 10 € [E1] | 30 days |\n| Team | 25 € | none |";
+    const claims = splitClaims(table).map(({ text, labels }) => ({ text, labels, status: labels.length ? ("VERIFIED" as const) : ("UNCITED" as const) }));
+    const el = render(<CitedMarkdown text={table} evidence={EVIDENCE} verification={{ state: "done", claims }} />);
+    expect([...el.querySelectorAll("tr")].map((row) => [...row.children].map((cell) => cell.textContent))).toEqual([
+      ["Plan", "Price per month", "Notice"],
+      ["Basic", "10 € [E1]", "30 days ✓Verified"],
+      ["Team", "25 €", "none ○Uncited"],
+    ]);
+    expect(el.querySelector("td button")?.getAttribute("aria-label")).toContain("H.pdf");
+  });
+
+  it("does not make a link of a bare address, which would swallow the tag behind it", () => {
+    const el = render(<CitedMarkdown text="The policy is at https://acme.test/policy[E1]." evidence={EVIDENCE} />);
+    expect(el.querySelector(".answer-prose a")).toBeNull();
+    expect(el.querySelector(".answer-prose button")?.textContent).toBe("[E1]");
+  });
+
   it("while verifying there are no badges and the live region says so", () => {
     const el = render(<CitedMarkdown text={text} evidence={EVIDENCE} verification={{ state: "verifying" }} streaming />);
     expect(el.querySelectorAll('[data-testid="claim-badge"]').length).toBe(0);
