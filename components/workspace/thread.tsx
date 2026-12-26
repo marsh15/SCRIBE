@@ -3,7 +3,7 @@
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { UIMessage } from "@ai-sdk/react";
 import Link from "next/link";
-import { ScribeName } from "@/components/scribe-mark";
+import { PhoneBar } from "@/components/workspace/pane";
 import { Button } from "@/components/ui/button";
 import { CitedMarkdown } from "@/components/cited-markdown";
 import { collectEvidenceByLabel } from "@/lib/evidence/citations";
@@ -25,14 +25,13 @@ export const COLUMN = "@container/thread mx-auto w-full max-w-[53rem] sm:pl-3";
 export function ThreadHeader({ title, revealTitle = true }: { title: string; revealTitle?: boolean }) {
   return (
     <header className="relative z-10 shrink-0">
-      <div className="flex h-14 items-center justify-between pl-4 pr-2 lg:hidden">
-        <Link href="/" aria-label="Scribe home" className="flex min-h-11 items-center rounded-sm">
-          <ScribeName />
-        </Link>
-        <Button asChild variant="link">
-          <Link href="/chat">New question</Link>
-        </Button>
-      </div>
+      <PhoneBar
+        action={
+          <Button asChild variant="link">
+            <Link href="/chat">New question</Link>
+          </Button>
+        }
+      />
       <div
         className={cn(
           "absolute inset-x-0 top-full bg-desk transition-[opacity,translate] duration-150 ease-out",

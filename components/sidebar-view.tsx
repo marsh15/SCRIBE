@@ -8,6 +8,7 @@ import { ConfirmDelete, ConfirmDeleteAll } from "@/components/confirm-delete";
 import { ScribeName } from "@/components/scribe-mark";
 import { useFlag } from "@/components/source-flag";
 import { Button } from "@/components/ui/button";
+import { shortQuestion } from "@/lib/format";
 
 export type SidebarFile = {
   id: number;
@@ -247,7 +248,7 @@ export function SidebarView({
                       )}
                     >
                       <span className="line-clamp-2 [overflow-wrap:anywhere]" title={chat.title || "Untitled question"}>
-                        {chat.title || "Untitled question"}
+                        {shortQuestion(chat.title)}
                       </span>
                     </Link>
                     <ConfirmDelete label={`Delete question ${chat.title || "Untitled question"}`} onConfirm={() => onDeleteChat(chat.id)} />

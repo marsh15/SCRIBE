@@ -55,45 +55,6 @@
 
   --shadow-sheet: var(--sheet-shadow);
   --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
-
-  /* LEGACY: names of the former design, until the last screen is converted. */
-  --color-background: var(--desk);
-  --color-foreground: var(--desk-ink);
-  --color-card: var(--paper);
-  --color-card-foreground: var(--print);
-  --color-popover: var(--paper);
-  --color-popover-foreground: var(--print);
-  --color-primary: var(--pen);
-  --color-primary-foreground: var(--on-pen);
-  --color-secondary: var(--press);
-  --color-secondary-foreground: var(--desk-ink);
-  --color-muted: var(--press);
-  --color-muted-foreground: var(--desk-quiet);
-  --color-accent: var(--press);
-  --color-accent-foreground: var(--desk-ink);
-  --color-destructive: var(--red);
-  --color-border: var(--line);
-  --color-input: var(--edge);
-  --color-ring: var(--pen);
-  --color-rag: var(--print);
-  --color-exhibit: var(--flag-1);
-  --color-exhibit-ink: var(--on-flag);
-  --color-exhibit-wash: var(--press);
-  --color-ok: var(--print);
-  --color-warn: var(--print);
-  --color-bad: var(--red);
-  --color-sheet: #ffffff;
-  --color-sheet-ink: #16181a;
-  --color-sheet-muted: #59626a;
-  --color-rule: var(--edge);
-  --color-rail: var(--desk);
-  --color-rail-raised: var(--press);
-  --color-rail-foreground: var(--desk-ink);
-  --color-rail-muted: var(--desk-quiet);
-  --color-rail-rule: var(--edge);
-  --color-rail-ok: var(--desk-quiet);
-  --color-rail-bad: var(--red);
-  /* END LEGACY */
 }
 
 :root {
@@ -267,6 +228,42 @@
     box-shadow: var(--sheet-shadow);
   }
 
+  /* The page of the mark (ScribeMark): two flags on the right edge, at the same heights as in the drawing. */
+  .auth-page::before,
+  .auth-page::after {
+    content: "";
+    position: absolute;
+    left: 100%;
+    width: 18px;
+    height: 26px;
+    border-radius: 0 1.5px 1.5px 0;
+    forced-color-adjust: none;
+  }
+  .auth-page::before {
+    top: 60px;
+    background: var(--flag-1);
+  }
+  .auth-page::after {
+    top: 102px;
+    background: var(--flag-2);
+  }
+  @media (max-width: 460px) {
+    .auth-page::before,
+    .auth-page::after {
+      width: 9px;
+    }
+  }
+
+  /* A page as an office program sets it. Only the examples of the landing page need it: everywhere else the page itself is drawn. */
+  .original-pdf {
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 0.8125rem;
+    line-height: 1.5;
+  }
+  .original-pdf > p + p {
+    margin-top: 0.75em;
+  }
+
   /* What the person wrote, in their pen. */
   .asked {
     font-family: var(--font-serif);
@@ -414,6 +411,36 @@
     width: 22px;
   }
 
+  /* On a sheet the flag of a source sticks out over its left edge. */
+  .source-flag-out {
+    left: -10px;
+    width: 12px;
+    top: 16px;
+    height: 20px;
+    border-radius: 1.5px 0 0 1.5px;
+  }
+  [data-lit] > .source-flag-out {
+    width: 12px;
+  }
+
+  /* Where files are put down: a part of the desk that lies deeper, and a sheet as soon as a file is held over it. */
+  .tray {
+    border-radius: 2px;
+    background: var(--press);
+    box-shadow: inset 0 1px 2px rgb(18 32 42 / 0.14);
+    transition: background-color 120ms, box-shadow 120ms;
+  }
+  .tray-open {
+    background: var(--paper);
+    color: var(--print);
+    box-shadow: var(--sheet-shadow), 0 0 0 2px var(--pen);
+  }
+
+  /* A long passage beside its original: a window onto the marked words. What goes on is fading, and a button shows the rest. */
+  .passage-window {
+    mask-image: linear-gradient(#000 calc(100% - 40px), transparent);
+  }
+
   /* The marker: over the words that decide. Never colour alone, the flag beside it carries the number. */
   .marked {
     background: var(--wash, color-mix(in srgb, var(--flag-1) var(--marker), var(--paper)));
@@ -453,6 +480,7 @@
   .answer-prose li > p + p { margin-top: 0.5em; }
   .answer-prose li::marker { color: var(--quiet); font-variant-numeric: tabular-nums; }
   .answer-prose strong { font-weight: 600; }
+  .answer-prose em { font-family: var(--font-literata-italic), var(--font-serif); }
   .answer-prose a { color: var(--pen); text-decoration: underline; }
   .answer-prose code {
     padding: 0.1em 0.3em;
@@ -489,6 +517,49 @@
   }
   .answer-prose th { font-weight: 600; border-bottom-color: var(--edge); }
 
+  /* A table of figures on a sheet. */
+  .figures {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+    font-variant-numeric: tabular-nums;
+  }
+  .figures :is(th, td) {
+    padding: 10px 24px 10px 0;
+    vertical-align: top;
+    font-weight: 400;
+  }
+  .figures :is(th, td):first-child {
+    padding-left: 24px;
+  }
+  .figures thead th {
+    padding-block: 14px 9px;
+    border-bottom: 1px solid var(--edge);
+    font-weight: 600;
+  }
+  .figures tbody tr + tr > * {
+    border-top: 1px solid var(--line);
+  }
+
+  /* A line to write on, or a choice. What stands in it is the person's. */
+  .field {
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid var(--edge);
+    border-radius: 2px;
+    background: var(--paper);
+    color: var(--pen);
+  }
+  .field::placeholder {
+    color: var(--quiet);
+  }
+  input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    accent-color: var(--pen);
+  }
+
   /* ------------------------------------------------------ A sentence and its verdict */
   .claim[data-status="UNSUPPORTED"],
   .claim[data-status="INVALID_CITATION"] {
@@ -497,7 +568,7 @@
     text-decoration-skip-ink: none;
   }
   .claim[data-status="PARTIAL"] {
-    text-decoration: underline dotted var(--print) 1.6px;
+    text-decoration: underline dotted var(--edge) 1.5px;
     text-underline-offset: 5px;
   }
   .claim[data-status="UNCITED"],
@@ -526,7 +597,7 @@
 
   .verdict {
     display: inline-block;
-    margin-left: 0.45em;
+    margin: 0 0.35em 0 0.45em;
     font: 500 13px/1.3 var(--font-sans);
     color: var(--quiet);
     white-space: nowrap;

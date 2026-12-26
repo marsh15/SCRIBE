@@ -1,12 +1,13 @@
 "use client";
 
-import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { PassageText } from "@/components/passage-text";
 import { passageNumber, useFlag } from "@/components/source-flag";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { bboxToViewportRect, type ViewportRect } from "@/lib/evidence/geometry";
 import { citationAccessibleName, citedFileUrl, planOpen, type OpenPlan, type PagePart } from "@/lib/evidence/open-plan";
-import { findQuoteInTextItems, splitAtPassage, type TextRange } from "@/lib/evidence/quote-match";
+import { findQuoteInTextItems, splitAtPassage } from "@/lib/evidence/quote-match";
 import type { EvidenceAvailable, EvidenceOpen } from "@/lib/evidence/types";
 import { useStoredText } from "@/lib/files/stored-text";
 import { SIGNED_OUT } from "@/lib/signed-out";
@@ -134,9 +135,12 @@ function EvidenceViewerBody({ itemId, claim, onCloseAutoFocus }: { itemId: strin
       onCloseAutoFocus={onCloseAutoFocus}
     >
       <div className="sticky top-0 z-10 flex items-start gap-3 bg-desk py-3 pl-5 pr-3 sm:pl-8 sm:pr-5">
-        <DialogTitle ref={titleRef} tabIndex={-1} className="min-w-0 flex-1 py-2 text-base font-semibold leading-6 outline-none [overflow-wrap:anywhere]">
-          {evidence ? [evidence.sourceName, planOpen(evidence).pageLabel].filter(Boolean).join(", ") : "Citation"}
-        </DialogTitle>
+        <div className="min-w-0 flex-1 py-2">
+          <DialogTitle ref={titleRef} tabIndex={-1} className="text-base font-semibold leading-6 outline-none [overflow-wrap:anywhere]">
+            {evidence ? [evidence.sourceName, planOpen(evidence).pageLabel].filter(Boolean).join(", ") : "Citation"}
+          </DialogTitle>
+          {evidence && <p className="text-desk-quiet">{whereabouts(evidence, claim)}</p>}
+        </div>
         <DialogClose asChild>
           <Button variant="link" className="shrink-0">Close</Button>
         </DialogClose>
@@ -158,23 +162,23 @@ function EvidenceViewerBody({ itemId, claim, onCloseAutoFocus }: { itemId: strin
   );
 }
 
+/** Where in the file, and in which version of it: "In version 1, row 6". */
+function whereabouts(evidence: EvidenceAvailable, claim?: string) {
+  const heading = evidence.headingPath.at(-1);
+  const facts = [evidence.versionNumber !== null && `version ${evidence.versionNumber}`, planOpen(evidence, claim).placeLabel, heading && `under “${heading}”`].filter(Boolean);
+  return facts.length > 0 ? `In ${facts.join(", ")}` : null;
+}
+
 /** A sentence as the reader saw it, without the Markdown it is stored with. */
 const asRead = (claim: string) => claim.replace(/\s*\[E\d+\]/g, "").replace(/\*\*|[*`]/g, "").replace(/\s*\|\s*/g, ", ").trim();
 
 function EvidenceContent({ evidence, claim }: { evidence: EvidenceAvailable; claim?: string }) {
   const plan = useMemo(() => planOpen(evidence, claim), [evidence, claim]);
-  const heading = evidence.headingPath.join(", ");
-  const place = [evidence.versionNumber !== null && `version ${evidence.versionNumber}`, plan.placeLabel].filter(Boolean).join(", ");
   const original =
     plan.format === "pdf" ? plan.page !== null && <PdfPages evidence={evidence} plan={plan} /> : plan.format !== "docx" && plan.format !== "other" && <TextPassage evidence={evidence} plan={plan} />;
   return (
     <div className={cn("grid items-start gap-x-14 gap-y-7", original && "lg:grid-cols-[minmax(0,21rem)_minmax(0,1fr)]")}>
-      <div className={cn("grid gap-6", original && "lg:sticky lg:top-20")}>
-        {(place || heading) && (
-          <p className="-mt-3 text-desk-quiet">
-            In {[place, heading && `under “${heading}”`].filter(Boolean).join(", ")}
-          </p>
-        )}
+      <div className={cn("grid gap-6", original && "lg:sticky lg:top-24")}>
         {plan.ocrNotice && <p role="note" className="font-medium">{plan.ocrNotice}</p>}
         {claim && (
           <div>
@@ -186,9 +190,7 @@ function EvidenceContent({ evidence, claim }: { evidence: EvidenceAvailable; cla
           <p className="mb-1 text-xs text-desk-quiet">The document says</p>
           <div className={cn(!original && "original relative ml-6 px-5 py-4 sm:px-7 sm:py-6")}>
             {!original && <EdgeFlag label={evidence.label} />}
-            <blockquote className={cn("whitespace-pre-wrap font-serif text-base leading-[1.55]", original ? "text-desk-quiet" : "text-quiet")}>
-              <Marked text={evidence.quote} parts={plan.supporting} />
-            </blockquote>
+            <Passage evidence={evidence} plan={plan} short={!!original} />
           </div>
         </div>
         {plan.supporting.length > 0 && (
@@ -211,16 +213,37 @@ function EdgeFlag({ label, top }: { label: string; top?: number }) {
   return <span aria-hidden="true" className="flag flag-left" data-n={passageNumber(label)} style={top === undefined ? undefined : { top }} />;
 }
 
-/** The quote with some of its parts marked, or all of it when there are none. */
-export function Marked({ text, parts }: { text: string; parts: TextRange[] }) {
-  if (parts.length === 0) return <mark className="marked">{text}</mark>;
-  return parts.map(({ start, end }, i) => (
-    <Fragment key={start}>
-      {text.slice(parts[i - 1]?.end ?? 0, start)}
-      <mark className="marked">{text.slice(start, end)}</mark>
-      {i === parts.length - 1 && text.slice(end)}
-    </Fragment>
-  ));
+/**
+ * The whole passage. Beside the original it is a window onto the words that matter, because the page itself is there to read; the rest
+ * opens on request.
+ */
+function Passage({ evidence, plan, short }: { evidence: EvidenceAvailable; plan: OpenPlan; short: boolean }) {
+  const ref = useRef<HTMLQuoteElement>(null);
+  const [cut, setCut] = useState(false);
+  const [whole, setWhole] = useState(false);
+  const windowed = short && !whole;
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || !windowed) return;
+    setCut(el.scrollHeight > el.clientHeight + 8);
+    const mark = el.querySelector("mark");
+    if (mark && plan.supporting.length > 0) el.scrollTop = Math.max(0, mark.offsetTop - el.offsetTop - 26);
+  }, [windowed, plan]);
+  return (
+    <>
+      <blockquote
+        ref={ref}
+        className={cn("whitespace-pre-line font-serif text-base leading-[1.55]", short ? "text-desk-quiet" : "text-quiet", windowed && "max-h-60 overflow-hidden", windowed && cut && "passage-window")}
+      >
+        <PassageText text={evidence.quote} parts={plan.supporting} all={plan.supporting.length === 0} />
+      </blockquote>
+      {windowed && cut && (
+        <Button variant="link" size="sm" className="-ml-2.5 mt-1" onClick={() => setWhole(true)}>
+          Show the whole passage
+        </Button>
+      )}
+    </>
+  );
 }
 
 // ---------------------------------------------------------------- text, markdown, CSV, DOCX

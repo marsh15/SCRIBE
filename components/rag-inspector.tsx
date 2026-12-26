@@ -1,8 +1,9 @@
 "use client";
 
 import type { UIMessage } from "@ai-sdk/react";
-import { CitationLink, EvidenceViewer, Marked } from "@/components/evidence-viewer";
+import { CitationLink, EvidenceViewer } from "@/components/evidence-viewer";
 import { PassageIndex } from "@/components/passage-index";
+import { decidingParts, Excerpt, usePassages } from "@/components/passage-text";
 import { useFlag } from "@/components/source-flag";
 import { useState, useEffect, useMemo, type ReactNode } from "react";
 import {
@@ -13,9 +14,8 @@ import {
 } from "@/lib/chat-tools";
 import { collectEvidenceByLabel, type CitationEvidence } from "@/lib/evidence/citations";
 import { extractLabels, splitClaims } from "@/lib/evidence/claims";
+import type { EvidenceAvailable } from "@/lib/evidence/types";
 import { hasPages, pageLabel, planOpen } from "@/lib/evidence/open-plan";
-import type { TextRange } from "@/lib/evidence/quote-match";
-import type { EvidenceAvailable, EvidenceOpen } from "@/lib/evidence/types";
 import {
   extractRagToolResult,
   searchOutage,
@@ -347,85 +347,43 @@ function currentActivity(messages: UIMessage[], status: string): string | null {
 
 /** The passages behind the answer, each on its own slip with the flag of its document. */
 function ExhibitList({ label, items, answer }: { label: string; items: CitationEvidence[]; answer: string }) {
-  const flagOf = useFlag();
   const claims = useMemo(() => splitClaims(answer), [answer]);
+  const passages = usePassages(items.map((item) => item.itemId));
   return (
     <ol aria-label={label} className="space-y-3">
       {items.map((item) => (
-        <li
-          key={item.label}
-          data-flag={flagOf(item.sourceId)}
-          data-passage={item.itemId}
-          data-source={item.sourceId}
-          className="sheet relative ml-[26px] cursor-pointer px-4 pb-3.5 pt-2.5"
-          // The whole slip opens the passage. Its flag is the button for the keyboard; selecting text on the slip opens nothing.
-          onClick={(event) => {
-            if (!(event.target as Element).closest("button") && !window.getSelection()?.toString()) event.currentTarget.querySelector("button")?.click();
-          }}
-        >
-          <CitationLink itemId={item.itemId} label={item.label} sourceName={item.sourceName} page={item.page} pageEnd={item.pageEnd} className="flag flag-left top-2.5" />
-          <p className="truncate text-xs font-semibold leading-5" title={item.sourceName}>
-            {item.sourceName}
-          </p>
-          <p className="truncate text-xs text-quiet">{placeOf(item)}</p>
-          <ExhibitQuote itemId={item.itemId} claims={claims.filter((claim) => claim.labels.includes(item.label)).map((claim) => claim.text)} />
-        </li>
+        <Exhibit key={item.label} item={item} passage={passages.get(item.itemId)} claims={claims.filter((claim) => claim.labels.includes(item.label)).map((claim) => claim.text)} />
       ))}
     </ol>
   );
 }
 
-function placeOf({ sourceName, page, pageEnd, headingPath }: CitationEvidence) {
-  return [pageLabel(page, hasPages(sourceName), pageEnd), headingPath?.at(-1)].filter(Boolean).join(", ");
-}
-
-/** The parts of the passage that the sentences rest on, joined where they overlap. */
-function decidingParts(evidence: EvidenceAvailable, claims: string[]): TextRange[] {
-  const parts = claims.flatMap((claim) => planOpen(evidence, claim).supporting).sort((a, b) => a.start - b.start);
-  const joined: TextRange[] = [];
-  for (const { start, end } of parts) {
-    const last = joined.at(-1);
-    if (last && start <= last.end) last.end = Math.max(last.end, end);
-    else joined.push({ start, end });
-  }
-  return joined;
-}
-
-const BEFORE = 90;
-
-/**
- * The cited passage itself, read from the same access-checked endpoint the viewer uses. Shown only when it
- * loads; never guessed from retrieval previews. A long passage begins shortly before the words that decide.
- */
-function ExhibitQuote({ itemId, claims }: { itemId: string; claims: string[] }) {
-  const [evidence, setEvidence] = useState<EvidenceAvailable | null | undefined>(undefined);
-  useEffect(() => {
-    const ctl = new AbortController();
-    fetch(`/api/evidence/${itemId}`, { cache: "no-store", signal: ctl.signal })
-      .then(async (res) => {
-        if (!res.ok) return setEvidence(null);
-        const data = (await res.json()) as EvidenceOpen;
-        setEvidence(!data.sourceDeleted && typeof data.quote === "string" && data.quote.trim() ? data : null);
-      })
-      .catch((e) => {
-        if (e?.name !== "AbortError") setEvidence(null);
-      });
-    return () => ctl.abort();
-  }, [itemId]);
-
-  if (evidence === null) return null;
-  if (evidence === undefined) return <div className="mt-2 h-16" aria-hidden="true" />;
-  const parts = decidingParts({ ...evidence, spans: evidence.spans ?? [] }, claims);
-  const cut = parts.length > 0 && parts[0].start > BEFORE ? evidence.quote.indexOf(" ", parts[0].start - BEFORE) + 1 : 0;
+function Exhibit({ item, passage, claims }: { item: CitationEvidence; passage: EvidenceAvailable | null | undefined; claims: string[] }) {
+  const flag = useFlag()(item.sourceId);
+  const place = pageLabel(item.page, hasPages(item.sourceName), item.pageEnd) ?? (passage && planOpen(passage, claims[0]).placeLabel?.replace(/^./, (c) => c.toUpperCase())) ?? item.headingPath?.at(-1);
   return (
-    <blockquote className="mt-1.5 line-clamp-6 whitespace-pre-line font-serif leading-[1.5] text-quiet [overflow-wrap:anywhere]">
-      {cut > 0 && "… "}
-      {parts.length > 0 ? (
-        <Marked text={evidence.quote.slice(cut)} parts={parts.map(({ start, end }) => ({ start: start - cut, end: end - cut }))} />
-      ) : (
-        evidence.quote
+    <li
+      data-flag={flag}
+      data-passage={item.itemId}
+      data-source={item.sourceId}
+      className="sheet relative ml-[26px] cursor-pointer px-4 pb-3.5 pt-2.5"
+      // The whole slip opens the passage. Its flag is the button for the keyboard; selecting text on the slip opens nothing.
+      onClick={(event) => {
+        if (!(event.target as Element).closest("button") && !window.getSelection()?.toString()) event.currentTarget.querySelector("button")?.click();
+      }}
+    >
+      <CitationLink itemId={item.itemId} label={item.label} sourceName={item.sourceName} page={item.page} pageEnd={item.pageEnd} className="flag flag-left top-2.5" />
+      <p className="truncate text-xs font-semibold leading-5" title={item.sourceName}>
+        {item.sourceName}
+      </p>
+      {place && <p className="truncate text-xs text-quiet">{place}</p>}
+      {passage === undefined && <div className="mt-2 h-16" aria-hidden="true" />}
+      {passage && (
+        <blockquote className="mt-1.5 line-clamp-6 font-serif leading-[1.5] text-quiet [overflow-wrap:anywhere]">
+          <Excerpt passage={passage} parts={decidingParts(passage, claims)} />
+        </blockquote>
       )}
-    </blockquote>
+    </li>
   );
 }
 

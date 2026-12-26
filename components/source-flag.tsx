@@ -32,7 +32,7 @@ export function useSpacedMargin(ref: RefObject<HTMLElement | null>, content: unk
   const arrange = useCallback(() => {
     const root = ref.current;
     if (!root) return;
-    for (const kind of [".flag", ".verdict"]) {
+    for (const kind of [".flag:not(.flag-left)", ".verdict"]) {
       const items = [...root.querySelectorAll<HTMLElement>(kind)];
       const tops = items.map((item) => item.offsetTop);
       const height = items[0]?.offsetHeight ?? 0;
