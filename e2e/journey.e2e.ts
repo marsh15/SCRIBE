@@ -26,7 +26,7 @@ test("sign in, add a document, ask, open the citation, and find it all again aft
 
   await page.reload();
   await expect(citations(page).first()).toBeVisible();
-  await expect(main(page).locator('a[href^="#invalid-cite"]')).toHaveCount(0);
+  await expect(main(page).getByTestId("invalid-citation")).toHaveCount(0);
   await expect(page.getByRole("complementary", { name: "Exhibits" })).toContainText("27 working days");
   await openCitation(page);
 });

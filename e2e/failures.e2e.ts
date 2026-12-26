@@ -1,4 +1,4 @@
-import { addSources, expect, main, providers, resetProviders, signIn, source, startEmpty, test, textFile } from "./support";
+import { addSources, ask, expect, main, providers, resetProviders, signIn, source, startEmpty, test, textFile } from "./support";
 
 const handbook = textFile("handbook.md", "# Handbook\n\nThe notice period for an employee is thirty days.\n", "text/markdown");
 const QUESTION = "What is the notice period for an employee?";
@@ -42,6 +42,23 @@ test.describe("provider trouble", () => {
     await resetProviders();
     await source(page, "handbook.md").getByRole("button", { name: "Process now" }).click();
     await expect(source(page, "handbook.md").getByText("Ready", { exact: true })).toBeVisible({ timeout: 45_000 });
+  });
+});
+
+test.describe("a session that has ended", () => {
+  test.use({ expectedErrors: [/status of 401/] });
+
+  test("the reader is told, and the same question goes through once the session is back", async ({ page, context }) => {
+    await addSources(page, handbook);
+    await ask(page, QUESTION);
+    await context.clearCookies();
+    await main(page).getByRole("textbox").fill("And what is the notice period for an employee in days?");
+    await page.keyboard.press("Enter");
+    await expect(main(page).getByRole("alert")).toHaveText("Your session has ended. Try again, or reload the page and sign in.");
+    await signIn(context, "Asha Rao");
+    await main(page).getByRole("button", { name: "Try again" }).click();
+    await expect(main(page).getByRole("article", { name: "Answer" })).toHaveCount(2);
+    await expect(main(page).getByRole("alert")).toHaveCount(0);
   });
 });
 
