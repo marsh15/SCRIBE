@@ -15,6 +15,7 @@ import {
   type StructureBlock,
 } from "@/lib/files/source-detail-paging";
 import type { SourceVersionView } from "@/lib/ingestion/source-version-state";
+import { beginning } from "@/lib/text";
 
 /** Result shape of the T24 server actions (kept structural so tests can inject plain loaders). */
 export type Loaded<T> = { ok: true; data: Page<T> } | { ok: false; status: number; error: string };
@@ -314,7 +315,7 @@ export function ChunksPanel({
             {legacyChunks!.map((c) => (
               <li key={c.id} className="rounded-sm border border-border/50 bg-card p-3 text-sm text-foreground/80">
                 <span className="mr-2 font-mono text-xs text-muted-foreground">#{c.chunkIndex}</span>
-                {c.content.length > 400 ? `${c.content.slice(0, 400)}…` : c.content}
+                {c.content.length > 400 ? `${beginning(c.content, 400)}…` : c.content}
               </li>
             ))}
           </ol>

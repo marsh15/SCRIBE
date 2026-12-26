@@ -9,6 +9,7 @@ import { findQuoteInTextItems, splitAtPassage, type TextRange } from "@/lib/evid
 import type { EvidenceAvailable, EvidenceOpen } from "@/lib/evidence/types";
 import { useStoredText } from "@/lib/files/stored-text";
 import { SIGNED_OUT } from "@/lib/signed-out";
+import { beginning } from "@/lib/text";
 
 /** Highlight: contrast >= 3:1 against the page in both themes, plus an outline so it is never colour-only. */
 const MARK = "passage-mark";
@@ -255,7 +256,7 @@ function TextPassage({ evidence, plan }: { evidence: EvidenceAvailable; plan: Op
     >
       {before.length > WINDOW ? `…${before.slice(-WINDOW)}` : before}
       <mark ref={markRef} className={MARK}>{hit}</mark>
-      {after.length > WINDOW ? `${after.slice(0, WINDOW)}…` : after}
+      {after.length > WINDOW ? `${beginning(after, WINDOW)}…` : after}
     </pre>
   );
 }

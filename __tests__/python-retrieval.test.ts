@@ -78,10 +78,20 @@ it("searches with the beginning of a query that is longer than the service accep
   const letter = `${"What does this letter ask for? ".repeat(64)}${"x".repeat(15)}😀 and more`; // the cut falls into the emoji
   const result = await retrieveViaPython({ query: letter, userId: "u", workspaceId: WID });
   const { query } = JSON.parse(String(f.mock.calls[0][1].body));
-  expect(query).toHaveLength(2000);
-  expect(query.isWellFormed()).toBe(true);
-  expect(letter.startsWith(query.slice(0, 1999))).toBe(true);
+  expect(query).toBe(letter.slice(0, 1999)); // without half an emoji
   expect(result).toMatchObject({ status: "retrieved", query });
+});
+
+it("never cuts an emoji in half: the database refuses to store such an answer", async () => {
+  const text = "🚀".repeat(400); // two code units each, so every second cut is a wrong one
+  for (const start of ["", "x"]) {
+    const [candidate] = okBody.candidates;
+    const body = { ...okBody, candidates: [{ ...candidate, content: start + text }], evidence: { ...okBody.evidence, items: [{ ...okBody.evidence.items[0], source_name: start + text }] } };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body))));
+    const result = await retrieveViaPython({ query: "leave?", userId: "u", workspaceId: WID });
+    expect(result.chunks[0].contentPreview.isWellFormed()).toBe(true);
+    expect(result.context.isWellFormed()).toBe(true);
+  }
 });
 
 describe("engine switch", () => {

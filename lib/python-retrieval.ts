@@ -8,6 +8,7 @@ import {
   type RagToolChunk,
   type RagToolResult,
 } from "@/lib/rag-types";
+import { beginning, preview } from "@/lib/text";
 
 export type RetrievalEngine = "python" | "legacy";
 
@@ -132,7 +133,7 @@ export function neutralizeEvidenceText(text: string): string {
 
 function headerField(text: string, max = 200) {
   const n = neutralizeEvidenceText(text.replace(/\s+/g, " ").trim());
-  return n.length <= max ? n : `${n.slice(0, max - 1)}…`;
+  return n.length <= max ? n : `${beginning(n, max - 1)}…`;
 }
 
 export function pageLabel(item: { pageStart: number | null; pageEnd: number | null }) {
@@ -207,11 +208,6 @@ export function formatEvidenceContext(
     `Cite ONLY these labels: ${listLabels(entries.map((e) => e.label))}. Place the label right after the claim it supports, for example [E1]. If sources disagree, present each side with its own label; never merge them silently.`,
     ...lines,
   ].join("\n");
-}
-
-function preview(text: string, max = 360) {
-  const n = text.replace(/\s+/g, " ").trim();
-  return n.length <= max ? n : `${n.slice(0, max - 3).trim()}...`;
 }
 
 function parseAnswerability(a: PyAnswerability | undefined): RagAnswerability | null {
@@ -361,7 +357,7 @@ export async function retrieveViaPython(input: {
   nextLabel?: number;
 }): Promise<RagToolResult> {
   const start = Date.now();
-  const query = input.query.slice(0, MAX_QUERY_CHARS).toWellFormed(); // the cut can fall into an emoji
+  const query = beginning(input.query, MAX_QUERY_CHARS);
   try {
     const response = await callIntelligence(
       "/retrieve",

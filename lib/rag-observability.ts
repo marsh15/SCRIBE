@@ -14,6 +14,7 @@ import {
   type RagToolChunk,
   type RagToolResult,
 } from "@/lib/rag-types";
+import { preview } from "@/lib/text";
 
 type ChunkMetadata = {
   chunkIndex?: number;
@@ -28,12 +29,6 @@ export type RagTraceView = {
   chunks: (typeof ragTraceChunks.$inferSelect)[];
   evaluation: typeof ragEvaluations.$inferSelect | null;
 };
-
-export function contentPreview(content: string, maxLength = 360) {
-  const normalized = content.replace(/\s+/g, " ").trim();
-  if (normalized.length <= maxLength) return normalized;
-  return `${normalized.slice(0, maxLength - 3).trim()}...`;
-}
 
 function chunkIndexFor(result: SearchDocumentResult, fallbackIndex: number) {
   const metadata = result.metadata as ChunkMetadata | null;
@@ -65,7 +60,7 @@ export function buildRagChunks(search: SearchDocumentsResult): RagToolChunk[] {
       chunkIndex,
       similarity: Number(result.similarity),
       metadata: result.metadata,
-      contentPreview: contentPreview(result.content),
+      contentPreview: preview(result.content),
       content: result.content,
     };
   });
