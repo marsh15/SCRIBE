@@ -1,13 +1,13 @@
 "use client";
 
 import { useId, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { cn } from "@/lib/utils";
 
 export interface SourceTabDef {
   id: string;
   label: string;
   /** Optional trailing count shown in the tab label. */
   count?: number | null;
-  icon?: ReactNode;
   /** Rendered only while the tab is selected, so a panel fetches nothing until it is opened. */
   render: () => ReactNode;
 }
@@ -17,14 +17,16 @@ export interface SourceTabsProps {
   activeId: string;
   onChange: (id: string) => void;
   label: string;
+  /** The flag of the document (1 to 8), on the edge of its sheet. */
+  flag?: number;
 }
 
 /**
  * WAI-ARIA tabs with automatic activation: Left/Right (wrapping), Home and End move focus and select; only the
- * selected tab is in the tab order (roving tabindex). The selected tab is marked by an underline as well as colour, and
- * focus has its own ring, so neither state is colour-only (DESIGN.md).
+ * selected tab is in the tab order (roving tabindex). The selected tab is a part of the sheet below it, like the tab of a divider, so the
+ * state is a shape and a weight and not only a colour. Focus has its own ring.
  */
-export function SourceTabs({ tabs, activeId, onChange, label }: SourceTabsProps) {
+export function SourceTabs({ tabs, activeId, onChange, label, flag }: SourceTabsProps) {
   const base = useId();
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
   const tabId = (id: string) => `${base}-tab-${id}`;
@@ -61,13 +63,8 @@ export function SourceTabs({ tabs, activeId, onChange, label }: SourceTabsProps)
   const active = tabs.find((t) => t.id === activeId) ?? tabs[0];
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div
-        role="tablist"
-        aria-label={label}
-        aria-orientation="horizontal"
-        className="flex shrink-0 gap-1 overflow-x-auto border-b border-border/60 px-6 sm:px-12"
-      >
+    <div className="mx-auto flex min-h-0 w-full max-w-[56rem] flex-1 flex-col sm:px-8">
+      <div role="tablist" aria-label={label} aria-orientation="horizontal" className="flex shrink-0 overflow-x-auto pt-1 [scrollbar-width:none] max-sm:px-1.5">
         {tabs.map((tab, index) => {
           const selected = tab.id === active?.id;
           return (
@@ -84,35 +81,36 @@ export function SourceTabs({ tabs, activeId, onChange, label }: SourceTabsProps)
               tabIndex={selected ? 0 : -1}
               onClick={() => onChange(tab.id)}
               onKeyDown={(event) => onKeyDown(event, index)}
-              className={`-mb-px inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none ${
-                selected
-                  ? "border-rag font-medium text-foreground"
-                  : "border-transparent text-muted-foreground hover:text-foreground"
-              }`}
+              className={cn(
+                "inline-flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-t-sm px-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-pen sm:px-4",
+                selected ? "bg-paper font-semibold text-print" : "font-medium text-desk-quiet hover:text-desk-ink",
+              )}
             >
-              {tab.icon}
               {tab.label}
-              {typeof tab.count === "number" && <span className="font-mono text-xs text-muted-foreground">({tab.count})</span>}
+              {typeof tab.count === "number" && <span className="font-normal">({tab.count})</span>}
             </button>
           );
         })}
       </div>
-      {tabs.map((tab) => {
-        const selected = tab.id === active?.id;
-        return (
-          <div
-            key={tab.id}
-            id={panelId(tab.id)}
-            role="tabpanel"
-            aria-labelledby={tabId(tab.id)}
-            hidden={!selected}
-            tabIndex={0}
-            className="min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-          >
-            {selected ? tab.render() : null}
-          </div>
-        );
-      })}
+      <div data-flag={flag} className="sheet relative flex min-h-0 flex-1 flex-col">
+        {flag !== undefined && <span className="source-flag source-flag-out max-sm:hidden" aria-hidden="true" />}
+        {tabs.map((tab) => {
+          const selected = tab.id === active?.id;
+          return (
+            <div
+              key={tab.id}
+              id={panelId(tab.id)}
+              role="tabpanel"
+              aria-labelledby={tabId(tab.id)}
+              hidden={!selected}
+              tabIndex={0}
+              className="min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-pen"
+            >
+              {selected ? tab.render() : null}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

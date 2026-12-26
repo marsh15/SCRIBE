@@ -3,12 +3,14 @@
 import { useChat, type UIMessage } from "@ai-sdk/react";
 import { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import { useChatState } from "@/components/chat-context";
-import { AskEmptyState, Composer, Thread, ThreadHeader, questionText } from "@/components/workspace/thread";
+import { AskEmptyState, COLUMN, Composer, Thread, ThreadHeader, questionText } from "@/components/workspace/thread";
+import { Button } from "@/components/ui/button";
 import { getChatMessages, getChatVerifications } from "@/app/chat/actions";
 import type { VerificationData } from "@/lib/evidence/verification";
 import { answerText } from "@/lib/chat-tools";
 import { chatErrorText } from "@/lib/chat/error-text";
 import { takeFirstQuestion } from "@/lib/chat/first-question";
+import { cn } from "@/lib/utils";
 import { DefaultChatTransport } from "ai";
 
 type StoredPart = {
@@ -22,18 +24,15 @@ type HistoryState =
   | { status: "ready"; messages: UIMessage[]; stored: Record<string, VerificationData> }
   | { status: "error"; error: string };
 
+/** The sheet is there at once; what is written on it follows. */
 export function LoadingConversation() {
   return (
-    <div className="flex h-full flex-col bg-background" aria-busy="true">
-      <div className="h-14 border-b border-border" />
-      <div className="mx-auto w-full max-w-[44rem] px-8 pt-10">
-        <div className="h-5 w-2/3 rounded-sm bg-muted" />
-        <div className="mt-6 space-y-3">
-          <div className="h-3 rounded-sm bg-muted" />
-          <div className="h-3 w-11/12 rounded-sm bg-muted" />
-          <div className="h-3 w-4/5 rounded-sm bg-muted" />
+    <div className="flex h-full flex-col" aria-busy="true">
+      <ThreadHeader title="Question" revealTitle={false} />
+      <div className={cn(COLUMN, "lg:pt-5")}>
+        <div className="sheet sheet-page min-h-56">
+          <p className="caret font-serif text-xl text-quiet">Loading the conversation</p>
         </div>
-        <span className="sr-only">Loading the conversation…</span>
       </div>
     </div>
   );
@@ -95,20 +94,16 @@ export function Conversation({ chatId }: { chatId: string }) {
 
   if (history.status === "error") {
     return (
-      <div className="flex h-full flex-col bg-background">
-        <div className="h-14 shrink-0 border-b border-border" />
-        <div role="alert" className="mx-auto w-full max-w-[44rem] px-8 pt-10">
-          <h2 className="text-lg font-semibold">This conversation could not be loaded</h2>
-          <p className="mt-2 text-sm text-muted-foreground">
-            {history.error} Nothing has been sent or changed. Try again in a moment.
-          </p>
-          <button
-            type="button"
-            onClick={() => void loadHistory()}
-            className="mt-4 inline-flex min-h-11 items-center rounded-md border border-rule px-4 text-sm font-medium hover:bg-muted"
-          >
-            Try again
-          </button>
+      <div className="flex h-full flex-col">
+        <ThreadHeader title="Question" revealTitle={false} />
+        <div className={cn(COLUMN, "lg:pt-5")}>
+          <div role="alert" className="sheet sheet-page">
+            <h2 className="font-serif text-xl">This conversation could not be loaded</h2>
+            <p className="mt-2 text-quiet">{history.error} Nothing has been sent or changed. Try again in a moment.</p>
+            <Button variant="secondary" className="my-4" onClick={() => void loadHistory()}>
+              Try again
+            </Button>
+          </div>
         </div>
       </div>
     );
@@ -229,7 +224,7 @@ function ChatInterface({
   const [questionInView, setQuestionInView] = useState(false);
 
   return (
-    <div className="flex h-full flex-col bg-background">
+    <div className="flex h-full flex-col">
       <ThreadHeader
         title={firstQuestion ? questionText(firstQuestion) : "Question"}
         revealTitle={!questionInView}
@@ -250,7 +245,7 @@ function ChatInterface({
           void submitMessage(text);
         }}
         busy={isLoading}
-        placeholder={messages.length ? "Ask a follow-up…" : undefined}
+        placeholder={messages.length ? "Ask a follow-up" : undefined}
         error={submitError || (error ? chatErrorText(error) : unanswered)}
         // Resends the last question with its own message id, which the server treats as a retry.
         onRetry={(error || unanswered) && !isLoading ? () => void regenerate() : undefined}

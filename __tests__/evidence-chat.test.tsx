@@ -268,7 +268,7 @@ describe("citation rendering", () => {
   it.each(["live", "stored"] as const)("collects items from %s tool parts", (shape) => {
     const map = collectEvidenceByLabel([{ type: "text", text: "x" }, toolPart(shape)]);
     expect([...map.keys()]).toEqual(["E1"]);
-    expect(map.get("E1")).toEqual({ itemId: "i1", label: "E1", sourceName: "Handbook.pdf", page: null, pageEnd: null, headingPath: [] });
+    expect(map.get("E1")).toEqual({ itemId: "i1", label: "E1", sourceId: 7, sourceName: "Handbook.pdf", page: null, pageEnd: null, headingPath: [] });
   });
 
   it("collects the items of all searches of an answer in the order of their labels", () => {

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { sql } from "drizzle-orm";
+import { PageTitle, SidePage } from "@/components/workspace/side-page";
 import { isAdmin } from "@/lib/auth";
 import { paidPeriodIsOpen } from "@/lib/billing/current-plan";
 // ROLE: platform-wide counts across every workspace: owner connection (see __tests__/security/db-boundary.test.ts).
@@ -47,35 +48,25 @@ export default async function AdminAnalyticsPage() {
   if (!(await isAdmin())) notFound();
   const metrics = await getMetrics();
 
-  return (
-    <main className="min-h-screen bg-background text-foreground">
-      <div className="mx-auto max-w-5xl px-6 py-10">
-        <h1 className="font-semibold tracking-[-0.02em] text-4xl">Admin Analytics</h1>
-        <p className="mt-2 text-sm text-muted-foreground">Core launch metrics for billing and ingestion health.</p>
+  const counts: [string, number][] = [
+    ["Active subscriptions", metrics.activeSubs],
+    ["People with at least one file", metrics.totalUsers],
+    ["Files", metrics.totalFiles],
+    ["Failed indexing jobs", metrics.failedIngestions],
+    ["Conversations", metrics.totalChats],
+  ];
 
-        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-          <div className="rounded-sm border border-border bg-card p-4">
-            <p className="text-[11px] font-mono text-muted-foreground">Active Subs</p>
-            <p className="mt-2 text-3xl font-semibold tracking-[-0.02em]">{metrics.activeSubs}</p>
+  return (
+    <SidePage>
+      <PageTitle intro="Core launch metrics for billing and ingestion health.">Admin Analytics</PageTitle>
+      <dl className="sheet mt-7 grid max-w-[34rem] grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-8 gap-y-3 px-6 py-6 sm:px-8">
+        {counts.map(([name, value]) => (
+          <div key={name} className="contents">
+            <dt className="text-base">{name}</dt>
+            <dd className="text-right font-serif text-xl tabular-nums">{value.toLocaleString("en-US")}</dd>
           </div>
-          <div className="rounded-sm border border-border bg-card p-4">
-            <p className="text-[11px] font-mono text-muted-foreground">Active Users</p>
-            <p className="mt-2 text-3xl font-semibold tracking-[-0.02em]">{metrics.totalUsers}</p>
-          </div>
-          <div className="rounded-sm border border-border bg-card p-4">
-            <p className="text-[11px] font-mono text-muted-foreground">Files</p>
-            <p className="mt-2 text-3xl font-semibold tracking-[-0.02em]">{metrics.totalFiles}</p>
-          </div>
-          <div className="rounded-sm border border-border bg-card p-4">
-            <p className="text-[11px] font-mono text-muted-foreground">Failed Ingest</p>
-            <p className="mt-2 text-3xl font-semibold tracking-[-0.02em]">{metrics.failedIngestions}</p>
-          </div>
-          <div className="rounded-sm border border-border bg-card p-4">
-            <p className="text-[11px] font-mono text-muted-foreground">Chats</p>
-            <p className="mt-2 text-3xl font-semibold tracking-[-0.02em]">{metrics.totalChats}</p>
-          </div>
-        </div>
-      </div>
-    </main>
+        ))}
+      </dl>
+    </SidePage>
   );
 }

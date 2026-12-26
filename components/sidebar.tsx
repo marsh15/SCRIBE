@@ -6,6 +6,7 @@ import { LogOut } from "lucide-react";
 import { SignInButton, SignOutButton, SignedIn, SignedOut, UserButton, useUser } from "@clerk/nextjs";
 import { getChats } from "@/app/chat/actions";
 import { getEvalAccess } from "@/app/eval/actions";
+import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { SidebarView, type SidebarChat } from "@/components/sidebar-view";
 import { useSources } from "@/components/sources-context";
@@ -20,11 +21,11 @@ function Account() {
         <div className="flex items-center gap-2.5">
           <UserButton appearance={{ elements: { avatarBox: "size-8" } }} />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[13px] leading-5 text-rail-foreground">
+            <p className="truncate">
               {user?.fullName || user?.primaryEmailAddress?.emailAddress || "Account"}
             </p>
             {user?.fullName && (
-              <p className="truncate text-[11px] leading-4 text-rail-muted">{user.primaryEmailAddress?.emailAddress}</p>
+              <p className="truncate text-xs text-desk-quiet">{user.primaryEmailAddress?.emailAddress}</p>
             )}
           </div>
           <SignOutButton redirectUrl="/">
@@ -32,7 +33,7 @@ function Account() {
               type="button"
               aria-label="Sign out"
               title="Sign out"
-              className="grid size-9 place-items-center rounded-sm text-rail-muted transition-colors hover:bg-rail-raised hover:text-rail-foreground"
+              className="grid size-11 shrink-0 place-items-center rounded-md text-desk-quiet transition-colors hover:bg-press hover:text-desk-ink"
             >
               <LogOut className="size-4" aria-hidden="true" />
             </button>
@@ -41,19 +42,14 @@ function Account() {
       </SignedIn>
       <SignedOut>
         <SignInButton>
-          <button
-            type="button"
-            className="flex h-10 w-full items-center justify-center rounded-md border border-rail-rule text-sm font-medium text-rail-foreground hover:bg-rail-raised"
-          >
-            Sign in
-          </button>
+          <Button type="button" variant="secondary" className="w-full">Sign in</Button>
         </SignInButton>
       </SignedOut>
     </>
   );
 }
 
-export function Sidebar({ onResetLayout }: { onResetLayout?: () => void } = {}) {
+export function Sidebar({ citedSources, onResetLayout }: { citedSources?: ReadonlySet<number>; onResetLayout?: () => void } = {}) {
   const { files, loaded: filesLoaded, error: filesError, removing, refresh: refreshFiles, remove } = useSources();
   const [chats, setChats] = useState<SidebarChat[]>([]);
   const [chatsLoaded, setChatsLoaded] = useState(false);
@@ -176,10 +172,11 @@ export function Sidebar({ onResetLayout }: { onResetLayout?: () => void } = {}) 
           return next;
         })
       }
+      citedSources={citedSources}
       onDeleteFiles={(ids) => void handleDeleteFiles(ids)}
       onDeleteChat={(id) => void handleDeleteChat(id)}
       canViewEval={canViewEval}
-      headerActions={<ThemeToggle tone="rail" />}
+      headerActions={<ThemeToggle />}
       account={<Account />}
       onResetLayout={onResetLayout}
     />

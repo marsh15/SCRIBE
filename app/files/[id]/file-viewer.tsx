@@ -1,22 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import {
-  AlertCircle,
-  ArrowLeft,
-  Clock,
-  ExternalLink,
-  Eye,
-  FileText,
-  GitBranch,
-  HardDrive,
-  History,
-  Layers,
-  ListTree,
-  Loader2,
-  RefreshCw,
-} from "lucide-react";
 import {
   getFileWithChunks,
   getSourceChunks,
@@ -32,39 +17,26 @@ import { ChunksPanel, HistoryPanel, StructurePanel, VersionsPanel } from "@/comp
 import { ReadingNotes } from "@/components/source-ingest-status";
 import { SourceTabs } from "@/components/source-tabs";
 import { useSources } from "@/components/sources-context";
+import { useFlag } from "@/components/source-flag";
 import { ThreePaneLayout } from "@/components/three-pane-layout";
 import { Button } from "@/components/ui/button";
+import { PhoneBar } from "@/components/workspace/pane";
+import { count, dayAndTime, fileSize } from "@/lib/format";
 import { describeIntake, processSourceNow } from "@/lib/ingestion/intake-client";
 import { detectFormat, hasPages } from "@/lib/evidence/open-plan";
 import type { ChunkKind } from "@/lib/files/source-detail";
 
-const SOURCE_TAB = { label: "Source", icon: FileText };
+const SOURCE_TAB = { label: "Source" };
 
-function formatFileSize(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-function formatDate(value: string | Date) {
-  return new Date(value).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-type StatusCopy = { stamp: string; body?: string; action?: "Process now" | "Retry" };
+type StatusCopy = { label: string; body?: string; action?: "Process now" | "Retry" };
 
 const STATUS: Record<string, StatusCopy> = {
-  uploading: { stamp: "text-muted-foreground", body: "Waiting for the private upload to finish." },
-  queued: { stamp: "text-muted-foreground", body: "Waiting to be indexed. This starts by itself.", action: "Process now" },
-  processing: { stamp: "text-foreground", body: "Being read and indexed. This page keeps itself up to date." },
-  retrying: { stamp: "text-warn", body: "An attempt failed. Scribe will try again by itself.", action: "Process now" },
-  failed: { stamp: "text-bad", body: "Indexing stopped. Retry it, or add a corrected file.", action: "Retry" },
-  ready: { stamp: "text-ok" },
+  uploading: { label: "Uploading", body: "Waiting for the private upload to finish." },
+  queued: { label: "Queued", body: "Waiting to be indexed. This starts by itself.", action: "Process now" },
+  processing: { label: "Indexing", body: "Being read and indexed. This page keeps itself up to date." },
+  retrying: { label: "Retrying", body: "An attempt failed. Scribe will try again by itself.", action: "Process now" },
+  failed: { label: "Failed", body: "Indexing stopped. Retry it, or add a corrected file.", action: "Retry" },
+  ready: { label: "Ready" },
 };
 
 type Detail = Extract<Awaited<ReturnType<typeof getFileWithChunks>>, { file: { id: number } }>;
@@ -101,6 +73,7 @@ function SourcePane({ sourceId, initial = null }: Props) {
   const router = useRouter();
   const { files, refresh } = useSources();
   const row = files.find((entry) => entry.id === sourceId);
+  const flag = useFlag()(sourceId);
   const [load, setLoad] = useState<LoadState>(initial ? { status: "ready", data: initial } : { status: "loading" });
   // Request generation: a slow response from an earlier poll (or an earlier file) must not overwrite a newer one.
   const loadRequest = useRef(0);
@@ -172,25 +145,23 @@ function SourcePane({ sourceId, initial = null }: Props) {
 
   if (load.status === "loading") {
     return (
-      <div role="status" className="flex h-full flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
-        <Loader2 className="size-6 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-        Loading the source
-      </div>
+      <Message>
+        <p role="status" className="caret text-base text-desk-quiet">
+          Loading the source
+        </p>
+      </Message>
     );
   }
 
   if (load.status === "error") {
     return (
-      <div className="flex h-full items-center justify-center px-6">
-        <div role="alert" className="space-y-3 text-center">
-          <AlertCircle className="mx-auto size-8 text-bad" aria-hidden="true" />
-          <p className="font-semibold">{load.error ? "This source could not be loaded" : "This source no longer exists"}</p>
-          {load.error && <p className="max-w-md text-sm text-muted-foreground">{load.error}</p>}
-          <div className="flex justify-center gap-2">
+      <Message>
+        <div role="alert">
+          <h1 className="font-serif text-2xl">{load.error ? "This source could not be loaded" : "This source no longer exists"}</h1>
+          {load.error && <p className="mt-2 text-base text-desk-quiet">{load.error}</p>}
+          <div className="mt-5 flex gap-2">
             {load.error && (
               <Button
-                variant="outline"
-                className="min-h-11"
                 onClick={() => {
                   setLoad({ status: "loading" });
                   void loadFile();
@@ -199,19 +170,19 @@ function SourcePane({ sourceId, initial = null }: Props) {
                 Try again
               </Button>
             )}
-            <Button variant="ghost" className="min-h-11" onClick={() => router.back()}>
+            <Button variant={load.error ? "link" : "secondary"} onClick={() => router.back()}>
               Go back
             </Button>
           </div>
         </div>
-      </div>
+      </Message>
     );
   }
 
   const { file, chunks, chunkCount, extractedText } = load.data;
   // Without a stored file there is nothing to retry; the error under it says what to do instead.
   const copy: StatusCopy =
-    file.status === "failed" && !hasOriginal(load.data) ? { stamp: STATUS.failed.stamp } : (STATUS[file.status] ?? STATUS.ready);
+    file.status === "failed" && !hasOriginal(load.data) ? { label: STATUS.failed.label } : (STATUS[file.status] ?? STATUS.ready);
   const url = originalUrl(load.data);
   const paged = hasPages(file.name, file.type);
   // The tabs load their own content; a new key makes them load it again once another version is searchable or a build ended.
@@ -220,98 +191,71 @@ function SourcePane({ sourceId, initial = null }: Props) {
   const activeTab = chosenTab ?? (detectFormat(file.type, file.name) === "docx" ? "structure" : "original");
 
   return (
-    <div className="flex h-full flex-col bg-background">
-      <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border px-3 sm:px-6">
-        <button
-          type="button"
-          onClick={() => router.back()}
-          className="inline-flex min-h-11 items-center gap-2 rounded-md px-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
-        >
-          <ArrowLeft className="size-4" aria-hidden="true" /> Back
-        </button>
-        {url && (
-          <a
-            href={url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
-          >
-            <ExternalLink className="size-3.5" aria-hidden="true" /> Open original
-          </a>
-        )}
-      </header>
-
-      <div className="px-6 pb-3 pt-5 sm:px-12">
-        <div className="mx-auto max-w-5xl">
-          <h1 className="text-lg font-semibold tracking-[-0.02em] break-words">{file.name}</h1>
-          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 font-mono text-xs text-muted-foreground">
-            <span className={`stamp ${copy.stamp}`}>{file.status}</span>
-            <span className="flex items-center gap-1.5">
-              <HardDrive className="size-3" aria-hidden="true" /> {formatFileSize(file.size)}
-            </span>
-            <span className="flex items-center gap-1.5">
-              <Clock className="size-3" aria-hidden="true" /> {formatDate(file.createdAt)}
-            </span>
-            {chunkCount > 0 && (
-              <span className="flex items-center gap-1.5">
-                <Layers className="size-3" aria-hidden="true" /> {chunkCount} chunk{chunkCount === 1 ? "" : "s"}
-              </span>
-            )}
-          </div>
-          {copy.body && <p className="mt-2 text-sm text-muted-foreground">{copy.body}</p>}
-          {row && <ReadingNotes warnings={row.warnings} />}
-          {file.status !== "ready" && file.processingError && <p className="mt-2 break-words text-sm text-bad">{file.processingError}</p>}
-          {notice && (
-            <p role={notice.failed ? "alert" : "status"} className={`mt-2 text-sm ${notice.failed ? "text-bad" : "text-muted-foreground"}`}>
-              {notice.text}
-            </p>
-          )}
-          {copy.action && (
-            <Button variant="outline" className="mt-3 min-h-11 px-4 text-sm" onClick={() => void runAction(copy.action!)} disabled={acting}>
-              {acting ? (
-                <Loader2 className="mr-1.5 size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-              ) : (
-                <RefreshCw className="mr-1.5 size-3.5" aria-hidden="true" />
-              )}
-              {copy.action}
+    <div className="flex h-full flex-col">
+      <PhoneBar />
+      <header className="mx-auto w-full max-w-[56rem] shrink-0 px-4 pb-4 sm:px-8 lg:pt-1.5">
+        <div className="-mx-4 flex items-center justify-between">
+          <Button variant="link" className="font-medium" onClick={() => router.back()}>
+            Back
+          </Button>
+          {url && (
+            <Button asChild variant="link" className="font-medium">
+              <a href={url} target="_blank" rel="noopener noreferrer">
+                Open original
+              </a>
             </Button>
           )}
         </div>
-      </div>
+        <h1 className="font-serif text-2xl [overflow-wrap:anywhere]">{file.name}</h1>
+        <p className="mt-1 text-desk-quiet">
+          <span className={file.status === "failed" ? "font-medium text-red" : file.status === "ready" ? undefined : "font-medium text-desk-ink"}>{copy.label}</span>,{" "}
+          {fileSize(file.size)}, added {dayAndTime(file.createdAt, true)}
+          {chunkCount > 0 && `, ${count(chunkCount, "chunk")}`}
+        </p>
+        {copy.body && <p className="mt-1">{copy.body}</p>}
+        {row && <ReadingNotes warnings={row.warnings} />}
+        {file.status !== "ready" && file.processingError && <p className="mt-1 text-red [overflow-wrap:anywhere]">{file.processingError}</p>}
+        {notice && (
+          <p role={notice.failed ? "alert" : "status"} className={notice.failed ? "mt-1 text-red" : "mt-1"}>
+            {notice.text}
+          </p>
+        )}
+        {copy.action && (
+          <Button variant="secondary" className="mt-3" onClick={() => void runAction(copy.action!)} disabled={acting}>
+            {copy.action}
+          </Button>
+        )}
+      </header>
 
       <SourceTabs
         label="Source detail"
+        flag={file.status === "ready" ? flag : 0}
         activeId={activeTab}
         onChange={(id) => setChosenTab(id as TabId)}
         tabs={[
           {
             id: "original",
             label: "Original",
-            icon: <Eye className="h-4 w-4" aria-hidden />,
             render: () => <OriginalPanel name={file.name} type={file.type} url={url} extractedText={extractedText} />,
           },
           {
             id: "structure",
             label: "Structure",
-            icon: <ListTree className="h-4 w-4" aria-hidden />,
             render: () => <StructurePanel key={revision} load={loadStructure} paged={paged} />,
           },
           {
             id: "chunks",
             label: "Chunks",
-            icon: <Layers className="h-4 w-4" aria-hidden />,
             render: () => <ChunksPanel key={revision} makeLoader={makeChunkLoader} legacyChunks={chunks} paged={paged} />,
           },
           {
             id: "versions",
             label: "Versions",
-            icon: <GitBranch className="h-4 w-4" aria-hidden />,
             render: () => <VersionsPanel key={revision} load={loadVersions} sourceId={sourceId} />,
           },
           {
             id: "history",
             label: "History",
-            icon: <History className="h-4 w-4" aria-hidden />,
             render: () => (
               <HistoryPanel
                 key={revision}
@@ -325,6 +269,16 @@ function SourcePane({ sourceId, initial = null }: Props) {
           },
         ]}
       />
+    </div>
+  );
+}
+
+/** The whole pane is about one thing that is not there (yet). */
+function Message({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex h-full flex-col">
+      <PhoneBar />
+      <div className="mx-auto w-full max-w-[50rem] px-4 pt-[12vh] sm:px-8">{children}</div>
     </div>
   );
 }

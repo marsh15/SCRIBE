@@ -2,16 +2,18 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
-import { AlertCircle, CheckCircle2, Loader2, UploadCloud, X } from "lucide-react";
+import { X } from "lucide-react";
 import { getSourceVersions, retrySource } from "@/app/files/actions";
 import { SourceItem } from "./source-item";
 import { ConfirmDeleteAll } from "@/components/confirm-delete";
 import { SourceVersionHistory } from "@/components/source-version-history";
 import { isIndexing, useSources, type SourceRow } from "@/components/sources-context";
 import { ThreePaneLayout } from "@/components/three-pane-layout";
+import { PaneScroll } from "@/components/workspace/pane";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useSourceUpload } from "@/hooks/useSourceUpload";
+import { count } from "@/lib/format";
 import { describeIntake, processSourceNow } from "@/lib/ingestion/intake-client";
 import type { SourceVersionView } from "@/lib/ingestion/source-version-state";
 import { cn } from "@/lib/utils";
@@ -25,15 +27,13 @@ type VersionsPanel = {
 };
 
 const NO_VERSIONS: SourceVersionView[] = [];
-const UPLOAD_TAB = { label: "Upload", icon: UploadCloud };
+const UPLOAD_TAB = { label: "Upload" };
 
 type Notice = { type: "error" | "success" | "warning"; title: string; text: string; canAsk?: boolean };
 
 /** The files added since the last notice was dismissed: the sources they became, and the ones that were refused. */
 type Batch = { sourceIds: number[]; refused: { name: string; error: string }[] };
 const EMPTY_BATCH: Batch = { sourceIds: [], refused: [] };
-
-const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
 /** Read from the source list itself, so it stays true while indexing goes on. */
 function describeBatch({ sourceIds, refused }: Batch, files: SourceRow[]): Notice | null {
@@ -253,137 +253,115 @@ function SourcesPane() {
   }, []);
 
   return (
-    <div className="flex h-full flex-col bg-background">
-      <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border px-5 sm:px-8">
-        <h1 className="text-sm font-semibold">Sources</h1>
-        {files.length > 0 && (
-          <div className="flex items-center gap-4 text-xs text-muted-foreground">
-            <span>{count(files.length, "source")}</span>
-            {anyReady && (
-              <Link href="/chat" className="inline-flex min-h-11 items-center font-medium text-foreground underline decoration-rule underline-offset-4 hover:decoration-foreground">
-                Ask a question
-              </Link>
-            )}
-          </div>
+    <PaneScroll>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-6">
+        <h1 className="font-serif text-2xl">Sources</h1>
+        {anyReady && (
+          <Link href="/chat" className="flex min-h-11 items-center font-semibold text-pen hover:underline hover:underline-offset-4">
+            Ask a question
+          </Link>
         )}
-      </header>
-
-      <div className="flex-1 overflow-y-auto px-5 sm:px-8">
-        <div className="mx-auto max-w-[44rem] space-y-12 py-10">
-          <section>
-            <h2 className="text-[28px] font-semibold leading-tight tracking-[-0.022em]">Add sources</h2>
-            <p className="mt-2 max-w-[56ch] text-[15px] leading-7 text-muted-foreground">
-              Answers can only cite what is here. Each file is read and indexed in the background; you can ask questions as soon
-              as it shows Ready.
-            </p>
-
-            <Dropzone
-              dragging={isDragging}
-              uploading={uploading && { ...uploading, progress: transfer.status === "uploading" ? transfer.progress : null }}
-              onFiles={(added) => void addFiles(added)}
-            />
-
-            {shown && (
-              <Alert
-                role={shown.type === "error" ? "alert" : "status"}
-                variant={shown.type === "error" ? "destructive" : "default"}
-                className={cn(
-                  "mt-4 rounded-md pr-12",
-                  shown.type === "success" && "border-ok/40 bg-ok/5",
-                  shown.type === "warning" && "border-warn/40 bg-warn/5",
-                )}
-              >
-                {shown.type === "success" ? (
-                  <CheckCircle2 className="text-ok!" aria-hidden="true" />
-                ) : (
-                  <AlertCircle aria-hidden="true" />
-                )}
-                <AlertTitle className="line-clamp-none break-words font-semibold">{shown.title}</AlertTitle>
-                <AlertDescription className="whitespace-pre-line break-words">
-                  {shown.text}
-                  {shown.canAsk && (
-                    <Link href="/chat" className="inline-flex min-h-8 items-center font-medium text-foreground underline underline-offset-4">
-                      Ask a question
-                    </Link>
-                  )}
-                </AlertDescription>
-                <button
-                  type="button"
-                  onClick={clearNotices}
-                  className="absolute right-1 top-1 grid size-11 place-items-center rounded-sm text-muted-foreground transition-colors hover:text-foreground"
-                  aria-label="Dismiss message"
-                >
-                  <X className="size-3.5" aria-hidden="true" />
-                </button>
-              </Alert>
-            )}
-          </section>
-
-          {loadError && (
-            <Alert variant="destructive" className="rounded-md">
-              <AlertCircle aria-hidden="true" />
-              <AlertTitle className="font-semibold">Could not refresh your sources</AlertTitle>
-              <AlertDescription>
-                {loadError}
-                {files.length > 0 ? " The list below may be out of date." : ""}
-                <Button variant="outline" size="sm" className="mt-2 min-h-11 rounded-md px-4 text-xs" onClick={() => void refresh()}>
-                  Try again
-                </Button>
-              </AlertDescription>
-            </Alert>
-          )}
-
-          {files.length > 0 && (
-            <section aria-labelledby="your-sources">
-              <div className="mb-4 flex items-center justify-between">
-                <h2 id="your-sources" className="text-sm font-semibold">Your sources</h2>
-                {removable.length > 1 && (
-                  <ConfirmDeleteAll tone="page" count={removable.length} onConfirm={() => void handleDelete(removable.map((file) => file.id))} />
-                )}
-              </div>
-              <ul className="divide-y divide-border border-y border-border">
-                {files.map((file) => (
-                  <SourceItem
-                    key={file.id}
-                    file={file}
-                    versionsOpen={versionsOpenId === file.id}
-                    versions={
-                      <SourceVersionHistory
-                        versions={versions}
-                        loading={versionsPanel?.status === "loading"}
-                        error={versionsPanel?.error}
-                        onRetry={() => openVersions(file.id)}
-                      />
-                    }
-                    uploadBusy={uploading !== null || versionUploadId !== null}
-                    versionUploading={versionUploadId === file.id}
-                    processing={processingId === file.id}
-                    retrying={retryingId === file.id}
-                    removing={removing.has(file.id)}
-                    onToggleVersions={() => toggleVersions(file.id)}
-                    onNewVersion={(chosen) => void handleNewVersion(file.id, chosen)}
-                    onProcessNow={() => void handleProcessNow(file.id)}
-                    onRetry={() => void handleRetry(file.id)}
-                    onDelete={() => void handleDelete([file.id])}
-                  />
-                ))}
-              </ul>
-            </section>
-          )}
-
-          {files.length === 0 && loaded && !loadError && !uploading && (
-            <section className="border-t border-border pt-8">
-              <p className="text-sm font-semibold">No sources yet</p>
-              <p className="mt-1 text-sm text-muted-foreground">Add a document above to make the first cited answer possible.</p>
-            </section>
-          )}
-        </div>
       </div>
-    </div>
+
+      <section aria-labelledby="add-sources" className="mt-3">
+        <h2 id="add-sources" className="sr-only">
+          Add sources
+        </h2>
+        <p className="max-w-[58ch] text-pretty text-base text-desk-quiet">
+          Answers can only cite what is here. Each file is read and indexed in the background; you can ask questions as soon as it shows
+          Ready.
+        </p>
+
+        <Tray
+          dragging={isDragging}
+          uploading={uploading && { ...uploading, progress: transfer.status === "uploading" ? transfer.progress : null }}
+          onFiles={(added) => void addFiles(added)}
+        />
+
+        {shown && (
+          <Alert role={shown.type === "error" ? "alert" : "status"} variant={shown.type === "error" ? "destructive" : "default"} className="relative mt-3 pr-14">
+            <AlertTitle className="[overflow-wrap:anywhere]">{shown.title}</AlertTitle>
+            <AlertDescription className="whitespace-pre-line [overflow-wrap:anywhere]">
+              {shown.text}
+              {shown.canAsk && (
+                <Link href="/chat" className="inline-flex min-h-8 items-center font-semibold text-pen hover:underline hover:underline-offset-4">
+                  Ask a question
+                </Link>
+              )}
+            </AlertDescription>
+            <Button type="button" variant="link" size="icon" className="absolute right-1 top-1 text-quiet" onClick={clearNotices} aria-label="Dismiss message">
+              <X aria-hidden="true" />
+            </Button>
+          </Alert>
+        )}
+      </section>
+
+      {loadError && (
+        <Alert variant="destructive" className="mt-3">
+          <AlertTitle>Could not refresh your sources</AlertTitle>
+          <AlertDescription>
+            {loadError}
+            {files.length > 0 ? " The list below may be out of date." : ""}
+            <Button variant="secondary" className="mt-2 text-print" onClick={() => void refresh()}>
+              Try again
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {files.length > 0 && (
+        <section aria-labelledby="your-sources" className="mt-9">
+          <div className="flex min-h-11 items-center justify-between">
+            <h2 id="your-sources" className="font-semibold">
+              Your sources <span className="font-normal text-desk-quiet">({files.length})</span>
+            </h2>
+            {removable.length > 1 && <ConfirmDeleteAll count={removable.length} onConfirm={() => void handleDelete(removable.map((file) => file.id))} />}
+          </div>
+          <ul className="sheet ml-2.5 py-1.5">
+            {files.map((file) => (
+              <SourceItem
+                key={file.id}
+                file={file}
+                versionsOpen={versionsOpenId === file.id}
+                versions={
+                  <SourceVersionHistory
+                    versions={versions}
+                    loading={versionsPanel?.status === "loading"}
+                    error={versionsPanel?.error}
+                    onRetry={() => openVersions(file.id)}
+                  />
+                }
+                uploadBusy={uploading !== null || versionUploadId !== null}
+                versionUploading={versionUploadId === file.id}
+                processing={processingId === file.id}
+                retrying={retryingId === file.id}
+                removing={removing.has(file.id)}
+                onToggleVersions={() => toggleVersions(file.id)}
+                onNewVersion={(chosen) => void handleNewVersion(file.id, chosen)}
+                onProcessNow={() => void handleProcessNow(file.id)}
+                onRetry={() => void handleRetry(file.id)}
+                onDelete={() => void handleDelete([file.id])}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {files.length === 0 && loaded && !loadError && !uploading && (
+        <section className="mt-9">
+          <p className="font-semibold">No sources yet</p>
+          <p className="mt-0.5 text-desk-quiet">Add a document above to make the first cited answer possible.</p>
+        </section>
+      )}
+    </PaneScroll>
   );
 }
 
-function Dropzone({
+/**
+ * The tray that files go into: a part of the desk that lies a little deeper. The whole page takes a drop; while a file is held over it, the
+ * tray turns into a sheet.
+ */
+function Tray({
   dragging,
   uploading,
   onFiles,
@@ -395,12 +373,7 @@ function Dropzone({
 }) {
   const input = useRef<HTMLInputElement>(null);
   return (
-    <div
-      className={cn(
-        "mt-6 rounded-lg border border-dashed p-8 text-center transition-[border-color,background-color] duration-200 sm:p-10",
-        dragging ? "border-foreground bg-paper" : "border-rule bg-paper/60",
-      )}
-    >
+    <div className={cn("tray mt-6 flex min-h-36 flex-wrap items-center gap-x-8 gap-y-4 px-5 py-5 sm:px-7", dragging && "tray-open")}>
       <input
         ref={input}
         type="file"
@@ -417,38 +390,43 @@ function Dropzone({
         }}
       />
       {uploading ? (
-        <div role="status" className="flex flex-col items-center gap-3 py-2">
-          <Loader2 className="size-6 animate-spin text-foreground motion-reduce:animate-none" aria-hidden="true" />
-          <p className="max-w-full break-words text-sm font-medium">Uploading {uploading.name}</p>
+        <div role="status" className="min-w-0 flex-1 basis-72">
+          <p className="text-base font-semibold [overflow-wrap:anywhere]">Uploading {uploading.name}</p>
           <div
-            className="h-1 w-56 max-w-full overflow-hidden rounded-full bg-border"
+            className="mt-2.5 h-1 max-w-80 overflow-hidden rounded-[1px] bg-press-more"
             role="progressbar"
             aria-label={`Upload of ${uploading.name}`}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={uploading.progress ?? undefined}
           >
-            <div className="h-full rounded-full bg-foreground transition-[width] duration-200" style={{ width: `${uploading.progress ?? 0}%` }} />
+            <div className="h-full origin-left bg-pen transition-transform duration-200" style={{ transform: `scaleX(${(uploading.progress ?? 0) / 100})` }} />
           </div>
-          <p className="text-xs text-muted-foreground">
+          <p className="mt-2 text-desk-quiet">
             {uploading.waiting > 0 ? `${count(uploading.waiting, "more file")} waiting` : "Keep this page open until the upload finishes"}
           </p>
         </div>
       ) : (
-        <div className="grid justify-items-center gap-3 py-2">
-          <span className="grid size-12 place-items-center rounded-md border border-border bg-background" aria-hidden="true">
-            <UploadCloud className="size-5 text-muted-foreground" />
-          </span>
-          <p className="text-[15px]">Drop files anywhere on this page</p>
-          <p className="font-mono text-[11px] text-muted-foreground">PDF · DOCX · MD · TXT · CSV</p>
+        <div className="min-w-0 flex-1 basis-72">
+          <p className="text-base font-semibold">
+            {dragging ? (
+              "Let go to add them"
+            ) : (
+              <>
+                <span className="pointer-coarse:hidden">Drop files anywhere on this page</span>
+                {/* Nothing can be dropped with a finger. */}
+                <span className="hidden pointer-coarse:inline">Add files from this device</span>
+              </>
+            )}
+          </p>
+          <p className="mt-0.5 max-w-[46ch] text-pretty text-desk-quiet">
+            PDF, Word, Markdown, plain text or CSV. They are private by default: originals go to private storage.
+          </p>
         </div>
       )}
-      <Button type="button" variant="outline" className="mt-4 min-h-11 rounded-md px-4 text-sm" onClick={() => input.current?.click()}>
+      <Button type="button" variant={uploading ? "secondary" : "default"} onClick={() => input.current?.click()}>
         {uploading ? "Add more files" : "Choose files"}
       </Button>
-      <p className="mx-auto mt-4 max-w-sm text-xs leading-5 text-muted-foreground">
-        Private by default. Originals go to private storage and are indexed in the background.
-      </p>
     </div>
   );
 }
