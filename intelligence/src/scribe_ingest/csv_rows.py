@@ -155,9 +155,10 @@ def _column_names(header: list[str], width: int) -> list[str]:
 
 
 def _is_open(record: list[str], delimiter: str) -> bool:
-    """Whether a quoted cell in these lines does not end where a cell ends. A space after its closing quote is accepted."""
+    """Whether a quoted cell in these lines does not end where a cell ends. Blanks may stand behind its closing quote."""
+    blanks = re.compile(rf'"[ \t]+(?={re.escape(delimiter)}|[\r\n]|$)')
     try:
-        list(csv.reader((ln.replace(f'" {delimiter}', f'"{delimiter}') for ln in record), delimiter=delimiter, strict=True))
+        list(csv.reader((blanks.sub('"', ln) for ln in record), delimiter=delimiter, strict=True))
     except csv.Error:
         return True
     return False

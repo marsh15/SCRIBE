@@ -234,6 +234,16 @@ def test_a_very_long_cell_is_read():
     assert p.blocks[0].text.count("word") == 60_000
 
 
+@pytest.mark.parametrize("blanks", ["", " ", "  ", "\t"], ids=["nothing", "a space", "two spaces", "a tab"])
+def test_blanks_behind_a_closing_quote_do_not_tear_a_cell_apart(blanks):
+    middle = parse(f'id,address,fee\n1,"Main St 5\nBerlin"{blanks},10\n2,"Side St 7\nBonn"{blanks},20\n'.encode(), MIME)
+    assert [b.text.split(" · ", 1)[1] for b in middle.blocks] == [
+        "Row 1 · id: 1 · address: Main St 5 Berlin · fee: 10", "Row 2 · id: 2 · address: Side St 7 Bonn · fee: 20"]
+    for end in ("\n", "\r\n"):  # the last cell of a line, and of the file
+        last = parse(f'id,address\n1,"Main St 5\nBerlin"{blanks}{end}2,"Side St 7\nBonn"{blanks}'.encode(), MIME)
+        assert [b.text.split(" · ", 1)[1] for b in last.blocks] == ["Row 1 · id: 1 · address: Main St 5 Berlin", "Row 2 · id: 2 · address: Side St 7 Bonn"]
+
+
 def test_a_quote_that_is_never_closed_does_not_swallow_the_rows_below():
     """Everything up to the end of the file went into one cell, and the rows in it could not be found or cited."""
     doc = parse(b'name,city\nAnna,"Bern"\nBen,"Paris\nCy,Rome\nDi,"Oslo ""west"""\n', MIME, name="people.csv")
