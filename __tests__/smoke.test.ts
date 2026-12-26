@@ -405,6 +405,19 @@ describe("local smoke steps", () => {
       expect(steps.filter((s) => s.name.startsWith("delete")).every((s) => s.ok)).toBe(true);
     });
 
+    it("does not call it a failure that the legacy engine has no citation to withhold, and still tests delete", async () => {
+      const found = (text: string, chunks: object[]) => answered(text, { type: "rag_search_result", status: chunks.length ? "retrieved" : "empty", chunks });
+      const { fetcher, state } = app({ engine409: true, afterDelete: found("Your documents do not say.", []) });
+      const steps = await run(async (input, init) =>
+        String(input).includes("/api/chat?") && !state.deleted ? response(found("It allows 17 days.", [{ fileId: sourceId }])) : fetcher(input, init));
+      expect(steps.filter((s) => s.name.startsWith("delete")).map((s) => [s.name, s.ok ? "PASS" : s.skipped ? "SKIP" : "FAIL"])).toEqual([
+        ["delete: remove the Source", "PASS"],
+        ["delete: citation withheld", "SKIP"],
+        ["delete: answers no longer cite it", "PASS"],
+        ["delete: remove the conversations", "PASS"],
+      ]);
+    });
+
     it("treats a 409 that is not the engine flag as a failure, not a skip", async () => {
       const { fetcher } = app();
       const conflicting = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {

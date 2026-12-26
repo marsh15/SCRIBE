@@ -292,10 +292,11 @@ export async function runSmoke(options: {
       const before = target ? await appFetch(evidenceUrl(target)).then(checkedJson).catch(() => null) : null;
       await deleteSource();
       // The citation must have opened before, or "withheld" afterwards would prove nothing. The Source is deleted either way.
-      if (before?.sourceDeleted !== false || typeof before.quote !== "string") throw new StepFailure("deleted, but no citation opened before it");
+      if (!legacyEngine && (before?.sourceDeleted !== false || typeof before.quote !== "string")) throw new StepFailure("deleted, but no citation opened before it");
       return `source ${sourceId} deleted`;
     });
-    await record("delete: citation withheld", async () => {
+    if (legacyEngine) steps.push({ name: "delete: citation withheld", ok: false, skipped: true, detail: "SKIPPED: the legacy engine stores no passages to withhold" });
+    else await record("delete: citation withheld", async () => {
       const target = newEvidenceId ?? evidenceId;
       if (!target) throw new Error("no citation to reopen");
       const response = await appFetch(evidenceUrl(target));
