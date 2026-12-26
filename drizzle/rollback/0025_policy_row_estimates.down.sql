@@ -1,5 +1,6 @@
 -- Rollback for drizzle/0025_policy_row_estimates.sql: the policies as 0013 and 0017 wrote them. Not journaled; run manually with
 -- psql, at any time and with any build. Access rules are the same before and after.
+BEGIN;
 DO $$
 DECLARE
   ctx constant text := 'NULLIF(current_setting(''app.workspace_id'', true), '''')::uuid';
@@ -40,3 +41,4 @@ BEGIN
     DELETE FROM drizzle.__drizzle_migrations WHERE created_at = 1785369600000;
   END IF;
 END $$;
+COMMIT;
