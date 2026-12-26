@@ -147,6 +147,9 @@ function ChatInterface({
   const { messages, status, sendMessage, regenerate, error, clearError } = useChat({
     messages: initialMessages,
     transport,
+    // Not on every token: when many arrive at once, as after a stalled connection, React gives up on so many updates in a row
+    // and the answer breaks off.
+    experimental_throttle: 50,
   });
 
   const { setMessages, setStatus } = useChatState();

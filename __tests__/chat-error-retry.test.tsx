@@ -79,6 +79,7 @@ it("keeps a plain-text error as it is and retries the same question on request",
 it.each([
   ["the page of a proxy or of the host", new Error("<!DOCTYPE html><html><body><h1>502 Bad Gateway</h1></body></html>"), "The AI response failed. Please try again."],
   ["the host's own text", new Error("An error occurred with your deployment\n\nFUNCTION_INVOCATION_TIMEOUT\n\nbom1::x7k2p"), "The AI response failed. Please try again."],
+  ["an error of a library", new Error("Minified React error #185; visit https://react.dev/errors/185 for the full message."), "The AI response failed. Please try again."],
   ["a lost connection, which each browser words differently", new TypeError("Failed to fetch"), "The connection to Scribe was lost. Check your network and try again."],
 ])("puts %s in plain words", async (_case, error, expected) => {
   const { alert, retry, root } = await open(error);

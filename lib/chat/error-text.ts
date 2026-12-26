@@ -2,7 +2,8 @@ const FALLBACK = "The AI response failed. Please try again.";
 
 /**
  * What to tell the user about a failed chat request. The AI SDK throws the raw response body: a sentence of ours, plain or
- * in JSON, or whatever a proxy or the host answered in our place. Ours stand on one line and end with a full stop.
+ * in JSON, or whatever a proxy or the host answered in our place. Ours stand on one line, end with a full stop and have no
+ * address in them, unlike the errors of a library.
  */
 export function chatErrorText(error: unknown): string {
   // How fetch reports a broken connection. Each browser words it differently.
@@ -15,7 +16,7 @@ export function chatErrorText(error: unknown): string {
   } catch {
     // Not JSON, so it is plain text.
   }
-  return typeof text === "string" && /^[^<\n]+\.$/.test(text) ? text : FALLBACK;
+  return typeof text === "string" && /^[^<\n]+\.$/.test(text) && !text.includes("://") ? text : FALLBACK;
 }
 
 /**
