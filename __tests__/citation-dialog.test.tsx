@@ -9,6 +9,22 @@ import type { VerificationData } from "@/lib/evidence/verification";
 // An answer re-renders on every streamed token and again when its verdicts arrive. None of that may take the citation the
 // reader has open, or their keyboard focus, away from them.
 
+const pdf = vi.hoisted(() => ({ rendered: [] as number[] }));
+vi.mock("pdfjs-dist", () => ({
+  GlobalWorkerOptions: {},
+  getDocument: () => ({
+    promise: Promise.resolve({
+      numPages: 9,
+      destroy: async () => {},
+      getPage: async (page: number) => ({
+        getViewport: ({ scale }: { scale: number }) => ({ width: 600 * scale, height: 800 * scale }),
+        render: () => ({ promise: Promise.resolve(void pdf.rendered.push(page)) }),
+        getTextContent: async () => ({ items: [] }),
+      }),
+    }),
+  }),
+}));
+
 // Opening the dialog alone takes jsdom over a second, more on a busy machine.
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -47,6 +63,7 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 it("keeps an open citation open through new tokens and the arrival of the verdicts, then returns focus to its tag", async () => {
@@ -96,4 +113,39 @@ it("marks the part of the passage that backs the sentence of the tag, before and
       await flush();
     }
   }
+});
+
+it("opens a passage that runs over a page break on the page of the sentence, and shows the other page on request", async () => {
+  const blocks = [["Invoices are issued on the first working day.", 7], ["Late payment costs nine percent interest a year.", 8]] as const;
+  vi.mocked(fetch).mockImplementation(async () => Response.json({
+    sourceDeleted: false, itemId: "item-E1", label: "E1", sourceId: 7, sourceName: "Terms.pdf", sourceVersionId: "v1", versionNumber: 1,
+    mimeType: "application/pdf", quote: blocks.map(([text]) => text).join("\n\n"), headingPath: [], page: 7, ocr: false, ocrNotice: null,
+    spans: blocks.map(([text, page], blockIndex) => ({
+      blockIndex, page, bbox: [60, 100, 300, 120], ocr: false, rowNumber: null, charStart: 0, charEnd: text.length, lineStart: null, lineEnd: null,
+    })),
+  }));
+  HTMLElement.prototype.scrollIntoView = vi.fn();
+  HTMLCanvasElement.prototype.getContext = vi.fn() as never;
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(600); // jsdom has no layout
+  const shown = () => dialog()!.querySelector('[role="img"]')!.getAttribute("aria-label");
+  const pages = () => [...dialog()!.querySelectorAll<HTMLButtonElement>("button[aria-pressed]")].map((b) => [b.textContent, b.getAttribute("aria-pressed")]);
+  await render({ text: "Interest of nine percent a year is due on late payment [E1]." });
+  await act(async () => host.querySelector<HTMLButtonElement>("p button")!.click());
+  await vi.waitFor(async () => {
+    await flush();
+    expect(shown()).toMatch(/highlighted$/);
+  });
+
+  expect(dialog()!.querySelector("h2")!.textContent).toBe("Terms.pdf, Pages 7 to 8");
+  expect(shown()).toBe("Terms.pdf, page 8, cited passage highlighted");
+  expect(pages()).toEqual([["Page 7", "false"], ["Page 8", "true"]]);
+
+  await act(async () => dialog()!.querySelector<HTMLButtonElement>('button[aria-pressed="false"]')!.click());
+  await vi.waitFor(async () => {
+    await flush();
+    expect(shown()).toBe("Terms.pdf, page 7, cited passage highlighted");
+  });
+  expect(pages()).toEqual([["Page 7", "true"], ["Page 8", "false"]]);
+  expect(pdf.rendered).toEqual([8, 7]);
 });

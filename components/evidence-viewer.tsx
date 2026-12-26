@@ -4,7 +4,7 @@ import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, u
 import { AlertTriangle, FileWarning, Loader2 } from "lucide-react";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { bboxToViewportRect, type ViewportRect } from "@/lib/evidence/geometry";
-import { citationAccessibleName, citedFileUrl, planOpen, type OpenPlan } from "@/lib/evidence/open-plan";
+import { citationAccessibleName, citedFileUrl, planOpen, type OpenPlan, type PagePart } from "@/lib/evidence/open-plan";
 import { findQuoteInTextItems, splitAtPassage, type TextRange } from "@/lib/evidence/quote-match";
 import type { EvidenceAvailable, EvidenceOpen } from "@/lib/evidence/types";
 import { useStoredText } from "@/lib/files/stored-text";
@@ -197,7 +197,7 @@ function EvidenceContent({ evidence, claim }: { evidence: EvidenceAvailable; cla
         plan.page === null ? (
           <p className="text-sm" role="status">Page unavailable: the quoted passage above is shown without a page preview.</p>
         ) : (
-          <PdfPassage evidence={evidence} plan={plan} page={plan.page} />
+          <PdfPages evidence={evidence} plan={plan} />
         )
       ) : (
         <TextPassage evidence={evidence} plan={plan} />
@@ -240,7 +240,7 @@ function TextPassage({ evidence, plan }: { evidence: EvidenceAvailable; plan: Op
 
   const [only] = plan.supporting;
   const wanted = plan.supporting.length === 1 ? evidence.quote.slice(only.start, only.end) : evidence.quote;
-  const parts = splitAtPassage(text, wanted, plan.highlight.kind === "text" ? plan.highlight.lines : null);
+  const parts = splitAtPassage(text, wanted, plan.lines);
   if (!parts) {
     return <p className="text-sm" role="status">The passage was not found in the stored file (it may have changed since it was cited).</p>;
   }
@@ -266,7 +266,34 @@ type PdfState =
   | { state: "ready"; width: number; height: number; rects: Located[]; located: boolean };
 type Located = ViewportRect & { supporting: boolean };
 
-function PdfPassage({ evidence, plan, page }: { evidence: EvidenceAvailable; plan: OpenPlan; page: number }) {
+/** One page of the original at a time. A passage can run over a page break, and the sentence may stand on either side of it. */
+function PdfPages({ evidence, plan }: { evidence: EvidenceAvailable; plan: OpenPlan }) {
+  const [chosen, setChosen] = useState(plan.page);
+  const part = plan.pages.find(({ page }) => page === chosen) ?? plan.pages[0];
+  return (
+    <div className="grid gap-2">
+      {plan.pages.length > 1 && (
+        <div role="group" aria-label="Pages of the passage" className="flex flex-wrap gap-2">
+          {plan.pages.map(({ page }) => (
+            <button
+              key={page}
+              type="button"
+              aria-pressed={page === part.page}
+              onClick={() => setChosen(page)}
+              className="inline-flex min-h-10 items-center rounded-md border border-border px-3 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-pressed:border-foreground aria-pressed:text-foreground"
+            >
+              Page {page}
+            </button>
+          ))}
+        </div>
+      )}
+      <PdfPassage key={part.page} evidence={evidence} part={part} />
+    </div>
+  );
+}
+
+function PdfPassage({ evidence, part }: { evidence: EvidenceAvailable; part: PagePart }) {
+  const { page } = part;
   const url = citedFileUrl(evidence);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -295,18 +322,18 @@ function PdfPassage({ evidence, plan, page }: { evidence: EvidenceAvailable; pla
       await pg.render({ canvasContext: canvas.getContext("2d")!, canvas, viewport, transform: [density, 0, 0, density, 0, 0] }).promise;
 
       let rects: Located[] = [];
-      if (plan.highlight.kind === "bbox") {
+      if (part.boxes.length > 0) {
         // Boxes are top-left-origin points in the upright page frame; scale == px per point.
         const geometry = { pageWidth: base.width, pageHeight: base.height, scale };
-        rects = plan.highlight.boxes.flatMap(({ box, supporting }) => {
+        rects = part.boxes.flatMap(({ box, supporting }) => {
           const rect = bboxToViewportRect(box, geometry);
           return rect ? [{ ...rect, supporting }] : [];
         });
       } else {
-        // No bbox (OCR or missing geometry): match the quote against the page's text layer.
+        // No bbox (OCR or missing geometry): match the words against the page's text layer.
         const content = await pg.getTextContent();
         const items = content.items.filter((i): i is typeof i & { str: string } => "str" in i);
-        rects = findQuoteInTextItems(items, evidence.quote).map((i) => {
+        rects = findQuoteInTextItems(items, part.text).map((i) => {
           const it = items[i] as unknown as { transform: number[]; width: number; height: number };
           const [x1, y1, x2, y2] = viewport.convertToViewportRectangle([
             it.transform[4], it.transform[5], it.transform[4] + it.width, it.transform[5] + (it.height || Math.abs(it.transform[3])),
@@ -318,7 +345,7 @@ function PdfPassage({ evidence, plan, page }: { evidence: EvidenceAvailable; pla
     } finally {
       void doc.destroy();
     }
-  }, [evidence.quote, url, page, plan.highlight]);
+  }, [url, page, part]);
 
   useEffect(() => {
     let live = true;
@@ -331,6 +358,8 @@ function PdfPassage({ evidence, plan, page }: { evidence: EvidenceAvailable; pla
   useEffect(() => {
     if (pdf.state === "ready") firstRect.current?.scrollIntoView({ block: "center", behavior: scrollBehavior() });
   }, [pdf]);
+
+  const first = pdf.state === "ready" ? Math.max(0, pdf.rects.findIndex((r) => r.supporting)) : 0;
 
   return (
     <div ref={wrapRef} className="grid gap-2">
@@ -350,7 +379,7 @@ function PdfPassage({ evidence, plan, page }: { evidence: EvidenceAvailable; pla
             pdf.rects.map(({ supporting, ...rect }, i) => (
               <div
                 key={i}
-                ref={i === pdf.rects.findIndex((r) => r.supporting) ? firstRect : undefined}
+                ref={i === first ? firstRect : undefined}
                 className={supporting ? BOX : REST_OF_PASSAGE}
                 style={rect}
                 aria-hidden
