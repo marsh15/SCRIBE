@@ -5,8 +5,9 @@ Every bullet below is one of three things: (a) a count taken from a command run 
 ## Safe to use now
 
 Counts (re-run to confirm before quoting; the commands are in the README):
-- 2,282 Python tests pass, 1 skipped, 1 expected failure, twice in a row, against a local pgvector Postgres (`uv run pytest -q`, 2026-11-10; 88 test files).
-- 508 TypeScript tests pass (vitest, 60 files run; 17 tests skip in a plain `npm test` because they need a database; the database-backed suites pass when run: `scripts/test-chat-rls.py` (14 tests) and `__tests__/scoped.db.test.ts` (4 tests, with `DATABASE_URL_TEST` set)); `tsc --noEmit` and `eslint` report no errors.
+- 2,464 Python tests pass, 3 skipped, against a local pgvector Postgres (`uv run pytest -q`, 2026-12-26; 94 test files; the Python code has not changed since).
+- 884 TypeScript tests pass (vitest, 2026-12-26; 51 more skip in a plain `npm test` because they need a database, and pass when run with one; `scripts/test-chat-rls.py` runs 44 of them with a restricted login); `tsc --noEmit` and `eslint` report no errors.
+- 29 browser tests pass in Chromium, Firefox, WebKit and on a phone screen, against the production build, the real Python service and a real Postgres (2026-12-26). The hosted providers are stand-ins in them, so they say nothing about the quality of answers.
 - 98 commits between the pre-2.0 build `0edddb1` and the `main` commit this work started from (`git rev-list --count 0edddb1..655e157`; includes merge commits).
 
 Built (literal repo facts):

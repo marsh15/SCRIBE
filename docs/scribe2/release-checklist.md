@@ -28,6 +28,17 @@ Use this list for the remaining owner work. Keep secrets, private hostnames, ses
 
 The snapshot timestamp comes from PostgreSQL's first statement inside the repeatable-read transaction. It identifies when the snapshot was acquired to statement precision. It cannot reconstruct the exact transaction visibility set. Verification duration covers workspace and evidence checks plus the verifier call, excluding persistence, transport and rendering. The verifier can distinguish a claim contradicted by evidence from conflicting passages. Both outcomes remain unsupported. The labels are model assessments, so open the passages to check them. Older answers may have no recorded details.
 
+## Local release evidence, December 26, 2026
+
+Everything ran on one Mac against the [local stack](local-journey.md): production build, Python service and Postgres 17 are real; Clerk, Blob, Gemini and Voyage are stand-ins. Nothing here is a statement about a deployment or about the quality of answers.
+
+- Lint and types without errors. 884 web tests passed. The 51 that skip without a database passed in their own runs, 44 of them signed in with the restricted role.
+- 29 browser tests passed in Chromium, Firefox, WebKit and on a phone screen, among them automatic accessibility checks of the public pages and the workspace.
+- Smoke script with `--lifecycle`: 12 of 12 steps with the Python engine; 7 passed and 5 skipped with the legacy engine, which has no stored passages and no versions.
+- Python suite with a database: 2,464 passed, 3 skipped. As the restricted login: 166 passed. The Python function is about 101.5 MB of the 500 MB allowed.
+- The hand-written migrations 0010 to 0026 applied twice under an owner without superuser rights.
+- Cached validation replay: Recall@5 1.0000 and MRR 0.9583 over 36 answerable cases, as in the baseline, zero cross-workspace hits and zero missed abstentions on two unanswerable cases. No held-out measurement and no live provider was used.
+
 ## Local release evidence, December 20, 2026
 
 - Clean export with Node 22, npm 10 and Python 3.12. The offline installs, lint, type check, 546 web tests and Preview-mode build passed. The default production build also passed. The 31 database-dependent web tests ran separately against disposable databases, including 24 restricted-login cases. The legacy integration used fake embeddings and the Node 18 baseline runner.
