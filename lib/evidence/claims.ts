@@ -116,3 +116,15 @@ export function splitClaims(text: string): Claim[] {
   }
   return claims;
 }
+
+/**
+ * A claim is stored in the Markdown of its answer. This is the claim as the answer shows it: without the marks for bold, italic and code,
+ * and on one line. What stands in code is text, also `<br>` and `**`. A star between two blanks or inside "2*3" marks nothing.
+ * `border` replaces the lines between the cells of a table row.
+ */
+export const claimAsShown = (claim: string, border?: string) =>
+  claim.replace(
+    /`([^`]+)`|\\([!-/:-@[-`{-~])|<br\s*\/?>|(?<![\p{L}\p{N}])\*\*(?=\S)|(?<=\S)\*\*(?![\p{L}\p{N}])|(?<![\p{L}\p{N}*])\*(?=[^\s*])([^*`]*[^\s*`])\*(?![\p{L}\p{N}*])|\s*\|\s*/giu,
+    (mark: string, code?: string, escaped?: string, italic?: string) =>
+      code ?? escaped ?? italic ?? (mark.startsWith("<") ? " " : mark.startsWith("**") ? "" : (border ?? mark)),
+  );

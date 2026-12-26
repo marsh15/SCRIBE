@@ -7,20 +7,12 @@ import { PassageIndex } from "@/components/passage-index";
 import { decidingParts, Excerpt, usePassages } from "@/components/passage-text";
 import { passageNumber, useFlag } from "@/components/source-flag";
 import type { CitationEvidence, EvidenceByLabel } from "@/lib/evidence/citations";
+import { claimAsShown } from "@/lib/evidence/claims";
 import { hasPages, pageLabel } from "@/lib/evidence/open-plan";
 import type { EvidenceAvailable } from "@/lib/evidence/types";
 import { STATUS_META, type VerificationData, type VerifiedClaim } from "@/lib/evidence/verification";
 import type { RagToolResult } from "@/lib/rag-types";
 import { cn } from "@/lib/utils";
-
-/**
- * A claim is stored in the Markdown of its answer. Here it stands as the answer shows it: without the marks for bold and code, and on
- * one line. What stands in code is text, also `<br>` and `**`. A `**` between two blanks or inside "2**3" marks nothing.
- */
-const shown = (claim: string) =>
-  claim.replace(/`([^`]+)`|<br\s*\/?>|(?<![\p{L}\p{N}])\*\*(?=\S)|(?<=\S)\*\*(?![\p{L}\p{N}])/giu, (mark: string, code?: string) =>
-    code ?? (mark.startsWith("<") ? " " : ""),
-  );
 
 type Props = {
   evidence: EvidenceByLabel;
@@ -95,7 +87,7 @@ function ParallelText({ claims, evidence }: { claims: VerifiedClaim[]; evidence:
         return (
           <li key={index} data-testid="claim-row" className="grid gap-x-10 gap-y-4 @min-[560px]/thread:grid-cols-2">
             <div>
-              <p className="font-serif text-[0.9375rem] leading-[1.55] [overflow-wrap:anywhere]"><Sentence text={shown(claim.text)} /></p>
+              <p className="font-serif text-[0.9375rem] leading-[1.55] [overflow-wrap:anywhere]"><Sentence text={claimAsShown(claim.text)} /></p>
               <p className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-2">
                 <span className={cn("font-semibold", (claim.status === "UNSUPPORTED" || claim.status === "INVALID_CITATION") && "text-red")}>{label}</span>
                 {claim.labels.length > 0 && <span className="sr-only">{" · "}</span>}

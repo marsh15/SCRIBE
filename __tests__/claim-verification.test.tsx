@@ -10,7 +10,7 @@ vi.mock("@/lib/env", () => ({ env: { RETRIEVAL_ENGINE: "python" }, requireEnv: (
 
 import { CitedMarkdown } from "@/components/cited-markdown";
 import { streamWithVerification } from "@/lib/chat-verify-stream";
-import { splitClaims } from "@/lib/evidence/claims";
+import { claimAsShown, splitClaims } from "@/lib/evidence/claims";
 import {
   annotateClaims,
   bundlesFromResults,
@@ -39,6 +39,16 @@ Employees receive 25 days of annual leave [E1]. Contractors receive no paid leav
 
 type ClaimCase = { name: string; answer: string; claims: string[] };
 const claimCases: ClaimCase[] = JSON.parse(readFileSync(path.join(__dirname, "../intelligence/tests/evaluation/fixtures/claims.json"), "utf8")).cases;
+
+describe("a claim as the answer shows it", () => {
+  it.each([
+    ["The room is 2*3 metres and costs 5 * 3 euros.", "The room is 2*3 metres and costs 5 * 3 euros."],
+    ["Leave is *27 days* and **paid**, *always*.", "Leave is 27 days and paid, always."],
+    ["Files under `src/**/test/**` and `*.log` are skipped.", "Files under src/**/test/** and *.log are skipped."],
+    ["Rate \\*A\\* costs 5 \\| 7 euros.", "Rate *A* costs 5 | 7 euros."],
+    ["Berlin | **5 days**<br>paid | `a|b`", "Berlin, 5 days paid, a|b"],
+  ])("%s", (written, shown) => expect(claimAsShown(written, ", ")).toBe(shown));
+});
 
 describe("claim splitting", () => {
   it.each(claimCases.map((c) => [c.name, c] as const))("splits as the evaluation does: %s", (_name, { answer, claims }) => {

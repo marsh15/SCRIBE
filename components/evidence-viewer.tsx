@@ -6,6 +6,7 @@ import { PassageText } from "@/components/passage-text";
 import { drawPage, openPdf } from "@/components/pdf-document";
 import { passageNumber, useFlag } from "@/components/source-flag";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { claimAsShown } from "@/lib/evidence/claims";
 import { bboxToViewportRect, type ViewportRect } from "@/lib/evidence/geometry";
 import { citationAccessibleName, citedFileUrl, planOpen, type OpenPlan, type PagePart } from "@/lib/evidence/open-plan";
 import { findQuoteInTextItems, splitAtPassage } from "@/lib/evidence/quote-match";
@@ -174,8 +175,8 @@ function whereabouts(evidence: EvidenceAvailable, claim?: string) {
   return facts.length > 0 ? `In ${facts.join(", ")}` : null;
 }
 
-/** A sentence as the reader saw it, without the Markdown it is stored with. */
-const asRead = (claim: string) => claim.replace(/\s*\[E\d+\]/g, "").replace(/\*\*|[*`]/g, "").replace(/\s*\|\s*/g, ", ").trim();
+/** The sentence as the reader saw it, without its citations. The cells of a row stand behind each other. */
+const asRead = (claim: string) => claimAsShown(claim.replace(/\s*\[E\d+\]/g, ""), ", ").trim();
 
 function EvidenceContent({ evidence, claim }: { evidence: EvidenceAvailable; claim?: string }) {
   const plan = useMemo(() => planOpen(evidence, claim), [evidence, claim]);
