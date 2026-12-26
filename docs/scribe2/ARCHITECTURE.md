@@ -39,13 +39,13 @@ Eval, perf and the regression gate run from the CLI (locally or in GitHub Action
 - **Tenancy:** `workspaces` (kind `personal` or `eval`), `workspace_members`. `workspace_id` on files, chats, traces and every index table.
 - **Sources and versions:** `files` is the Source table (soft delete via `deleted_at`, `desired_version_id`, `active_version_id`). `source_versions` is immutable once stored (trigger), unique `(source_id, version_number)`, `duplicate_of` for identical bytes.
 - **Profiles (immutable):** `embedding_profiles`, `chunk_profiles`, `index_profiles`, `retrieval_profiles` (config + hash).
-- **Index:** `index_generations` (BUILDING, READY, ACTIVE, SUPERSEDED, FAILED, CANCELLED), `active_indexes` (one active generation per source and index profile), `document_blocks` (canonical text with page, bbox, row, offsets), `chunks` (parent/child, generated `fts_en`/`fts_simple`), `chunk_source_spans`, `chunk_embeddings_1536` (HNSW) and `chunk_embeddings_3072` (legacy, exact search only).
+- **Index:** `index_generations` (BUILDING, READY, ACTIVE, SUPERSEDED, FAILED, CANCELLED), `active_indexes` (one active generation per source and index profile), `document_blocks` (canonical text with page, bbox, row, offsets), `chunks` (parent/child, generated `fts_en`/`fts_simple`), `chunk_source_spans`, `chunk_embeddings_1536` and `chunk_embeddings_3072` (legacy), both without a vector index (ADR-0013).
 - **Queue:** `ingestion_jobs` with lease token, attempts, error code, next retry; OCR page results in `source_version_ocr_pages`.
 - **Traces and evidence:** `retrieval_traces`, `retrieval_candidates`, `evidence_bundles`, `evidence_items`, `claim_verifications`.
 - **Evaluation:** `eval_runs`, `eval_results` (global, read by the `/eval` dashboard for users with an eval workspace).
 - Billing tables stay keyed by user.
 
-Migrations are `drizzle/0000`-`0025`. Only `0010` onward are replayable on an empty database. `scripts/apply-migrations.sh` builds a schema from `lib/db-schema.ts` via `drizzle-kit export` and replays `0010+` (ADR-0003). The deferred, guarded, manual SQL is `drizzle/deferred/force_rls.sql`, `drizzle/deferred/retire_legacy.sql`.
+Migrations are `drizzle/0000`-`0026`. Only `0010` onward are replayable on an empty database. `scripts/apply-migrations.sh` builds a schema from `lib/db-schema.ts` via `drizzle-kit export` and replays `0010+` (ADR-0003). The deferred, guarded, manual SQL is `drizzle/deferred/force_rls.sql`, `drizzle/deferred/retire_legacy.sql`.
 
 ## 4. Ingestion step machine (Design §B3, ADR-0010, ADR-0011)
 
@@ -64,7 +64,7 @@ The path through `POST /api/py/retrieve` is:
 
 1. One `REPEATABLE READ READ ONLY` transaction with `set_config('app.workspace_id', …, true)`.
 2. Query embedding (query task format) while lexical search runs.
-3. Dense top 40, either exact or `ann`. The shipped `ann` SQL was measured NOT to use the HNSW index in any of 15 cases (see benchmarks/performance.md). `auto` switches at 20,000 chunks (`AUTO_ANN_THRESHOLD`). Lexical search is Postgres FTS (`fts_en`, `fts_simple`).
+3. Dense top 40, either exact or `ann`. `auto` switches at 20,000 chunks (`AUTO_ANN_THRESHOLD`). `ann` can use an HNSW index, but was measured not to in any of 15 cases (see benchmarks/performance.md), and the index is gone (ADR-0013). Lexical search is Postgres FTS (`fts_en`, `fts_simple`).
 4. RRF (k=60, ranks only, INV-10).
 5. Voyage rerank of the top 20. On failure the fused order is used and the result is `degraded: rerank_unavailable`.
 6. Dedup by content hash.
@@ -115,6 +115,7 @@ For local and CI use there are `docker-compose.yml` (pgvector pg17 on port 54329
 | 0010 | Ingestion as leased, resumable steps |
 | 0011 | Source versions and index generations |
 | 0012 | Deferred to P1/P2 |
+| 0013 | No approximate vector index until a query uses it |
 
 ## 10. Limits and known gaps
 

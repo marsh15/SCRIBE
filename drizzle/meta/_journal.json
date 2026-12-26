@@ -183,6 +183,13 @@
       "when": 1785369600000,
       "tag": "0025_policy_row_estimates",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1785456000000,
+      "tag": "0026_drop_unused_vector_index",
+      "breakpoints": true
     }
   ]
 }

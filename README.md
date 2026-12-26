@@ -77,7 +77,7 @@ More detail, including the data model: [`docs/scribe2/ARCHITECTURE.md`](docs/scr
 | Versions | Upload a new version of a source while the old one stays searchable; identical bytes are recorded as `duplicate_of`; Python engine only |
 | Parsing | pdfplumber, python-docx, CSV with delimiter and BOM handling. Limits: 300 pages, 50 OCR pages, 5,000 CSV rows per source. Scanned pages are rendered with pypdfium2 and transcribed by Gemini 2.5 Flash |
 | Chunking | Child chunks up to 384 tokens inside section parents, with source spans back to the original blocks. Token counts use tiktoken `o200k_base` as a recorded proxy |
-| Retrieval | Dense (exact scan or HNSW), Postgres FTS (`fts_en`, `fts_simple`), RRF, rerank adapter, dedup, section expansion, packing; seeded profiles from dense-only to hybrid with rerank, including `*-v2` profiles whose lexical channel is OR-ranked (chat and the regression gate use `hybrid-rrf-rerank`, chosen on dev and validation, see [`m1-decision.md`](docs/scribe2/benchmarks/m1-decision.md); `hybrid-rrf-rerank-v2` remains available) |
+| Retrieval | Dense (exact scan), Postgres FTS (`fts_en`, `fts_simple`), RRF, rerank adapter, dedup, section expansion, packing; seeded profiles from dense-only to hybrid with rerank, including `*-v2` profiles whose lexical channel is OR-ranked (chat and the regression gate use `hybrid-rrf-rerank`, chosen on dev and validation, see [`m1-decision.md`](docs/scribe2/benchmarks/m1-decision.md); `hybrid-rrf-rerank-v2` remains available) |
 | Evidence | Labels `[E#]` unique per turn, stored quotes and spans, an answerability gate (threshold `tau` 0.654 for the default profile, calibrated on dev with `scribe-eval calibrate-tau`), post-stream claim verification with six statuses |
 | Citation viewer | `/files/[id]` source detail with Original, Structure, Chunks, Versions and History tabs; PDF highlight, text quote and CSV row highlight |
 | Retrieval lab | `/compare` runs 2 to 5 profiles on one query and shows rank movement |
@@ -94,7 +94,7 @@ More detail, including the data model: [`docs/scribe2/ARCHITECTURE.md`](docs/scr
 | Chat | Vercel AI SDK with `@ai-sdk/google` (Gemini 2.5 Flash default) | Streaming UI messages and tool calls |
 | Retrieval service | Python 3.12, FastAPI, psycopg 3 | Same code serves chat and offline evaluation, so measured behaviour is the shipped behaviour |
 | Database | Neon Postgres, pgvector, Drizzle ORM | One store for rows, vectors and full-text search; Drizzle is the only migration owner |
-| Embeddings | `gemini-embedding-2` at 1,536 dimensions (2.0); `gemini-embedding-2-preview` at 3,072 (legacy) | 1,536 dimensions fit an HNSW index (pgvector caps HNSW at 2,000) |
+| Embeddings | `gemini-embedding-2` at 1,536 dimensions (2.0); `gemini-embedding-2-preview` at 3,072 (legacy) | Half the storage, and pgvector can index 1,536 dimensions when a workspace gets large (it stops at 2,000) |
 | Rerank | Voyage `rerank-2.5` behind an adapter, with a cache and a fake for tests | Replaceable provider |
 | Files | Vercel Blob, private | Direct browser upload without proxying bytes through a function |
 | Hosting | One Vercel Hobby project | Functions up to 300 s, once-daily cron; ingestion is therefore resumable steps |
@@ -171,12 +171,12 @@ TypeScript tests read `TEST_DATABASE_URL` in a few baseline and migration suites
 
 ## Database and migrations
 
-`lib/db-schema.ts` is the Drizzle schema and the source of truth. SQL lives in `drizzle/`, journaled in `drizzle/meta/_journal.json` (`0000` to `0025`).
+`lib/db-schema.ts` is the Drizzle schema and the source of truth. SQL lives in `drizzle/`, journaled in `drizzle/meta/_journal.json` (`0000` to `0026`).
 
 - `0000`-`0009` are the original Scribe history and cannot be replayed on an empty database (for example `0004` assumes columns earlier files never create).
-- `0010`-`0025` are hand-written and idempotent: source versions, profiles, index generations, chunks, retrieval, evidence and eval tables (`0010`), seed profiles (`0011`, `0012`), RLS roles and policies (`0013`), resumable ingestion (`0014`), version uploads (`0015`), soft delete and purge (`0016`), OCR pages (`0017`), legacy upgrade state (`0018`), composite workspace foreign keys (`0019`), the legacy-build workspace default shim (`0020`, lets the 1.0 build insert files, chats and traces without a `workspace_id` while it is a rollback target), per-user request limits (`0021`), indexes for chat messages and usage (`0022`), version uploads that finish out of order (`0023`), notes about what could not be read from a file (`0024`), and policies that let the planner estimate a new workspace correctly (`0025`).
-- `drizzle/rollback/` holds `.down.sql` files for `0013` to `0025`. `drizzle/deferred/` holds guarded, manual, non-journaled SQL (`force_rls.sql`, `retire_legacy.sql`).
-- Embeddings: `chunk_embeddings_1536` (HNSW, cosine) for 2.0 and `chunk_embeddings_3072` (legacy, exact search only, since HNSW is capped at 2,000 dimensions).
+- `0010`-`0026` are hand-written and idempotent: source versions, profiles, index generations, chunks, retrieval, evidence and eval tables (`0010`), seed profiles (`0011`, `0012`), RLS roles and policies (`0013`), resumable ingestion (`0014`), version uploads (`0015`), soft delete and purge (`0016`), OCR pages (`0017`), legacy upgrade state (`0018`), composite workspace foreign keys (`0019`), the legacy-build workspace default shim (`0020`, lets the 1.0 build insert files, chats and traces without a `workspace_id` while it is a rollback target), per-user request limits (`0021`), indexes for chat messages and usage (`0022`), version uploads that finish out of order (`0023`), notes about what could not be read from a file (`0024`), policies that let the planner estimate a new workspace correctly (`0025`), and the removal of a vector index that no query used (`0026`).
+- `drizzle/rollback/` holds `.down.sql` files for `0013` to `0026`. `drizzle/deferred/` holds guarded, manual, non-journaled SQL (`force_rls.sql`, `retire_legacy.sql`).
+- Embeddings: `chunk_embeddings_1536` for 2.0 and `chunk_embeddings_3072` (legacy). Both are searched exactly ([ADR-0013](docs/adr/0013-no-vector-index-until-a-query-uses-it.md)).
 
 For a **test or throwaway** database, `scripts/apply-migrations.sh <url>` exports the schema from `lib/db-schema.ts` with `drizzle-kit export` and replays `0010+`. `scripts/test-migrations-nosuperuser.sh` proves the migrations apply twice as a non-superuser that owns the database, as on a managed Postgres.
 
@@ -263,7 +263,7 @@ Hobby limits drive the design: functions run at most 300 seconds and cron runs o
 
 Not verified: that the Python function co-deploys with Next.js on Hobby (checklist in [`T02-verification.md`](docs/scribe2/T02-verification.md); the fallback is a second Vercel project rooted at `intelligence/`, ADR-0002). Before any production promotion:
 
-1. Rehearse migrations `0008`-`0025` on a Neon branch copy of production. Check `drizzle.__drizzle_migrations`, the Postgres version, `pgvector` 0.8 or newer for iterative HNSW scans, and whether the app's database role has `BYPASSRLS`.
+1. Rehearse migrations `0008`-`0026` on a Neon branch copy of production. Check `drizzle.__drizzle_migrations`, the Postgres version, `pgvector` 0.8 or newer, and whether the app's database role has `BYPASSRLS`.
 2. Deploy with `INGEST_ENGINE=legacy` and `RETRIEVAL_ENGINE=legacy` first, then switch both to `python` together on a preview. The app refuses to start with a mixed pair.
 3. Verify the full authenticated source lifecycle on Preview before following the [production cutover runbook](docs/scribe2/runbook-promote-rollback.md). The [optional non-owner RLS rollout](docs/scribe2/archive/HUMAN_TODO.md#12-split-the-database-credentials-then-force-rls-remote-optional-hardening) follows a stable Python rollout.
 
@@ -272,7 +272,7 @@ Not verified: that the Python function co-deploys with Next.js on Hobby (checkli
 The full list (D1-D22, invariants INV-1 to INV-16) is in [`docs/scribe2/DESIGN.md`](docs/scribe2/DESIGN.md) and the ADRs in [`docs/adr/`](docs/adr/). The ones that shape the code:
 
 - **Python owns retrieval.** One implementation serves chat and offline evaluation. The cost is a second runtime and a service-to-service token.
-- **Postgres does everything.** Vectors, full-text search and rows share a store and a transaction, which gives snapshot-consistent retrieval and atomic index activation. The cost is that scaling dense search past tens of thousands of chunks per workspace is a Postgres tuning problem. Performance measurements are in [`performance.md`](docs/scribe2/benchmarks/performance.md); the shipped ANN query was measured not to use the HNSW index, so `auto` mode stays on exact scans below 20,000 chunks.
+- **Postgres does everything.** Vectors, full-text search and rows share a store and a transaction, which gives snapshot-consistent retrieval and atomic index activation. The cost is that scaling dense search past tens of thousands of chunks per workspace is a Postgres tuning problem. Performance measurements are in [`performance.md`](docs/scribe2/benchmarks/performance.md); exact search takes about 14 µs for each passage there. An HNSW index was measured and removed: no query used it, and it made indexing 2 to 3 times slower ([ADR-0013](docs/adr/0013-no-vector-index-until-a-query-uses-it.md)).
 - **Lexical search is Postgres FTS, not BM25** (ADR-0005), and is named that way.
 - **Fusion uses ranks only** (RRF), never added scores from different rankers. The answerability gate uses the reranker's score, never cosine similarity.
 - **Light parsers plus Gemini OCR instead of Docling**, to fit the 500 MB Vercel Python bundle (ADR-0004).
@@ -304,7 +304,7 @@ components/, lib/     UI components; server helpers (workspace, internal token, 
 proxy.ts              Clerk middleware and the public-route list
 api/py/index.py       Vercel entry for the Python service (rewrite in vercel.json)
 intelligence/         Python package: scribe_intel (service), scribe_ingest, scribe_eval, scribe_perf, tests
-drizzle/              Migrations 0000-0025, rollback/, deferred/
+drizzle/              Migrations 0000-0026, rollback/, deferred/
 benchmarks/           golden-v1 dataset, gate/ (baseline and provider cache), perf/ results
 fixtures/             Northwind corpus (24 docs), adversarial documents, distractor generators
 e2e/                  End-to-end tests of the whole product (Playwright)

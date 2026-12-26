@@ -150,7 +150,7 @@ def load_embeddings(conn: psycopg.Connection, plans: list[WorkspacePlan], seed: 
 
 
 def build_indexes(conn: psycopg.Connection) -> dict[str, float]:
-    """Drop-and-rebuild so build time is measured with the same definition as drizzle/0010, then the halfvec variant."""
+    """Build the index that drizzle/0010 had and 0026 dropped, so that its use can be measured, then the halfvec variant."""
     out: dict[str, float] = {}
     conn.execute(f"set maintenance_work_mem = '{MAINTENANCE_WORK_MEM}'")
     out["hnsw_vector_s"] = timed(conn, f'create index "{HNSW_INDEX}" on chunk_embeddings_1536 using hnsw '

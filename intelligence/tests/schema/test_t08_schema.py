@@ -129,15 +129,11 @@ def test_generated_columns_are_stored(conn):
     assert rows == {"fts_en": "s", "fts_simple": "s"}
 
 
-def test_hnsw_on_1536_and_no_ann_on_3072(conn):
-    defs = {r[0]: r[1] for r in conn.execute(
-        "select tablename, indexdef from pg_indexes where schemaname='public' "
-        "and tablename in ('chunk_embeddings_1536','chunk_embeddings_3072') "
-        "and (indexdef ilike '%using hnsw%' or indexdef ilike '%using ivfflat%')").fetchall()}
-    assert "chunk_embeddings_1536" in defs
-    d = defs["chunk_embeddings_1536"]
-    assert "vector_cosine_ops" in d and "m='16'" in d and "ef_construction='64'" in d
-    assert "chunk_embeddings_3072" not in defs
+def test_no_vector_index(conn):
+    """Nothing uses one, and every embedding that is stored would pay for it (ADR-0013)."""
+    assert conn.execute(
+        "select indexname from pg_indexes where schemaname='public' "
+        "and (indexdef ilike '%using hnsw%' or indexdef ilike '%using ivfflat%')").fetchall() == []
 
 
 def test_gin_indexes_on_fts(conn):

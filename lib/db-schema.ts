@@ -777,10 +777,8 @@ export const chunkEmbeddings1536 = pgTable(
     embedding: vector("embedding", { dimensions: 1536 }).notNull(),
   },
   (table) => ({
+    // No vector index: no query used it, and it made every insert a hundred times slower (ADR-0013).
     workspaceIndex: index("chunk_embeddings_1536_workspace_id_index").on(table.workspaceId),
-    hnsw: index("chunk_embeddings_1536_hnsw")
-      .using("hnsw", table.embedding.op("vector_cosine_ops"))
-      .with({ m: 16, ef_construction: 64 }),
   })
 );
 

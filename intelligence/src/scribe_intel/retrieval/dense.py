@@ -4,9 +4,10 @@ Modes (D11)
 * ``exact``: ORDER BY ``(e.embedding <=> q) + 0`` - an expression the HNSW operator class cannot
   serve, so the planner can never choose the index; the scan is a filtered sequential/btree scan
   followed by a top-k sort. No planner GUC is touched, so the join planning stays normal.
-* ``ann``: the plain ``ORDER BY e.embedding <=> q`` form that HNSW can serve, inside a
+* ``ann``: the plain ``ORDER BY e.embedding <=> q`` form that an HNSW index can serve, inside a
   MATERIALIZED CTE with LIMIT k and a final re-sort (relaxed_order may emit slightly out-of-order
-  rows). Sets ``hnsw.ef_search=100`` and ``hnsw.iterative_scan=relaxed_order`` with
+  rows). There is no such index at the moment (ADR-0013): the statement then reads the eligible passages
+  by primary key, which is exact and still faster than ``exact`` for a large workspace. Sets ``hnsw.ef_search=100`` and ``hnsw.iterative_scan=relaxed_order`` with
   ``set_config(..., true)`` (transaction local) only when pgvector >= 0.8; otherwise it falls back to
   exact and reports the degraded flag ``ann_iterative_scan_unavailable`` (INV-16). Without
   iterative scan an HNSW scan applies the workspace/generation filters AFTER the index returns
