@@ -32,6 +32,19 @@ it("begins an excerpt shortly before the words that decide, and does not repeat 
   expect(late.endsWith("Unused days lapse.")).toBe(true);
   expect(late.length).toBeLessThan(130);
 
-  const headed = "5. Leave Annual leave follows the policy.";
+  const headed = "5. Leave\n\nAnnual leave follows the policy."; // as the engine stores it
   expect(text(renderToStaticMarkup(<Excerpt passage={passage(headed, ["5. Leave"])} parts={[]} />)).trim()).toBe("Annual leave follows the policy.");
+});
+
+it("does not take the first words of a passage for its heading, and never cuts into the words that decide", () => {
+  const shown = (quote: string, decides: string, headings: string[] = []) => {
+    const start = quote.indexOf(decides);
+    const html = renderToStaticMarkup(<Excerpt passage={passage(quote, headings)} parts={[{ start, end: start + decides.length }]} />);
+    return { text: text(html), marks: marks(html) };
+  };
+  const refunds = "Refunds are paid within 14 days of the request.";
+  expect(shown(refunds, refunds, ["Terms", "Refunds"])).toEqual({ text: refunds, marks: [refunds] });
+  expect(shown("Refunds", "Refunds", ["Refunds"]).text).toBe("Refunds"); // nothing but its heading
+  const behindAnAddress = `See https://example.com/${"x".repeat(120)}/notice\nNotice period: 30 days.`;
+  expect(shown(behindAnAddress, "Notice period: 30 days.")).toEqual({ text: "… Notice period: 30 days.", marks: ["Notice period: 30 days."] });
 });

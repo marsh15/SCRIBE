@@ -132,12 +132,12 @@ export function Excerpt({ passage, parts }: { passage: EvidenceAvailable; parts:
     const shown = wanted.length > 0 ? wanted : rows.slice(0, 1);
     return shown.map((row, i) => <TableRow key={row} line={row} only={shown.length === 1} first={i === 0} marked={wanted.length > 0} />);
   }
-  // Its heading stands above the slip already.
+  // Its heading stands above the slip already. A passage that only begins with the same words, "Refunds are paid ...", has none.
   const heading = headingPath.at(-1);
-  let from = heading && quote.startsWith(heading) ? heading.length : 0;
+  let from = heading && quote.startsWith(`${heading}\n`) ? heading.length : 0;
   const first = parts[0]?.start ?? 0;
   const late = first - from > BEFORE;
-  if (late) from = quote.indexOf(" ", first - BEFORE) + 1;
+  if (late) from = Math.min(first, quote.indexOf(" ", first - BEFORE) + 1 || first);
   const inside = parts.filter((part) => part.start >= from).map(({ start, end }) => ({ start: start - from, end: end - from }));
   return (
     <>
