@@ -1,17 +1,21 @@
 "use client";
 
-import { createContext, useContext, useMemo } from "react";
-import ReactMarkdown, { type Components } from "react-markdown";
+import { createContext, useContext, useMemo, useRef } from "react";
+import ReactMarkdown, { type Components, type Options } from "react-markdown";
 import { AnswerEvidenceInspector } from "@/components/answer-evidence-inspector";
 import type { RagToolResult } from "@/lib/rag-types";
 import { ClaimBadge, VerificationStatus } from "@/components/claim-badge";
 import { CitationLink, EvidenceViewer } from "@/components/evidence-viewer";
+import { passageNumber, useFlag, useSpacedMargin } from "@/components/source-flag";
+import { markClaims, rehypeClaims, takeMarks } from "@/lib/claim-spans";
 import {
   claimsOfLabels,
   linkCitations,
   parseCitationHref,
+  type CitationEvidence,
   type EvidenceByLabel,
 } from "@/lib/evidence/citations";
+import { hasPages, pageLabel } from "@/lib/evidence/open-plan";
 import { extractLabels, splitClaims, type Claim } from "@/lib/evidence/claims";
 import { remarkTables } from "@/lib/markdown-tables";
 import {
@@ -29,10 +33,32 @@ export function InvalidCitation({ label }: { label: string }) {
     <span
       data-testid="invalid-citation"
       title="Invalid citation: this label does not match any evidence retrieved for this answer"
-      className="mx-0.5 rounded-[2px] border border-dashed border-bad/60 px-1 font-mono text-[0.72em] text-bad line-through"
+      className="cite"
     >
-      [{label}]
+      <span className="tag tag-broken">
+        <span className="sr-only">[E</span>
+        {passageNumber(label)}
+        <span className="sr-only">]</span>
+      </span>
       <span className="sr-only"> invalid citation, no matching evidence</span>
+    </span>
+  );
+}
+
+/** A passage behind a sentence: its number in the text, and a flag in the colour of its document on the edge of the sheet. */
+function Citation({ item, claim }: { item: CitationEvidence; claim?: string }) {
+  const flag = useFlag()(item.sourceId);
+  const place = pageLabel(item.page, hasPages(item.sourceName), item.pageEnd) ?? item.headingPath?.at(-1);
+  return (
+    <span className="cite" data-flag={flag} data-passage={item.itemId} data-source={item.sourceId} title={place ? `${item.sourceName}, ${place}` : item.sourceName}>
+      <CitationLink itemId={item.itemId} label={item.label} sourceName={item.sourceName} page={item.page} pageEnd={item.pageEnd} claim={claim} />
+      {/* The same citation again for the pointer. The tag is the control for the keyboard and for screen readers. */}
+      <span
+        aria-hidden="true"
+        className="flag"
+        data-n={passageNumber(item.label)}
+        onClick={(event) => event.currentTarget.parentElement?.querySelector("button")?.click()}
+      />
     </span>
   );
 }
@@ -53,15 +79,11 @@ const AnswerLink: Components["a"] = ({ href, children }) => {
   if (cite) {
     const item = cite.kind === "valid" ? evidence.get(cite.label) : undefined;
     const claim = cite.kind === "valid" && cite.claim !== null ? claims[cite.claim]?.text : undefined;
-    return item ? (
-      <CitationLink itemId={item.itemId} label={item.label} sourceName={item.sourceName} page={item.page} pageEnd={item.pageEnd} claim={claim} />
-    ) : (
-      <InvalidCitation label={cite.label} />
-    );
+    return item ? <Citation item={item} claim={claim} /> : <InvalidCitation label={cite.label} />;
   }
   const isInternal = href?.startsWith("/");
   return (
-    <a href={href} target={isInternal ? undefined : "_blank"} rel={isInternal ? undefined : "noopener noreferrer"} className="font-medium">
+    <a href={href} target={isInternal ? undefined : "_blank"} rel={isInternal ? undefined : "noopener noreferrer"}>
       {children}
     </a>
   );
@@ -94,7 +116,7 @@ export function CitedMarkdown({
 }: {
   text: string;
   evidence: EvidenceByLabel;
-  /** Python-engine messages only (T26). Absent: no badges and no verification line. */
+  /** Python-engine messages only (T26). Absent: no verdicts and no verification line. */
   verification?: VerificationData;
   streaming?: boolean;
   /** Explicitly include or exclude the inspector; by default it appears when answer data exists. */
@@ -102,21 +124,26 @@ export function CitedMarkdown({
   retrievalResults?: RagToolResult[];
 }) {
   const phase = verificationPhase(streaming, verification);
-  const { markdown, answer, cited } = useMemo(() => {
+  const { markdown, plugins, answer, cited } = useMemo(() => {
     const claims = splitClaims(text);
     const verdicts = verification?.state === "done" ? matchClaims(claims, verification.claims) : NO_VERDICTS;
-    const annotated = verdicts.size > 0 ? annotateClaims(text, claims, verdicts) : text;
+    const marked = markClaims(text, claims);
+    const annotated = verdicts.size > 0 ? annotateClaims(marked.text, marked.claims, verdicts) : marked.text;
+    const { markdown, spans } = takeMarks(linkCitations(annotated, evidence, claimsOfLabels(text, claims)));
     return {
-      markdown: linkCitations(annotated, evidence, claimsOfLabels(text, claims)),
+      markdown,
+      plugins: [[rehypeClaims, { markdown, spans, statusOf: (index: number) => verdicts.get(index)?.status }]] satisfies Options["rehypePlugins"],
       answer: { evidence, claims, verdicts },
       cited: new Set(extractLabels(text)),
     };
   }, [text, evidence, verification]);
+  const prose = useRef<HTMLDivElement>(null);
+  useSpacedMargin(prose, markdown);
   return (
     <EvidenceViewer>
       <AnswerContext value={answer}>
-        <div className="answer-prose">
-          <ReactMarkdown components={COMPONENTS} remarkPlugins={PLUGINS}>{markdown}</ReactMarkdown>
+        <div ref={prose} className="answer-prose" data-streaming={streaming || undefined}>
+          <ReactMarkdown components={COMPONENTS} remarkPlugins={PLUGINS} rehypePlugins={plugins}>{markdown}</ReactMarkdown>
         </div>
       </AnswerContext>
       {verification || phase === "generating" ? <VerificationStatus phase={phase} data={verification} /> : null}

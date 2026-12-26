@@ -139,7 +139,7 @@ export function UploadNewVersionButton({ onFile, busy, disabled }: UploadNewVers
         }}
       />
       <Button
-        variant="outline"
+        variant="secondary"
         size="sm"
         className="relative h-8 shrink-0 rounded-sm px-2 text-[11px] font-mono before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-['']"
         onClick={() => input.current?.click()}

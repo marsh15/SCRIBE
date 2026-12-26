@@ -31,7 +31,7 @@ export function SiteHeader({ tone = "page" }: { tone?: "page" | "rail" }) {
             <Github className="size-4" aria-hidden="true" />
             Source
           </Link>
-          <ThemeToggle tone={onRail ? "rail" : "page"} />
+          <ThemeToggle />
           <Link
             href="/sign-in?redirect_url=/chat"
             className={cn(

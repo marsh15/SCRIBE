@@ -189,7 +189,7 @@ function SourcePane({ sourceId, initial = null }: Props) {
           <div className="flex justify-center gap-2">
             {load.error && (
               <Button
-                variant="outline"
+                variant="secondary"
                 className="min-h-11"
                 onClick={() => {
                   setLoad({ status: "loading" });
@@ -199,7 +199,7 @@ function SourcePane({ sourceId, initial = null }: Props) {
                 Try again
               </Button>
             )}
-            <Button variant="ghost" className="min-h-11" onClick={() => router.back()}>
+            <Button variant="link" className="min-h-11" onClick={() => router.back()}>
               Go back
             </Button>
           </div>
@@ -267,7 +267,7 @@ function SourcePane({ sourceId, initial = null }: Props) {
             </p>
           )}
           {copy.action && (
-            <Button variant="outline" className="mt-3 min-h-11 px-4 text-sm" onClick={() => void runAction(copy.action!)} disabled={acting}>
+            <Button variant="secondary" className="mt-3 min-h-11 px-4 text-sm" onClick={() => void runAction(copy.action!)} disabled={acting}>
               {acting ? (
                 <Loader2 className="mr-1.5 size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
               ) : (

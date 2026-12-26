@@ -144,8 +144,7 @@ it("hydrates server HTML without errors and then shows the page", async () => {
 });
 
 it("names the middle tab after what the page shows, and keeps the rail and exhibits in landmarks on desktop", async () => {
-  const icon = (() => null) as never;
-  await act(async () => root.render(<ThreePaneLayout mainTab={{ label: "Upload", icon }}><ChatStub /></ThreePaneLayout>));
+  await act(async () => root.render(<ThreePaneLayout mainTab={{ label: "Upload" }}><ChatStub /></ThreePaneLayout>));
   expect([...host.querySelectorAll("nav button")].map((b) => b.textContent)).toEqual(["Sources", "Upload", "Exhibits"]);
 
   desktop = true;

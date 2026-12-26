@@ -2,8 +2,9 @@
 
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { UIMessage } from "@ai-sdk/react";
-import { ArrowDown, ArrowUp, CornerDownLeft, FileUp } from "lucide-react";
 import Link from "next/link";
+import { ScribeName } from "@/components/scribe-mark";
+import { Button } from "@/components/ui/button";
 import { CitedMarkdown } from "@/components/cited-markdown";
 import { collectEvidenceByLabel } from "@/lib/evidence/citations";
 import { verificationFromParts, type VerificationData } from "@/lib/evidence/verification";
@@ -14,51 +15,43 @@ import { cn } from "@/lib/utils";
 /** The text of a question. For an answer see `answerText`. */
 export const questionText = (message: UIMessage) => message.parts.map((part) => (part.type === "text" ? part.text : "")).join("");
 
-/** Top bar of the conversation column: the question's title and what was searched. */
-export function ThreadHeader({
-  title,
-  detail,
-  revealTitle = true,
-}: {
-  title: string;
-  detail?: ReactNode;
-  /** When false the title waits until the question heading has scrolled away, so it is never shown twice. */
-  revealTitle?: boolean;
-}) {
+/** The column that the sheets and the composer share. Its width decides whether a sheet has a margin (globals.css, `@container thread`). */
+export const COLUMN = "@container/thread mx-auto w-full max-w-[53rem] sm:pl-3";
+
+/**
+ * The title of the page. While the question can be read on its sheet the title is there for screen readers only; it comes down over the
+ * sheet once the question has scrolled away. A phone has no source list beside it, so there the name and "New question" stand above.
+ */
+export function ThreadHeader({ title, revealTitle = true }: { title: string; revealTitle?: boolean }) {
   return (
-    <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border px-5 sm:px-8">
-      <h1 className="relative min-w-0 flex-1 text-sm">
-        <span
-          className={cn(
-            "absolute inset-y-0 left-0 flex items-center text-muted-foreground transition-[opacity,transform] duration-300 ease-[var(--ease-out-quint)]",
-            revealTitle ? "pointer-events-none -translate-y-1 opacity-0" : "opacity-100",
-          )}
-          aria-hidden={revealTitle}
-        >
-          Questions
-        </span>
-        <span
-          className={cn(
-            "block truncate font-semibold transition-[opacity,transform] duration-300 ease-[var(--ease-out-quint)]",
-            revealTitle ? "opacity-100" : "translate-y-1 opacity-0",
-          )}
-        >
-          {title}
-        </span>
-      </h1>
-      {detail && <div className="shrink-0 text-xs text-muted-foreground">{detail}</div>}
+    <header className="relative z-10 shrink-0">
+      <div className="flex h-14 items-center justify-between pl-4 pr-2 lg:hidden">
+        <Link href="/" aria-label="Scribe home" className="flex min-h-11 items-center rounded-sm">
+          <ScribeName />
+        </Link>
+        <Button asChild variant="link">
+          <Link href="/chat">New question</Link>
+        </Button>
+      </div>
+      <div
+        className={cn(
+          "absolute inset-x-0 top-full bg-desk transition-[opacity,translate] duration-150 ease-out",
+          !revealTitle && "pointer-events-none -translate-y-2 opacity-0",
+        )}
+      >
+        <div className={COLUMN}>
+          <h1 className="truncate px-[18px] py-2.5 font-serif text-base text-pen sm:pl-0 sm:pr-10">{title}</h1>
+        </div>
+      </div>
     </header>
   );
 }
 
-/** A question is filed as a heading, not a chat bubble. */
-export const QuestionEntry = forwardRef<HTMLDivElement, { text: string; first?: boolean }>(function QuestionEntry(
-  { text, first },
-  ref,
-) {
+/** What the person asked, in their pen, at the head of the sheet. */
+export const QuestionEntry = forwardRef<HTMLDivElement, { text: string }>(function QuestionEntry({ text }, ref) {
   return (
-    <div ref={ref} className={cn("animate-file-in", !first && "mt-12 border-t border-border pt-10")}>
-      <h2 className="text-[19px] font-semibold leading-snug tracking-[-0.012em] text-balance break-words">{text}</h2>
+    <div ref={ref}>
+      <h2 className={cn("asked whitespace-pre-line", text.length > 240 && "asked-long")}>{text}</h2>
     </div>
   );
 });
@@ -79,7 +72,7 @@ export const AnswerEntry = memo(function AnswerEntry({
   // The model failed before its first word. The error is at the composer; an empty answer to inspect would only confuse.
   if (!text && !streaming && evidence.size === 0) return null;
   return (
-    <article aria-label="Answer" className="mt-5 animate-file-in">
+    <article aria-label="Answer" className="mt-4 @min-[660px]/thread:mt-5">
       <CitedMarkdown
         inspectable
         retrievalResults={retrievalResults}
@@ -95,11 +88,20 @@ export const AnswerEntry = memo(function AnswerEntry({
 /** Shown between sending and the first streamed token. */
 export function RetrievingEntry() {
   return (
-    <div role="status" className="mt-6 max-w-sm animate-file-in">
-      <p className="text-sm text-muted-foreground">Searching your sources…</p>
-      <div className="scan-bar mt-3 w-48" aria-hidden="true" />
-    </div>
+    <p role="status" className="caret mt-4 pb-2 font-serif text-[1.0625rem] leading-[1.62] text-quiet @min-[660px]/thread:mt-5">
+      Searching your sources
+    </p>
   );
+}
+
+/** A question and what came back lie on one sheet. */
+function sheetsOf(messages: UIMessage[]): UIMessage[][] {
+  const sheets: UIMessage[][] = [];
+  for (const message of messages) {
+    if (message.role === "user" || sheets.length === 0) sheets.push([message]);
+    else sheets.at(-1)!.push(message);
+  }
+  return sheets;
 }
 
 /** How close to the bottom (px) the reader must be for the thread to keep following the stream. */
@@ -172,23 +174,28 @@ export function Thread({
 
   return (
     <div className="relative min-h-0 flex-1">
-      <div ref={scrollerRef} onScroll={onScroll} className="h-full overflow-y-auto">
-        <div className="mx-auto w-full max-w-[44rem] px-5 pb-10 pt-10 sm:px-8">
+      <div ref={scrollerRef} onScroll={onScroll} className="h-full overflow-y-auto overflow-x-hidden">
+        <div className={cn(COLUMN, "pb-8 lg:pt-5")}>
           {visible.length === 0
             ? emptyState
-            : visible.map((m, index) =>
-                m.role === "user" ? (
-                  <QuestionEntry key={m.id} ref={index === 0 ? firstRef : undefined} text={questionText(m)} first={index === 0} />
-                ) : (
-                  <AnswerEntry
-                    key={m.id}
-                    message={m}
-                    storedVerification={stored?.[m.id]}
-                    streaming={status === "streaming" && m.id === last?.id}
-                  />
-                ),
-              )}
-          {isLoading && last?.role === "user" && <RetrievingEntry />}
+            : sheetsOf(visible).map((sheet, index, all) => (
+                // The sheet that was just asked for is laid down; the ones that were there before stay where they are.
+                <section key={sheet[0].id} className={cn("sheet sheet-page", index > 0 && "mt-4", isLoading && index === all.length - 1 && "lay-down")}>
+                  {sheet.map((m) =>
+                    m.role === "user" ? (
+                      <QuestionEntry key={m.id} ref={index === 0 ? firstRef : undefined} text={questionText(m)} />
+                    ) : (
+                      <AnswerEntry
+                        key={m.id}
+                        message={m}
+                        storedVerification={stored?.[m.id]}
+                        streaming={status === "streaming" && m.id === last?.id}
+                      />
+                    ),
+                  )}
+                  {isLoading && index === all.length - 1 && last?.role === "user" && <RetrievingEntry />}
+                </section>
+              ))}
           <div ref={endRef} className="h-px" />
         </div>
       </div>
@@ -200,9 +207,8 @@ export function Thread({
             setAway(false);
             scrollToEnd();
           }}
-          className="absolute bottom-3 left-1/2 flex min-h-11 -translate-x-1/2 items-center gap-2 rounded-md border border-rule bg-paper px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground motion-reduce:transition-none"
+          className="sheet absolute bottom-3 left-1/2 min-h-11 -translate-x-1/2 px-4 font-semibold text-pen"
         >
-          <ArrowDown className="size-4" aria-hidden="true" />
           Jump to latest
         </button>
       )}
@@ -241,18 +247,30 @@ export const Composer = forwardRef<
   const canSend = value.trim().length > 0 && !disabled && !busy;
 
   return (
-    <div className="shrink-0 border-t border-border bg-background px-5 pb-5 pt-4 sm:px-8">
+    <div className="shrink-0 lg:pb-4">
       <form
-        className="mx-auto w-full max-w-[44rem]"
+        className={cn(COLUMN, "group/ask")}
         onSubmit={(event: FormEvent) => {
           event.preventDefault();
           if (canSend) onSubmit();
         }}
       >
+        {error && (
+          <div className="flex flex-wrap items-center gap-x-4 px-[18px] pb-1 sm:px-0">
+            <p id="composer-error" role="alert" className="py-2 font-medium text-red">
+              {error}
+            </p>
+            {onRetry && (
+              <Button type="button" variant="link" className="px-0" onClick={onRetry}>
+                Try again
+              </Button>
+            )}
+          </div>
+        )}
         <div
           className={cn(
-            "flex items-end gap-2 rounded-lg border border-rule bg-paper py-2 pl-4 pr-2 transition-[border-color,box-shadow] duration-150",
-            "focus-within:border-foreground focus-within:shadow-[0_0_0_1px_var(--foreground)]",
+            "sheet flex items-end gap-3 py-2 pl-[18px] pr-2 max-sm:rounded-none sm:mr-10 @min-[660px]/thread:pl-[46px]",
+            "focus-within:outline-2 focus-within:outline-pen",
             disabled && "opacity-70",
           )}
         >
@@ -265,7 +283,7 @@ export const Composer = forwardRef<
             value={value}
             rows={1}
             disabled={disabled}
-            placeholder={placeholder ?? "Ask a question about your sources…"}
+            placeholder={placeholder ?? "Ask about your sources"}
             aria-describedby={error ? "composer-error" : undefined}
             onChange={(event) => onChange(event.target.value)}
             onKeyDown={(event) => {
@@ -274,41 +292,15 @@ export const Composer = forwardRef<
                 if (canSend) onSubmit();
               }
             }}
-            className="max-h-48 min-h-10 flex-1 resize-none bg-transparent py-2 text-[15px] leading-6 placeholder:text-muted-foreground focus:outline-none focus-visible:outline-none"
+            className="max-h-48 min-h-11 flex-1 resize-none bg-transparent py-2.5 font-serif text-[1.0625rem] leading-6 text-pen placeholder:text-quiet focus:outline-none focus-visible:outline-none"
           />
-          <button
-            type="submit"
-            aria-label="Send message"
-            disabled={!canSend}
-            className="grid size-10 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground transition-[opacity,transform] duration-150 active:translate-y-px disabled:bg-muted disabled:text-muted-foreground"
-          >
-            <ArrowUp className="size-4" aria-hidden="true" />
-          </button>
+          <Button type="submit" disabled={!canSend}>Ask</Button>
         </div>
-        <div className="mt-2 flex min-h-5 items-center justify-between gap-4 px-1 text-xs text-muted-foreground">
-          {error ? (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <p id="composer-error" role="alert" className="text-destructive">
-                {error}
-              </p>
-              {onRetry && (
-                <button
-                  type="button"
-                  onClick={onRetry}
-                  className="relative font-medium text-foreground underline underline-offset-2 before:absolute before:-inset-x-2 before:-inset-y-3 before:content-['']"
-                >
-                  Try again
-                </button>
-              )}
-            </div>
-          ) : (
-            <span>{hint}</span>
-          )}
-          <span className={cn("hidden shrink-0 items-center gap-1", !error && "sm:inline-flex")}>
-            <CornerDownLeft className="size-3" aria-hidden="true" /> to send · Shift
-            <CornerDownLeft className="size-3" aria-hidden="true" /> for a new line
-          </span>
-        </div>
+        {/* On a phone the line would only take room from the answer. */}
+        <p className="flex h-7 items-end gap-4 text-xs text-desk-quiet max-sm:hidden sm:mr-10">
+          <span>{hint}</span>
+          <span className="ml-auto hidden group-focus-within/ask:inline">Shift and Enter for a new line</span>
+        </p>
       </form>
     </div>
   );
@@ -329,61 +321,50 @@ export function AskEmptyState({
   if (loaded && !error && !files.some((file) => file.status === "ready")) {
     const indexing = files.some((file) => isIndexing(file.status));
     return (
-      <div className="pt-[8vh]">
-        <h2 className="text-[28px] font-semibold leading-tight tracking-[-0.022em] text-balance">
+      <div className="px-[18px] pt-[9vh] sm:px-0">
+        <h2 className="max-w-[20ch] text-balance font-serif text-2xl">
           {indexing ? "Your sources are being indexed." : files.length > 0 ? "None of your sources can be searched." : "Add a source first."}
         </h2>
-        <p className="mt-3 max-w-[56ch] text-[15px] leading-7 text-muted-foreground text-pretty">
+        <p className="mt-3 max-w-[54ch] text-pretty text-base text-desk-quiet">
           {indexing
             ? "Questions can be answered as soon as one of them shows Ready. This page updates by itself."
             : files.length > 0
               ? "Indexing failed for each of them. The reason is shown beside the source, where you can also retry it."
               : "Answers cite only your own documents, and there are none yet. Add a PDF, Word, Markdown, text or CSV file to begin."}
         </p>
-        <Link
-          href="/upload"
-          className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
-        >
-          <FileUp className="size-4" aria-hidden="true" />
-          {files.length > 0 ? "See your sources" : "Add a source"}
-        </Link>
+        <Button asChild className="mt-6">
+          <Link href="/upload">{files.length > 0 ? "See your sources" : "Add a source"}</Link>
+        </Button>
       </div>
     );
   }
   return (
-    <div className="pt-[8vh] animate-file-in">
-      <h2 className="text-[28px] font-semibold leading-tight tracking-[-0.022em] text-balance">
-        Ask your sources a question.
-      </h2>
-      <p className="mt-3 max-w-[56ch] text-[15px] leading-7 text-muted-foreground text-pretty">
-        Every statement in the answer carries an exhibit tag that opens the passage it came from. When the sources
-        don&rsquo;t say something, the answer says so.
+    <div className="px-[18px] pt-[9vh] sm:px-0">
+      <h2 className="font-serif text-2xl">Ask your sources a question.</h2>
+      <p className="mt-3 max-w-[54ch] text-pretty text-base text-desk-quiet">
+        Each sentence shows the number of the passage it rests on, or says that it has none. When your sources don&rsquo;t say
+        something, the answer says so.
       </p>
 
-      <h3 className="mt-10 text-xs font-semibold text-muted-foreground">Start from</h3>
-      <ul className="mt-2 divide-y divide-border border-y border-border">
+      <h3 className="mt-10 text-desk-quiet">For example</h3>
+      <ul className="mt-1">
         {prompts.map((prompt) => (
           <li key={prompt}>
             <button
               type="button"
               disabled={disabled}
               onClick={() => onPick(prompt)}
-              className="group flex min-h-12 w-full items-center gap-3 py-3 text-left text-[15px] leading-6 transition-colors hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+              className="min-h-11 py-2 text-left font-serif text-lg text-pen underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <span className="flex-1 text-foreground/85 group-hover:text-foreground">{prompt}</span>
-              <ArrowUp
-                className="size-4 rotate-45 text-muted-foreground transition-transform duration-200 ease-[var(--ease-out-quint)] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground"
-                aria-hidden="true"
-              />
+              {prompt}
             </button>
           </li>
         ))}
       </ul>
 
-      <p className="mt-6 flex items-center gap-2 text-sm text-muted-foreground">
-        <FileUp className="size-4" aria-hidden="true" />
-        Not in your sources?
-        <Link href="/upload" className="font-medium text-foreground underline decoration-rule hover:decoration-foreground">
+      <p className="mt-8 text-desk-quiet">
+        Not in your sources?{" "}
+        <Link href="/upload" className="font-semibold text-pen hover:underline">
           Add another
         </Link>
       </p>

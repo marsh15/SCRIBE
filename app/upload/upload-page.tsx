@@ -326,7 +326,7 @@ function SourcesPane() {
               <AlertDescription>
                 {loadError}
                 {files.length > 0 ? " The list below may be out of date." : ""}
-                <Button variant="outline" size="sm" className="mt-2 min-h-11 rounded-md px-4 text-xs" onClick={() => void refresh()}>
+                <Button variant="secondary" size="sm" className="mt-2 min-h-11 rounded-md px-4 text-xs" onClick={() => void refresh()}>
                   Try again
                 </Button>
               </AlertDescription>
@@ -338,7 +338,7 @@ function SourcesPane() {
               <div className="mb-4 flex items-center justify-between">
                 <h2 id="your-sources" className="text-sm font-semibold">Your sources</h2>
                 {removable.length > 1 && (
-                  <ConfirmDeleteAll tone="page" count={removable.length} onConfirm={() => void handleDelete(removable.map((file) => file.id))} />
+                  <ConfirmDeleteAll count={removable.length} onConfirm={() => void handleDelete(removable.map((file) => file.id))} />
                 )}
               </div>
               <ul className="divide-y divide-border border-y border-border">
@@ -443,7 +443,7 @@ function Dropzone({
           <p className="font-mono text-[11px] text-muted-foreground">PDF · DOCX · MD · TXT · CSV</p>
         </div>
       )}
-      <Button type="button" variant="outline" className="mt-4 min-h-11 rounded-md px-4 text-sm" onClick={() => input.current?.click()}>
+      <Button type="button" variant="secondary" className="mt-4 min-h-11 rounded-md px-4 text-sm" onClick={() => input.current?.click()}>
         {uploading ? "Add more files" : "Choose files"}
       </Button>
       <p className="mx-auto mt-4 max-w-sm text-xs leading-5 text-muted-foreground">

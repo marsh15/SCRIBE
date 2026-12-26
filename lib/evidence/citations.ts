@@ -5,6 +5,8 @@ import { extractRagToolResult } from "@/lib/rag-types";
 export type CitationEvidence = {
   itemId: string;
   label: string;
+  /** Which source it is: two of them can have the same name. */
+  sourceId?: number;
   sourceName: string;
   page: number | null;
   /** The last page, when the passage runs over more than one. */
@@ -31,9 +33,9 @@ export function collectEvidenceByLabel(parts: readonly unknown[] | undefined): M
     const part = raw as PartLike;
     if (typeof part?.type !== "string" || !(part.type.startsWith("tool-") || part.type === "tool-invocation")) continue;
     const result = extractRagToolResult(part.output ?? part.result);
-    for (const { id, label, sourceName, pageStart, pageEnd, headingPath } of result?.evidence?.items ?? []) {
+    for (const { id, label, sourceId, sourceName, pageStart, pageEnd, headingPath } of result?.evidence?.items ?? []) {
       if (!items.some((item) => item.label === label)) {
-        items.push({ itemId: id, label, sourceName, page: pageStart, pageEnd, headingPath });
+        items.push({ itemId: id, label, sourceId, sourceName, page: pageStart, pageEnd, headingPath });
       }
     }
   }

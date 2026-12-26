@@ -79,7 +79,7 @@ export function SourceIngestStatus({ status, stage, attempts = 0, errorCode, las
       )}
       {status === "failed" && onRetry && (
         <Button
-          variant="outline"
+          variant="secondary"
           size="sm"
           className="relative h-8 rounded-sm px-2 font-mono text-[11px] before:absolute before:-inset-1.5 before:content-['']"
           onClick={onRetry}

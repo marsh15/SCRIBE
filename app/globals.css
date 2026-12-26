@@ -1,183 +1,183 @@
 @import "tailwindcss";
-@import "tw-animate-css";
-@import "shadcn/tailwind.css";
 
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Scribe — "Exhibit Record".
- * Copier-white ground, docket-ink rail, near-black ink. Exhibit yellow belongs to citations and the
- * passage they point at, nothing else. Status colours carry meaning only (verified, partial, failed).
+ * Scribe: the page, the pen, the marker and the flag. DESIGN.md explains the system.
+ *
+ *   print  black on white      what documents and answers say
+ *   pen    blue                what comes from the person: questions, links, focus, the main button
+ *   flag   eight colours       which document (lib/source-colour.ts). Always with a number or a name.
+ *   red    the red pen         only what fails
+ *
+ * White sheets lie on a grey-blue desk. A change of surface separates things, not a line around them.
  */
 
 @theme inline {
-  --font-sans: var(--font-public-sans), "Public Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
-  /* No display serif in this world: legacy `font-serif` usages resolve to the sans. */
-  --font-serif: var(--font-sans);
+  --font-sans: var(--font-schibsted), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-literata), Georgia, "Times New Roman", serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.125rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.625rem;
+  --text-xl: 1.4375rem;
+  --text-xl--line-height: 1.875rem;
+  --text-2xl: 1.75rem;
+  --text-2xl--line-height: 2.125rem;
+  --text-3xl: 2.25rem;
+  --text-3xl--line-height: 2.625rem;
+  --text-4xl: 3.125rem;
+  --text-4xl--line-height: 3.5rem;
 
-  /* Evidence + state */
-  --color-rag: var(--rag);
-  --color-exhibit: var(--exhibit);
-  --color-exhibit-ink: var(--exhibit-ink);
-  --color-exhibit-wash: var(--exhibit-wash);
-  --color-ok: var(--ok);
-  --color-warn: var(--warn);
-  --color-bad: var(--bad);
+  --color-desk: var(--desk);
+  --color-desk-ink: var(--desk-ink);
+  --color-desk-quiet: var(--desk-quiet);
   --color-paper: var(--paper);
-  --color-sheet: var(--sheet);
-  --color-sheet-ink: var(--sheet-ink);
-  --color-sheet-muted: var(--sheet-muted);
-  --color-rule: var(--rule);
-
-  /* Docket rail */
-  --color-rail: var(--rail);
-  --color-rail-raised: var(--rail-raised);
-  --color-rail-foreground: var(--rail-foreground);
-  --color-rail-muted: var(--rail-muted);
-  --color-rail-rule: var(--rail-rule);
-  --color-rail-ok: var(--rail-ok);
-  --color-rail-bad: var(--rail-bad);
-
-  /* shadcn sidebar + chart tokens resolve into the same world */
-  --color-sidebar: var(--rail);
-  --color-sidebar-foreground: var(--rail-foreground);
-  --color-sidebar-primary: var(--exhibit);
-  --color-sidebar-primary-foreground: var(--exhibit-ink);
-  --color-sidebar-accent: var(--rail-raised);
-  --color-sidebar-accent-foreground: var(--rail-foreground);
-  --color-sidebar-border: var(--rail-rule);
-  --color-sidebar-ring: var(--exhibit);
-  --color-chart-1: var(--foreground);
-  --color-chart-2: var(--ok);
-  --color-chart-3: var(--warn);
-  --color-chart-4: var(--rail);
-  --color-chart-5: var(--muted-foreground);
+  --color-print: var(--print);
+  --color-quiet: var(--quiet);
+  --color-line: var(--line);
+  --color-edge: var(--edge);
+  --color-pen: var(--pen);
+  --color-on-pen: var(--on-pen);
+  --color-red: var(--red);
+  --color-press: var(--press);
+  --color-press-more: var(--press-more);
 
   --radius-sm: 2px;
-  --radius-md: 4px;
-  --radius-lg: 6px;
-  --radius-xl: 8px;
+  --radius-md: 5px;
+  --radius-lg: 5px;
 
+  --shadow-sheet: var(--sheet-shadow);
   --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* LEGACY: names of the former design, until the last screen is converted. */
+  --color-background: var(--desk);
+  --color-foreground: var(--desk-ink);
+  --color-card: var(--paper);
+  --color-card-foreground: var(--print);
+  --color-popover: var(--paper);
+  --color-popover-foreground: var(--print);
+  --color-primary: var(--pen);
+  --color-primary-foreground: var(--on-pen);
+  --color-secondary: var(--press);
+  --color-secondary-foreground: var(--desk-ink);
+  --color-muted: var(--press);
+  --color-muted-foreground: var(--desk-quiet);
+  --color-accent: var(--press);
+  --color-accent-foreground: var(--desk-ink);
+  --color-destructive: var(--red);
+  --color-border: var(--line);
+  --color-input: var(--edge);
+  --color-ring: var(--pen);
+  --color-rag: var(--print);
+  --color-exhibit: var(--flag-1);
+  --color-exhibit-ink: var(--on-flag);
+  --color-exhibit-wash: var(--press);
+  --color-ok: var(--print);
+  --color-warn: var(--print);
+  --color-bad: var(--red);
+  --color-sheet: #ffffff;
+  --color-sheet-ink: #16181a;
+  --color-sheet-muted: #59626a;
+  --color-rule: var(--edge);
+  --color-rail: var(--desk);
+  --color-rail-raised: var(--press);
+  --color-rail-foreground: var(--desk-ink);
+  --color-rail-muted: var(--desk-quiet);
+  --color-rail-rule: var(--edge);
+  --color-rail-ok: var(--desk-quiet);
+  --color-rail-bad: var(--red);
+  /* END LEGACY */
 }
 
 :root {
-  --radius: 0.25rem;
+  color-scheme: light;
 
-  --background: #f3f4f1;
-  --foreground: #16191f;
-  --paper: #fbfbf9;
-  --card: #fbfbf9;
-  --card-foreground: #16191f;
-  --popover: #fbfbf9;
-  --popover-foreground: #16191f;
+  --desk: #d8dfe3;
+  --desk-ink: #171b1f;
+  --desk-quiet: #47535c;
+  --paper: #ffffff;
+  --print: #16181a;
+  --quiet: #59626a;
+  --line: #dde2e5;
+  --edge: #84919a;
+  --pen: #1b3fb5;
+  --on-pen: #ffffff;
+  --red: #b8141f;
+  /* A surface under the pointer, on the desk and on paper alike. */
+  --press: rgb(23 40 54 / 0.08);
+  --press-more: rgb(23 40 54 / 0.14);
+  --sheet-shadow: 0 1px 1.5px rgb(18 32 42 / 0.22);
 
-  --primary: #16191f;
-  --primary-foreground: #f8f8f6;
-  --secondary: #e7e9e3;
-  --secondary-foreground: #16191f;
-  --muted: #e9eae5;
-  --muted-foreground: #565d67;
-  --accent: #e7e9e3;
-  --accent-foreground: #16191f;
-  --destructive: #b4432f;
-
-  --border: #d6d8d1;
-  --rule: #c6c9c0;
-  --input: #c6c9c0;
-  --ring: #16191f;
-
-  --exhibit: #f2cf3a;
-  --exhibit-ink: #16191f;
-  --exhibit-wash: #fbf0bd;
-  --ok: #2b6a4c;
-  --warn: #8a5d0b;
-  --bad: #b4432f;
-  /* Legacy evidence accent: now the verified/ready ink. */
-  --rag: #2b6a4c;
-
-  /* A printed page: stays paper-white in both themes. */
-  --sheet: #ffffff;
-  --sheet-ink: #2b2f36;
-  --sheet-muted: #5b616b;
-
-  --rail: #1d2b3a;
-  --rail-raised: #263a4e;
-  --rail-foreground: #eef1f4;
-  --rail-muted: #9eabb9;
-  --rail-rule: #2f4256;
-  --rail-ok: #8fd1a8;
-  --rail-bad: #f3a08e;
+  --flag-1: #ffd233;
+  --flag-2: #ff9cc2;
+  --flag-3: #86dc7c;
+  --flag-4: #ffa552;
+  --flag-5: #74d3dc;
+  --flag-6: #c9a4f5;
+  --flag-7: #d3e04a;
+  --flag-8: #e2b48c;
+  /* A source that is no longer there. */
+  --flag-none: #b3bfc6;
+  --on-flag: #16181a;
+  --marker: 42%;
 }
 
 .dark {
-  --background: #111418;
-  --foreground: #e6e8eb;
-  --paper: #171b20;
-  --card: #171b20;
-  --card-foreground: #e6e8eb;
-  --popover: #1b2026;
-  --popover-foreground: #e6e8eb;
+  color-scheme: dark;
 
-  --primary: #e6e8eb;
-  --primary-foreground: #111418;
-  --secondary: #222830;
-  --secondary-foreground: #e6e8eb;
-  --muted: #1f242b;
-  --muted-foreground: #9aa3ae;
-  --accent: #222830;
-  --accent-foreground: #e6e8eb;
-  --destructive: #ec7a64;
+  --desk: #14181c;
+  --desk-ink: #e8ebed;
+  --desk-quiet: #9aa6af;
+  --paper: #22282e;
+  --print: #e9ebec;
+  --quiet: #a4aeb6;
+  --line: #39424a;
+  --edge: #74818b;
+  --pen: #a3bbff;
+  --on-pen: #14181c;
+  --red: #ff8d86;
+  --press: rgb(214 230 242 / 0.09);
+  --press-more: rgb(214 230 242 / 0.16);
+  --sheet-shadow: 0 1px 2px rgb(0 0 0 / 0.5);
 
-  --border: #2a3038;
-  --rule: #353c45;
-  --input: #3a424c;
-  --ring: #e6e8eb;
-
-  --exhibit: #f2cf3a;
-  --exhibit-ink: #16191f;
-  --exhibit-wash: #3a3216;
-  --ok: #79c79c;
-  --warn: #e3b04b;
-  --bad: #ec7a64;
-  --rag: #79c79c;
-
-  --sheet: #f7f7f4;
-  --sheet-ink: #2b2f36;
-  --sheet-muted: #5b616b;
-
-  --rail: #172331;
-  --rail-raised: #213245;
-  --rail-foreground: #e6e8eb;
-  --rail-muted: #93a1b0;
-  --rail-rule: #273a4e;
-  --rail-ok: #8fd1a8;
-  --rail-bad: #f3a08e;
+  --flag-1: #f2c230;
+  --flag-2: #f08db6;
+  --flag-3: #74c96d;
+  --flag-4: #f09543;
+  --flag-5: #5fc3cd;
+  --flag-6: #b993ea;
+  --flag-7: #bccb3c;
+  --flag-8: #cf9f76;
+  --flag-none: #7b8790;
+  --marker: 30%;
 }
+
+/* The colour of a document. Everything below it that shows the document uses --f, and --wash where the marker went over text. */
+[data-flag] {
+  --f: var(--flag-none);
+  --wash: color-mix(in srgb, var(--f) var(--marker), var(--paper));
+}
+[data-flag="1"] { --f: var(--flag-1); }
+[data-flag="2"] { --f: var(--flag-2); }
+[data-flag="3"] { --f: var(--flag-3); }
+[data-flag="4"] { --f: var(--flag-4); }
+[data-flag="5"] { --f: var(--flag-5); }
+[data-flag="6"] { --f: var(--flag-6); }
+[data-flag="7"] { --f: var(--flag-7); }
+[data-flag="8"] { --f: var(--flag-8); }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    border-color: var(--line);
+    scrollbar-width: thin;
+    scrollbar-color: var(--edge) transparent;
   }
 
   html {
@@ -186,19 +186,23 @@
   }
 
   body {
-    @apply bg-background text-foreground;
     min-width: 320px;
-    font-feature-settings: "ss01" 0, "cv11" 1;
+    background: var(--desk);
+    color: var(--desk-ink);
+    font-family: var(--font-sans);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
   }
 
   ::selection {
-    background: var(--exhibit);
-    color: var(--exhibit-ink);
+    background: var(--pen);
+    color: var(--on-pen);
   }
 
+  /* What the person writes is written with their pen. */
   input,
   textarea {
-    caret-color: var(--foreground);
+    caret-color: var(--pen);
   }
 
   a {
@@ -206,30 +210,28 @@
     text-decoration-thickness: 1px;
   }
 
-  /* Locators, counts and stamps line up as columns. */
-  .font-mono,
-  .tabular-nums {
-    font-variant-numeric: tabular-nums slashed-zero;
+  button:not(:disabled),
+  summary,
+  [role="tab"] {
+    cursor: pointer;
   }
-}
 
-:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-/* Programmatic focus targets (dialog titles, landmarks) are not controls: no ring. */
-[tabindex="-1"]:focus-visible {
-  outline: none;
-}
-.rail-surface :focus-visible {
-  outline-color: var(--exhibit);
-}
-button,
-a,
-input,
-select,
-textarea {
-  touch-action: manipulation;
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    touch-action: manipulation;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--pen);
+    outline-offset: 2px;
+  }
+  /* Programmatic focus targets (dialog titles, landmarks) are not controls: no ring. */
+  [tabindex="-1"]:focus-visible {
+    outline: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -243,263 +245,396 @@ textarea {
   }
 }
 
-/* Scrollbars, themed from the palette. */
-.scrollbar-none {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-}
-.scrollbar-none::-webkit-scrollbar {
-  display: none;
-}
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--rule) transparent;
-}
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: var(--rule);
-  border-radius: 4px;
-  border: 2px solid transparent;
-  background-clip: padding-box;
-}
-::-webkit-scrollbar-thumb:hover {
-  background-color: var(--muted-foreground);
-}
-.rail-surface * {
-  scrollbar-color: var(--rail-rule) transparent;
-}
+@layer components {
+  /* ------------------------------------------------------------------- Paper */
+  .sheet {
+    background: var(--paper);
+    color: var(--print);
+    border-radius: 2px;
+    box-shadow: var(--sheet-shadow);
+  }
 
-/* ---------------------------------------------------------------- Exhibit tag
- * The signature move: a citation is a small exhibit sticker. Hit area grows to 44px without
- * disturbing the line it sits in.
- */
-.exhibit-tag {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25em;
-  margin-inline: 0.15em;
-  padding: 0.05em 0.4em;
-  border-radius: 2px;
-  background: var(--exhibit);
-  color: var(--exhibit-ink);
-  font-family: var(--font-mono);
-  font-size: max(0.72em, 11px);
-  font-weight: 600;
-  line-height: 1.5;
-  letter-spacing: 0.02em;
-  vertical-align: 0.12em;
-  text-decoration: none;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    box-shadow 160ms var(--ease-out-quint),
-    transform 160ms var(--ease-out-quint);
-}
-.exhibit-tag::before {
-  content: "";
-  position: absolute;
-  inset: -12px -6px;
-}
-.exhibit-tag:hover {
-  box-shadow: 0 0 0 1.5px var(--exhibit-ink);
-}
-.exhibit-tag:active {
-  transform: translateY(0.5px);
-}
-.exhibit-tag[data-state="open"],
-.exhibit-tag[data-active="true"] {
-  box-shadow: 0 0 0 1.5px var(--exhibit-ink);
-}
-/* A passage that was read but is not cited: the same sticker without the yellow. */
-.exhibit-tag-quiet {
-  background: transparent;
-  color: var(--muted-foreground);
-  box-shadow: inset 0 0 0 1px var(--rule);
-}
-.exhibit-tag-quiet:hover {
-  color: var(--foreground);
-  box-shadow: inset 0 0 0 1px currentColor;
-}
+  /* The page of a document. It stays white in both themes, and so does the marker on it. */
+  .original {
+    --paper: #ffffff;
+    --print: #16181a;
+    --quiet: #59626a;
+    --marker: 42%;
+    --wash: color-mix(in srgb, var(--f) var(--marker), var(--paper));
+    background: var(--paper);
+    color: var(--print);
+    border-radius: 2px;
+    box-shadow: var(--sheet-shadow);
+  }
 
-/* A status stamp: mono caps in a 1px frame. Colour follows meaning. */
-.stamp {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35em;
-  padding: 0.1em 0.45em;
-  border: 1px solid currentColor;
-  border-radius: 2px;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 1.5;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
+  /* What the person wrote, in their pen. */
+  .asked {
+    font-family: var(--font-serif);
+    font-size: 1.4375rem;
+    line-height: 1.3;
+    letter-spacing: -0.003em;
+    color: var(--pen);
+    text-wrap: pretty;
+    overflow-wrap: anywhere;
+  }
 
-/* The highlighted passage inside the evidence viewer. Never colour-only: it carries an underline. */
-.passage-mark {
-  background: var(--exhibit);
-  color: var(--exhibit-ink);
-  box-shadow: 0 2px 0 var(--exhibit-ink);
-  border-radius: 1px;
-  padding: 0 0.1em;
-}
+  /* Several paragraphs pasted into the question box are read, not announced. */
+  .asked-long {
+    font-size: 1.0625rem;
+    line-height: 1.55;
+  }
 
-/* Answer prose: a filed brief, not a chat bubble. */
-.answer-prose {
-  font-size: 15.5px;
-  line-height: 1.7;
-  color: var(--foreground);
-  overflow-wrap: anywhere;
+  /* ------------------------------------------------------------------- Flags */
+  /* The number of a passage, in the text. The hit area is larger than the chip and leaves the line alone. */
+  .tag {
+    position: relative;
+    display: inline-block;
+    min-width: 16px;
+    padding: 0 4px;
+    border-radius: 1.5px;
+    background: var(--f, var(--flag-none));
+    color: var(--on-flag);
+    font: 600 11px/15px var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background-color 150ms;
+  }
+  .tag::before {
+    content: "";
+    position: absolute;
+    inset: -14px -10px;
+  }
+  /* Read, but not cited: the number without the colour. */
+  .tag-plain {
+    background: none;
+    box-shadow: inset 0 0 0 1px var(--edge);
+    color: var(--quiet);
+  }
+  .tag-plain:hover {
+    background: var(--f, var(--flag-none));
+    box-shadow: none;
+    color: var(--on-flag);
+  }
+
+  /* The word joiners keep the last word, the tag and the full stop on one line. */
+  .cite {
+    white-space: nowrap;
+  }
+  .cite::before,
+  .cite::after {
+    content: "\2060";
+  }
+  .cite .tag {
+    top: -2px;
+    margin-left: 1px;
+  }
+
+  /*
+   * A flag on the edge of a sheet: a clear film on the paper, the colour outside. It has no `top`, so it stands at the height of
+   * the words it was written behind, and its `right` counts from the sheet, the only positioned element around it.
+   */
+  .flag {
+    position: absolute;
+    right: calc(-1 * var(--flag-out, 30px));
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    width: calc(var(--flag-out, 30px) + 12px);
+    height: 21px;
+    padding-left: 12px;
+    margin-top: 2px;
+    border-radius: 0 1.5px 1.5px 0;
+    background: linear-gradient(90deg, color-mix(in srgb, var(--f) 42%, transparent) 12px, var(--f) 12px);
+    color: var(--on-flag);
+    font: 600 12px/21px var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    user-select: none;
+    translate: 0 var(--down, 0);
+    transition: translate 120ms var(--ease-out-quint);
+    forced-color-adjust: none;
+  }
+  .flag[data-n]::before {
+    content: attr(data-n);
+  }
+  /* A tick: the sentence was checked against this passage and stands. */
+  .claim[data-status="VERIFIED"] .flag::after,
+  .flag[data-checked]::after {
+    content: "";
+    width: 7px;
+    height: 4px;
+    border: solid currentColor;
+    border-width: 0 0 1.6px 1.6px;
+    transform: translateY(-1.5px) rotate(-47deg);
+  }
+  .claim:hover .flag,
+  .cite:is(:hover, :focus-within, [data-lit]) .flag {
+    translate: 8px var(--down, 0);
+  }
+  /* While an answer is written, each flag comes out from under its sheet. */
+  @starting-style {
+    [data-streaming] .flag {
+      translate: -24px var(--down, 0);
+    }
+  }
+
+  /* The same flag at the other end: on the left edge of the passage or the original page. */
+  .flag-left {
+    right: auto;
+    left: calc(-1 * var(--flag-out, 26px));
+    width: calc(var(--flag-out, 26px) + 12px);
+    padding: 0 12px 0 0;
+    margin-top: 0;
+    border-radius: 1.5px 0 0 1.5px;
+    background: linear-gradient(270deg, color-mix(in srgb, var(--f) 42%, transparent) 12px, var(--f) 12px);
+  }
+  li[data-lit] > .flag-left {
+    translate: -5px 0;
+  }
+
+  /* A source in a list: its flag hangs on the left edge of the desk or of the sheet. */
+  .source-flag {
+    position: absolute;
+    left: 0;
+    top: 11px;
+    width: 10px;
+    height: 18px;
+    border-radius: 0 1.5px 1.5px 0;
+    background: var(--f);
+    transition: width 120ms var(--ease-out-quint);
+    forced-color-adjust: none;
+  }
+  .source-flag[data-cited] {
+    width: 18px;
+  }
+  [data-lit] > .source-flag {
+    width: 22px;
+  }
+
+  /* The marker: over the words that decide. Never colour alone, the flag beside it carries the number. */
+  .marked {
+    background: var(--wash, color-mix(in srgb, var(--flag-1) var(--marker), var(--paper)));
+    color: var(--print);
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+    padding: 1px 0;
+  }
+
+  /* ------------------------------------------------------------------ Answer */
+  .answer-prose {
+    font-family: var(--font-serif);
+    font-size: 1.0625rem;
+    line-height: 1.62;
+    overflow-wrap: anywhere;
+    hanging-punctuation: first last;
+  }
+  .answer-prose > * + * {
+    margin-top: 0.85em;
+  }
+  .answer-prose :is(h1, h2, h3, h4, h5, h6) {
+    margin-top: 1.5em;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+  .answer-prose > :first-child {
+    margin-top: 0;
+  }
+  .answer-prose h1 { font-size: 1.2em; }
+  .answer-prose h2 { font-size: 1.1em; }
+  .answer-prose :is(h3, h4, h5, h6) { font-size: 1em; }
+  .answer-prose :is(ul, ol) { padding-left: 1.3em; }
+  .answer-prose ul { list-style: disc; }
+  .answer-prose ol { list-style: decimal; }
+  .answer-prose li + li,
+  .answer-prose li > :is(ul, ol) { margin-top: 0.35em; }
+  .answer-prose li > p + p { margin-top: 0.5em; }
+  .answer-prose li::marker { color: var(--quiet); font-variant-numeric: tabular-nums; }
+  .answer-prose strong { font-weight: 600; }
+  .answer-prose a { color: var(--pen); text-decoration: underline; }
+  .answer-prose code {
+    padding: 0.1em 0.3em;
+    border-radius: 2px;
+    background: var(--press);
+    font-family: var(--font-mono);
+    font-size: 0.84em;
+  }
+  .answer-prose pre {
+    padding: 12px 14px;
+    border-radius: 2px;
+    background: var(--press);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    line-height: 1.6;
+    overflow-x: auto;
+  }
+  .answer-prose pre code { background: none; padding: 0; font-size: inherit; }
+  .answer-prose blockquote { padding-left: 1.3em; color: var(--quiet); }
+  .answer-prose table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.45;
+    font-variant-numeric: tabular-nums;
+  }
+  .answer-prose :is(th, td) {
+    padding: 8px 16px 8px 0;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+    overflow-wrap: break-word; /* a column is never narrower than its longest word; the table scrolls instead */
+  }
+  .answer-prose th { font-weight: 600; border-bottom-color: var(--edge); }
+
+  /* ------------------------------------------------------ A sentence and its verdict */
+  .claim[data-status="UNSUPPORTED"],
+  .claim[data-status="INVALID_CITATION"] {
+    text-decoration: underline wavy var(--red) 1.2px;
+    text-underline-offset: 4.5px;
+    text-decoration-skip-ink: none;
+  }
+  .claim[data-status="PARTIAL"] {
+    text-decoration: underline dotted var(--print) 1.6px;
+    text-underline-offset: 5px;
+  }
+  .claim[data-status="UNCITED"],
+  .claim[data-status="UNVERIFIED"] {
+    color: var(--quiet);
+  }
+  /* A tag or its flag is pointed at, or was the last thing opened: the marker goes over its sentence, in the colour of the document. */
+  .claim:has(.cite:is(:hover, :focus-within, [data-lit])),
+  tr:has(.cite:is(:hover, :focus-within, [data-lit])) .claim {
+    --wash: color-mix(in srgb, var(--f, var(--flag-none)) var(--marker), var(--paper));
+    background: var(--wash);
+    box-shadow: 0 0 0 2px var(--wash);
+    color: var(--print);
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+  }
+
+  :is(.claim, tr):has(.cite[data-flag="1"]:is(:hover, :focus-within, [data-lit])) { --f: var(--flag-1); }
+  :is(.claim, tr):has(.cite[data-flag="2"]:is(:hover, :focus-within, [data-lit])) { --f: var(--flag-2); }
+  :is(.claim, tr):has(.cite[data-flag="3"]:is(:hover, :focus-within, [data-lit])) { --f: var(--flag-3); }
+  :is(.claim, tr):has(.cite[data-flag="4"]:is(:hover, :focus-within, [data-lit])) { --f: var(--flag-4); }
+  :is(.claim, tr):has(.cite[data-flag="5"]:is(:hover, :focus-within, [data-lit])) { --f: var(--flag-5); }
+  :is(.claim, tr):has(.cite[data-flag="6"]:is(:hover, :focus-within, [data-lit])) { --f: var(--flag-6); }
+  :is(.claim, tr):has(.cite[data-flag="7"]:is(:hover, :focus-within, [data-lit])) { --f: var(--flag-7); }
+  :is(.claim, tr):has(.cite[data-flag="8"]:is(:hover, :focus-within, [data-lit])) { --f: var(--flag-8); }
+
+  .verdict {
+    display: inline-block;
+    margin-left: 0.45em;
+    font: 500 13px/1.3 var(--font-sans);
+    color: var(--quiet);
+    white-space: nowrap;
+  }
+  .verdict[data-status="UNSUPPORTED"],
+  .verdict[data-status="INVALID_CITATION"] {
+    color: var(--red);
+    font-weight: 600;
+  }
+
+  /* A label of the answer that no passage stands behind. */
+  .tag-broken {
+    background: none;
+    box-shadow: inset 0 0 0 1px var(--red);
+    color: var(--red);
+    text-decoration: line-through;
+  }
+
+  /* A question and its answer. The flags need the space at its right. */
+  .sheet-page {
+    --flag-out: 20px;
+    position: relative;
+    margin-right: calc(var(--flag-out) + 6px);
+    padding: 20px 18px 10px;
+    border-radius: 0 2px 2px 0;
+  }
+  @container thread (min-width: 480px) {
+    .sheet-page {
+      --flag-out: 30px;
+      margin-right: calc(var(--flag-out) + 10px);
+      padding: 30px 40px 14px 36px;
+      border-radius: 2px;
+    }
+  }
+  /* Room enough for a margin: the verdicts leave the text and stand beside it, like the remarks of a careful reader. */
+  @container thread (min-width: 660px) {
+    .sheet-page {
+      padding: 36px 164px 16px 46px;
+    }
+    /* What is not the answer itself uses the margin too. */
+    .answer-foot {
+      margin-right: -118px;
+    }
+    .verdict {
+      position: absolute;
+      right: 18px;
+      width: 112px;
+      margin: 5px 0 0;
+      white-space: normal;
+      translate: 0 var(--down, 0);
+    }
+    td .verdict {
+      margin-top: 0;
+    }
+  }
 }
-.answer-prose > * + * {
-  margin-top: 0.85em;
-}
-.answer-prose h1,
-.answer-prose h2,
-.answer-prose h3,
-.answer-prose h4 {
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  line-height: 1.3;
-  margin-top: 1.4em;
-}
-.answer-prose h1 { font-size: 1.25em; }
-.answer-prose h2 { font-size: 1.15em; }
-.answer-prose h3,
-.answer-prose h4 { font-size: 1em; }
-.answer-prose ul,
-.answer-prose ol {
-  padding-left: 1.25em;
-}
-.answer-prose ul { list-style: disc; }
-.answer-prose ol { list-style: decimal; }
-.answer-prose li + li { margin-top: 0.35em; }
-.answer-prose li::marker { color: var(--muted-foreground); }
-.answer-prose strong { font-weight: 600; }
-.answer-prose a:not(.exhibit-tag) {
-  color: var(--foreground);
-  text-decoration: underline;
-  text-decoration-color: var(--rule);
-}
-.answer-prose a:not(.exhibit-tag):hover {
-  text-decoration-color: var(--foreground);
-}
-.answer-prose code {
-  font-family: var(--font-mono);
-  font-size: 0.86em;
-  background: var(--muted);
-  padding: 0.1em 0.35em;
-  border-radius: 2px;
-}
-.answer-prose pre {
-  font-family: var(--font-mono);
-  font-size: 13px;
-  line-height: 1.6;
-  background: var(--muted);
-  border: 1px solid var(--border);
-  padding: 12px 14px;
-  border-radius: 4px;
-  overflow-x: auto;
-}
-.answer-prose pre code { background: none; padding: 0; }
-.answer-prose blockquote {
-  border-left: 2px solid var(--rule);
-  padding-left: 1em;
-  color: var(--muted-foreground);
-}
-.answer-prose table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 14px;
-}
-.answer-prose th,
-.answer-prose td {
-  border-bottom: 1px solid var(--border);
-  padding: 6px 8px;
-  text-align: left;
-  vertical-align: top;
-  overflow-wrap: break-word; /* a column is never narrower than its longest word; the table scrolls instead */
-}
-.answer-prose th { font-weight: 600; }
 
 /* ---------------------------------------------------------------- Motion
- * One authored moment: a filed entry settles into place (rise + unblur). Everything is visible by default.
+ * Only as the answer to an action, 200 ms at most.
  */
-@keyframes file-in {
+@keyframes lay-down {
   from {
     opacity: 0;
-    transform: translateY(6px);
-    filter: blur(2px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-    filter: none;
+    transform: translateY(10px);
   }
 }
-.animate-file-in {
-  animation: file-in 420ms var(--ease-out-quint) both;
+.lay-down {
+  animation: lay-down 180ms var(--ease-out-quint);
 }
 
-@keyframes caret-blink {
+@keyframes appear {
+  from { opacity: 0; }
+}
+@keyframes disappear {
+  to { opacity: 0; }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+[data-slot="dialog-overlay"] { animation: appear 140ms ease-out; }
+[data-slot="dialog-content"] { animation: rise 180ms var(--ease-out-quint); }
+[data-slot="dialog-overlay"][data-state="closed"],
+[data-slot="dialog-content"][data-state="closed"] { animation: disappear 100ms ease-in forwards; }
+
+/* The place where the next word will stand. */
+@keyframes caret {
   50% { opacity: 0; }
 }
-.streaming-caret::after {
+.caret::after,
+[data-streaming] > :last-child:not(ul, ol, div)::after,
+[data-streaming] > :is(ul, ol):last-child > li:last-child::after {
   content: "";
   display: inline-block;
-  width: 0.5em;
-  height: 1.05em;
-  margin-left: 2px;
-  vertical-align: -0.15em;
-  background: var(--foreground);
-  animation: caret-blink 1s steps(1) infinite;
+  width: 2px;
+  height: 1.1em;
+  margin-left: 3px;
+  vertical-align: -0.18em;
+  background: currentColor;
+  animation: caret 1s steps(1) infinite;
 }
 
-/* Indeterminate scan bar for in-flight retrieval. */
-@keyframes scan {
-  from { transform: translateX(-100%); }
-  to { transform: translateX(300%); }
-}
-.scan-bar {
-  position: relative;
-  overflow: hidden;
-  height: 2px;
-  background: var(--border);
-}
-.scan-bar::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  width: 33%;
-  background: var(--foreground);
-  animation: scan 1.1s var(--ease-out-quint) infinite;
-}
-
-/* Legacy utility names kept for secondary screens; now restrained. */
-.animate-fade-up,
-.animate-scale-in,
-.animate-slide-in-left {
-  animation: file-in 420ms var(--ease-out-quint) both;
-}
-@keyframes stagger-in {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: none; }
-}
-.hover-lift { transition: background-color 150ms ease, border-color 150ms ease; }
-.glow-hover { transition: border-color 150ms ease; }
-.glow-hover:hover { border-color: var(--foreground); }
-
-/* Smooth theme transitions (toggled by next-themes) */
-html.transitioning * {
-  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease !important;
+/* Forced colours: surfaces lose their fill, so sheets and tags get an edge. */
+@media (forced-colors: active) {
+  .sheet,
+  .tag {
+    border: 1px solid;
+  }
 }

@@ -59,8 +59,8 @@ export default function Ragchatbot() {
   };
 
   return (
-    <div className="flex h-full flex-col bg-background">
-      <ThreadHeader title="New question" />
+    <div className="flex h-full flex-col">
+      <ThreadHeader title="New question" revealTitle={false} />
       <Thread
         messages={messages}
         status={status}

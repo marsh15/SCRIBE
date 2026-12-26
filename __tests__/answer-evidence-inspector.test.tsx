@@ -49,7 +49,7 @@ describe("answer evidence inspector", () => {
     expand(el.querySelector("details")!);
     const list = el.querySelector('ul[aria-label="Retrieved evidence"]')!;
     expect([...list.querySelectorAll("p, li li")].map((line) => line.textContent)).toEqual(["Lease.pdf", "Page 1[E1][E2]", "Page 2[E3]", "notes.md", "[E4]"]);
-    expect([...list.querySelectorAll("button:not(.exhibit-tag-quiet)")].map((b) => b.textContent)).toEqual(["[E2]"]);
+    expect([...list.querySelectorAll("button:not(.tag-plain)")].map((b) => b.textContent)).toEqual(["[E2]"]);
     // The bullets, indents and heading sizes of the answer's text are not for the inspector.
     expect([...el.querySelectorAll(".answer-prose")].map((prose) => prose.textContent)).toEqual(["The rent is due monthly [E2]."]);
   });

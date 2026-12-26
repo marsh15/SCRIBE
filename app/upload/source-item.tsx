@@ -151,7 +151,7 @@ export function SourceItem({
         {versionsOpen && versions}
       </div>
 
-      <ConfirmDelete tone="page" label={`Remove ${file.name}`} onConfirm={onDelete} />
+      <ConfirmDelete always label={`Remove ${file.name}`} onConfirm={onDelete} />
     </li>
   );
 }

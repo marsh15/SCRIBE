@@ -129,7 +129,7 @@ function ListFooter<T>({ state, empty, noun }: { state: PagedState<T>; empty: st
   if (state.nextOffset === null) return null;
   return (
     <Button
-      variant="outline"
+      variant="secondary"
       className="mt-3 min-h-11 rounded-sm px-4 text-sm"
       onClick={state.loadMore}
       disabled={state.loading}
@@ -290,7 +290,7 @@ export function ChunksPanel({
         {KINDS.map((k) => (
           <Button
             key={k.id}
-            variant={kind === k.id ? "secondary" : "ghost"}
+            variant={kind === k.id ? "secondary" : "link"}
             aria-pressed={kind === k.id}
             className="min-h-11 rounded-sm px-3 text-sm"
             onClick={() => setKind(k.id)}

@@ -155,7 +155,7 @@ export function MigrationDashboard() {
                     <div key={failure.sourceId} className="rounded-sm border border-destructive/30 bg-card p-4">
                       <p className="text-sm">{failure.name} · {failure.stage}{failure.errorCode ? ` · ${failure.errorCode}` : ""}</p>
                       {failure.lastError && <p className="mt-1 text-xs text-muted-foreground">{failure.lastError}</p>}
-                      <Button className="mt-3" variant="outline" size="sm" onClick={() => void retry(failure.sourceId)} disabled={retrying === failure.sourceId}>
+                      <Button className="mt-3" variant="secondary" size="sm" onClick={() => void retry(failure.sourceId)} disabled={retrying === failure.sourceId}>
                         {retrying === failure.sourceId ? <Loader2 className="mr-2 h-3 w-3 animate-spin" /> : <RotateCcw className="mr-2 h-3 w-3" />}
                         Retry
                       </Button>

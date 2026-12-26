@@ -2,17 +2,12 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import {
-  FileSpreadsheet,
-  FileText,
-  File as FileIcon,
-  Plus,
-  RotateCcw,
-  X,
-} from "lucide-react";
+import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ConfirmDelete, ConfirmDeleteAll } from "@/components/confirm-delete";
-import { ScribeMark } from "@/components/scribe-mark";
+import { ScribeName } from "@/components/scribe-mark";
+import { useFlag } from "@/components/source-flag";
+import { Button } from "@/components/ui/button";
 
 export type SidebarFile = {
   id: number;
@@ -28,53 +23,24 @@ export type SidebarChat = {
   title: string;
 };
 
-type StatusTone = "ok" | "busy" | "bad" | "idle";
-
-const STATUS_COPY: Record<string, { label: string; tone: StatusTone; description: string }> = {
-  ready: { label: "Ready", tone: "ok", description: "Indexed and searchable" },
-  processing: { label: "Indexing", tone: "busy", description: "Being read and indexed" },
-  queued: { label: "Queued", tone: "idle", description: "Waiting to be indexed" },
-  uploading: { label: "Uploading", tone: "idle", description: "Upload in progress" },
-  retrying: { label: "Retrying", tone: "busy", description: "Indexing failed once and is being retried" },
-  failed: { label: "Failed", tone: "bad", description: "Indexing failed; open the source for details" },
-  removing: { label: "Removing", tone: "idle", description: "Being deleted" },
+const STATUS_COPY: Record<string, { label: string; description: string }> = {
+  ready: { label: "Ready", description: "Indexed and searchable" },
+  processing: { label: "Indexing", description: "Being read and indexed" },
+  queued: { label: "Queued", description: "Waiting to be indexed" },
+  uploading: { label: "Uploading", description: "Upload in progress" },
+  retrying: { label: "Retrying", description: "Indexing failed once and is being retried" },
+  failed: { label: "Failed", description: "Indexing failed; open the source for details" },
+  removing: { label: "Removing", description: "Being deleted" },
 };
 
-const TONE_CLASS: Record<StatusTone, string> = {
-  ok: "text-rail-ok",
-  busy: "text-rail-foreground",
-  bad: "text-rail-bad",
-  idle: "text-rail-muted",
-};
-
-export function sourceStatus(status: string | undefined) {
-  return STATUS_COPY[status ?? "ready"] ?? { label: status ?? "Unknown", tone: "idle" as const, description: status ?? "" };
+function sourceStatus(status: string | undefined) {
+  return STATUS_COPY[status ?? "ready"] ?? { label: status ?? "Unknown", description: status ?? "" };
 }
 
-function extensionOf(name: string) {
-  const ext = name.includes(".") ? name.split(".").pop() : "";
-  return (ext ?? "").toUpperCase().slice(0, 4);
-}
-
-function FileGlyph({ type, name }: { type: string; name: string }) {
-  const ext = name.split(".").pop()?.toLowerCase();
-  const className = "size-4 shrink-0 text-rail-muted";
-  if (type === "application/pdf" || ext === "pdf" || ext === "docx" || ext === "md" || ext === "txt") {
-    return <FileText className={className} aria-hidden="true" />;
-  }
-  if (type === "text/csv" || ext === "csv" || ext === "xlsx") {
-    return <FileSpreadsheet className={className} aria-hidden="true" />;
-  }
-  return <FileIcon className={className} aria-hidden="true" />;
-}
-
-function SectionHeading({ id, children, count, action }: { id: string; children: ReactNode; count?: number; action?: ReactNode }) {
+function SectionHeading({ id, children, action }: { id: string; children: ReactNode; action?: ReactNode }) {
   return (
-    <div className="flex h-9 items-center justify-between px-3">
-      <h2 id={id} className="flex items-baseline gap-2 text-xs font-semibold text-rail-muted">
-        {children}
-        {count !== undefined && <span className="font-mono text-[11px] font-medium text-rail-muted/80">{count}</span>}
-      </h2>
+    <div className="flex min-h-11 items-center justify-between pl-[26px] pr-2">
+      <h2 id={id} className="font-semibold">{children}</h2>
       {action}
     </div>
   );
@@ -97,10 +63,12 @@ export type SidebarViewProps = {
   /** Sources whose status changed since the user last looked. Cleared when the row is visited. */
   changedFileIds?: ReadonlySet<number>;
   onSeenFile?: (id: number) => void;
+  /** The sources that the latest answer cites. */
+  citedSources?: ReadonlySet<number>;
   onDeleteFiles: (ids: number[]) => void;
   onDeleteChat: (id: string) => void;
   canViewEval?: boolean;
-  /** Header controls (theme toggle). */
+  /** Beside the name (theme toggle). */
   headerActions?: ReactNode;
   /** Account row (Clerk user button etc.). */
   account?: ReactNode;
@@ -120,6 +88,7 @@ export function SidebarView({
   removingChats,
   changedFileIds,
   onSeenFile,
+  citedSources,
   onDeleteFiles,
   onDeleteChat,
   canViewEval,
@@ -127,144 +96,106 @@ export function SidebarView({
   account,
   onResetLayout,
 }: SidebarViewProps) {
+  const flagOf = useFlag();
   const readyCount = files.filter((file) => (file.status ?? "ready") === "ready").length;
   const removable = files.filter((file) => !removingFiles?.has(file.id));
 
   return (
-    <div className="rail-surface flex h-full flex-col bg-rail text-rail-foreground">
-      <div className="flex h-14 shrink-0 items-center justify-between gap-2 pl-4 pr-2">
-        <Link
-          href="/"
-          className="flex min-h-11 items-center gap-2.5 rounded-sm text-[15px] font-semibold tracking-[-0.01em] text-rail-foreground"
-          aria-label="Scribe home"
-        >
-          <ScribeMark className="size-6" />
-          Scribe
+    <div className="flex h-full flex-col">
+      <div className="flex h-14 shrink-0 items-center justify-between pl-[26px] pr-1.5 lg:mt-1.5">
+        <Link href="/" aria-label="Scribe home" className="flex min-h-11 items-center rounded-sm">
+          <ScribeName />
         </Link>
-        <div className="flex items-center">{headerActions}</div>
+        {headerActions}
       </div>
 
-      <div className="shrink-0 px-3 pb-3">
-        <Link
-          href="/chat"
-          className="flex h-10 items-center gap-2 rounded-md bg-rail-foreground px-3 text-sm font-semibold text-rail transition-colors hover:bg-white active:translate-y-px"
-        >
-          <Plus className="size-4" aria-hidden="true" />
-          New question
-        </Link>
-      </div>
-
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-4">
-        <section aria-labelledby="rail-sources" className="px-1">
+      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pb-4 pt-1">
+        <section aria-labelledby="rail-sources">
           <SectionHeading
             id="rail-sources"
-            count={files.length}
             action={
-              <Link
-                href="/upload"
-                className="relative flex h-8 items-center gap-1 rounded-sm px-2 text-xs font-medium text-rail-muted transition-colors before:absolute before:-inset-1.5 before:content-[''] hover:bg-rail-raised hover:text-rail-foreground"
-              >
-                <Plus className="size-3.5" aria-hidden="true" />
-                Add
-              </Link>
+              <Button asChild variant="link" size="sm">
+                <Link href="/upload">Add</Link>
+              </Button>
             }
           >
             Sources
           </SectionHeading>
 
           {notice && (
-            <div role="alert" className="mx-2 mb-2 flex items-start justify-between gap-2 rounded-md border border-rail-bad/50 px-3 py-2 text-xs leading-5 text-rail-foreground">
-              <span className="min-w-0">{notice}</span>
+            <div role="alert" className="mb-2 flex items-start justify-between gap-1 pl-[26px] pr-2 font-medium text-red">
+              <span className="min-w-0 py-1 [overflow-wrap:anywhere]">{notice}</span>
               {onDismissNotice && (
                 <button
                   type="button"
                   aria-label="Dismiss message"
-                  className="relative -my-0.5 grid size-6 shrink-0 place-items-center rounded-sm text-rail-muted before:absolute before:-inset-2.5 before:content-[''] hover:bg-rail-raised"
+                  className="relative grid size-7 shrink-0 place-items-center rounded-md before:absolute before:-inset-2 before:content-[''] hover:bg-press"
                   onClick={onDismissNotice}
                 >
-                  <X className="size-3.5" aria-hidden="true" />
+                  <X className="size-4" aria-hidden="true" />
                 </button>
               )}
             </div>
           )}
           {loaded && loadError && (
-            <div role="alert" className="mx-2 mb-2 rounded-md border border-rail-bad/50 px-3 py-2 text-xs leading-5 text-rail-foreground">
-              <p>{loadError}{files.length > 0 ? " The list may be out of date." : ""}</p>
+            <div role="alert" className="mb-2 pl-[26px] pr-3">
+              <p className="font-medium text-red">{loadError}{files.length > 0 ? " The list may be out of date." : ""}</p>
               {onRetryLoad && (
-                <button
-                  type="button"
-                  className="relative mt-1 font-medium underline underline-offset-2 before:absolute before:-inset-x-2 before:-inset-y-3 before:content-['']"
-                  onClick={onRetryLoad}
-                >
+                <Button type="button" variant="link" size="sm" className="-ml-2.5" onClick={onRetryLoad}>
                   Try again
-                </button>
+                </Button>
               )}
             </div>
           )}
-          {!loaded ? (
-            <div className="space-y-1 px-2" aria-hidden="true">
-              {[72, 56, 64].map((width) => (
-                <div key={width} className="flex h-11 items-center gap-2.5 px-2">
-                  <div className="size-4 rounded-sm bg-rail-raised" />
-                  <div className="h-2.5 rounded-sm bg-rail-raised" style={{ width: `${width}%` }} />
-                </div>
-              ))}
-            </div>
-          ) : files.length === 0 && loadError ? null : files.length === 0 ? (
-            <div className="mx-2 rounded-md border border-dashed border-rail-rule px-3 py-4">
-              <p className="text-sm text-rail-foreground">No sources yet</p>
-              <p className="mt-1 text-xs leading-5 text-rail-muted">Add a PDF, Word file, Markdown, or CSV. Answers can only cite what is here.</p>
-              <Link
-                href="/upload"
-                className="mt-3 inline-flex h-9 items-center gap-1.5 rounded-sm border border-rail-rule px-3 text-xs font-medium text-rail-foreground hover:bg-rail-raised"
-              >
-                <Plus className="size-3.5" aria-hidden="true" /> Add a source
-              </Link>
+          {!loaded || (files.length === 0 && loadError) ? null : files.length === 0 ? (
+            <div className="pl-[26px] pr-4">
+              <p>No sources yet</p>
+              <p className="mt-0.5 text-desk-quiet">Add a PDF, a Word file, Markdown, text or CSV. Answers can only cite what is here.</p>
             </div>
           ) : (
-            <ul className="space-y-px px-1">
+            <ul>
               {files.map((file) => {
                 const removing = removingFiles?.has(file.id) ?? false;
-                const meta = sourceStatus(removing ? "removing" : file.status);
+                const status = removing ? "removing" : (file.status ?? "ready");
+                const meta = sourceStatus(status);
                 const changed = changedFileIds?.has(file.id) ?? false;
                 const progress =
-                  meta.tone === "busy" && file.jobExpectedChunks
+                  (status === "processing" || status === "retrying") && file.jobExpectedChunks
                     ? Math.min(99, Math.round(((file.jobEmbeddedChunks ?? 0) / file.jobExpectedChunks) * 100))
                     : null;
                 return (
                   <li
                     key={file.id}
                     inert={removing}
-                    className="group relative flex items-center gap-1 rounded-md pr-1 transition-[background-color,opacity] duration-150 hover:bg-rail-raised focus-within:bg-rail-raised inert:opacity-60"
+                    data-flag={status === "ready" ? flagOf(file.id) : 0}
+                    data-source={file.id}
+                    className="group relative flex items-center gap-1 pr-2 transition-[background-color,opacity] duration-100 focus-within:bg-press hover:bg-press inert:opacity-55 data-lit:bg-press"
                     onMouseEnter={changed ? () => onSeenFile?.(file.id) : undefined}
                   >
+                    {/* The flag sits on the edge of the desk. It stands out further when the latest answer cites this source. */}
+                    <span className="source-flag" data-cited={citedSources?.has(file.id) || undefined} aria-hidden="true" />
                     <Link
                       href={`/files/${file.id}`}
                       onClick={() => onSeenFile?.(file.id)}
                       onFocus={changed ? () => onSeenFile?.(file.id) : undefined}
-                      className="flex min-h-12 min-w-0 flex-1 items-center gap-2.5 rounded-md py-1.5 pl-2.5 outline-offset-[-2px]"
+                      className="flex min-h-10 min-w-0 flex-1 flex-col justify-center py-1.5 pl-[26px] outline-offset-[-2px]"
                     >
-                      <FileGlyph type={file.type} name={file.name} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[13px] leading-5 text-rail-foreground" title={file.name}>
-                          {file.name}
-                        </span>
-                        <span className="mt-0.5 flex items-center gap-2 font-mono text-[11px] leading-4 text-rail-muted">
-                          <span>{extensionOf(file.name) || "FILE"}</span>
-                          <span
-                            className={cn("stamp border-current/50 px-1", TONE_CLASS[meta.tone])}
-                            title={meta.description}
-                          >
-                            {meta.label}
-                            {progress !== null ? ` ${progress}%` : ""}
+                      <span className="block truncate" title={file.name}>
+                        {file.name}
+                      </span>
+                      {/* A source that is ready says nothing. What is under way or has failed is written out. */}
+                      <span
+                        className={cn("text-xs", status === "failed" ? "font-medium text-red" : "text-desk-quiet", status === "ready" && !changed && "sr-only")}
+                        title={meta.description}
+                      >
+                        {meta.label}
+                        {progress !== null ? ` ${progress}%` : ""}
+                        {changed && (
+                          <span className="sr-only">
+                            {" "}
+                            Updated: the status changed since you last looked
                           </span>
-                          {changed && (
-                            <span className="stamp border-dashed px-1 text-rail-foreground">
-                              <span className="sr-only">Status changed since you last looked</span>
-                              <span aria-hidden="true">Updated</span>
-                            </span>
-                          )}
-                        </span>
+                        )}
                       </span>
                     </Link>
                     <ConfirmDelete label={`Delete source ${file.name}`} onConfirm={() => onDeleteFiles([file.id])} />
@@ -275,7 +206,7 @@ export function SidebarView({
           )}
 
           {loaded && removable.length > 1 && (
-            <div className="mt-1 flex items-center justify-between px-3 font-mono text-[11px] text-rail-muted">
+            <div className="flex min-h-10 items-center justify-between pl-[26px] pr-2 text-xs text-desk-quiet">
               <span>
                 {readyCount} of {files.length} searchable
               </span>
@@ -284,35 +215,38 @@ export function SidebarView({
           )}
         </section>
 
-        <section aria-labelledby="rail-questions" className="mt-5 px-1">
-          <SectionHeading id="rail-questions" count={chats.length}>
+        <section aria-labelledby="rail-questions" className="mt-6">
+          <SectionHeading
+            id="rail-questions"
+            action={
+              <Button asChild variant="link" size="sm">
+                <Link href="/chat" aria-label="New question">New</Link>
+              </Button>
+            }
+          >
             Questions
           </SectionHeading>
           {!loaded ? null : chats.length === 0 ? (
-            <p className="px-3 text-xs leading-5 text-rail-muted">Questions you ask are kept here.</p>
+            <p className="pl-[26px] pr-4 text-desk-quiet">Questions you ask are kept here.</p>
           ) : (
-            <ul className="space-y-px px-1">
+            <ul>
               {chats.map((chat) => {
                 const active = activeChatId === chat.id;
                 return (
                   <li
                     key={chat.id}
                     inert={removingChats?.has(chat.id)}
-                    className={cn(
-                      "group relative flex items-center gap-1 rounded-md pr-1 transition-[background-color,opacity] duration-150 inert:opacity-40",
-                      active ? "bg-rail-raised" : "hover:bg-rail-raised/70 focus-within:bg-rail-raised/70",
-                    )}
+                    className="group relative flex items-center gap-1 pr-2 transition-[background-color,opacity] duration-100 focus-within:bg-press hover:bg-press inert:opacity-40"
                   >
-                    {active && <span className="absolute inset-y-2 left-0 w-0.5 rounded-full bg-rail-foreground" aria-hidden="true" />}
                     <Link
                       href={`/chat/${chat.id}`}
                       aria-current={active ? "page" : undefined}
                       className={cn(
-                        "flex min-h-11 min-w-0 flex-1 items-center rounded-md pl-3 text-[13px] leading-5 outline-offset-[-2px]",
-                        active ? "font-medium text-rail-foreground" : "text-rail-foreground/80 hover:text-rail-foreground",
+                        "flex min-h-10 min-w-0 flex-1 items-center py-1.5 pl-[26px] font-serif text-[0.9375rem] outline-offset-[-2px]",
+                        active ? "font-medium text-desk-ink" : "text-pen",
                       )}
                     >
-                      <span className="truncate" title={chat.title || "Untitled question"}>
+                      <span className="line-clamp-2 [overflow-wrap:anywhere]" title={chat.title || "Untitled question"}>
                         {chat.title || "Untitled question"}
                       </span>
                     </Link>
@@ -325,8 +259,8 @@ export function SidebarView({
         </section>
       </div>
 
-      <nav aria-label="Workspace tools" className="shrink-0 border-t border-rail-rule px-2 py-2">
-        <ul className="grid grid-cols-2 gap-px text-[12.5px]">
+      <nav aria-label="Workspace tools" className="shrink-0 pb-1 pl-[26px] pr-3 pt-2 text-xs">
+        <ul className="flex flex-wrap gap-x-4">
           {[
             { href: "/compare", label: "Compare lab" },
             ...(canViewEval ? [{ href: "/eval", label: "Evaluation" }] : []),
@@ -334,29 +268,22 @@ export function SidebarView({
             { href: "/changelog", label: "Changelog" },
           ].map((item) => (
             <li key={item.href}>
-              <Link
-                href={item.href}
-                className="flex min-h-9 items-center rounded-sm px-2 text-rail-muted transition-colors hover:bg-rail-raised hover:text-rail-foreground"
-              >
+              <Link href={item.href} className="flex min-h-8 items-center text-desk-quiet hover:text-desk-ink hover:underline max-lg:min-h-11">
                 {item.label}
               </Link>
             </li>
           ))}
           {onResetLayout && (
-            <li className="hidden lg:block">
-              <button
-                type="button"
-                onClick={onResetLayout}
-                className="flex min-h-9 w-full items-center gap-1.5 rounded-sm px-2 text-left text-rail-muted transition-colors hover:bg-rail-raised hover:text-rail-foreground"
-              >
-                <RotateCcw className="size-3" aria-hidden="true" /> Reset panes
+            <li>
+              <button type="button" onClick={onResetLayout} className="min-h-8 text-desk-quiet hover:text-desk-ink hover:underline">
+                Reset panes
               </button>
             </li>
           )}
         </ul>
       </nav>
 
-      {account && <div className="shrink-0 border-t border-rail-rule px-3 py-2.5">{account}</div>}
+      {account && <div className="shrink-0 pb-3 pl-[26px] pr-2 pt-1">{account}</div>}
     </div>
   );
 }
