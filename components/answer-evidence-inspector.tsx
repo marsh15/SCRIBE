@@ -9,8 +9,14 @@ import { STATUS_META, type VerificationData } from "@/lib/evidence/verification"
 import type { RagToolResult } from "@/lib/rag-types";
 import { AnswerRetrievalDiagnostics } from "@/components/answer-retrieval-diagnostics";
 
-/** A claim is stored in the Markdown of its answer. Here it stands as the answer shows it: without the marks for bold and code, and on one line. */
-const shown = (claim: string) => claim.replace(/<br\s*\/?>/gi, " ").replace(/\*\*([^*]+)\*\*/g, "$1").replace(/`([^`]+)`/g, "$1");
+/**
+ * A claim is stored in the Markdown of its answer. Here it stands as the answer shows it: without the marks for bold and code, and on
+ * one line. What stands in code is text, also `<br>` and `**`. A `**` between two blanks or inside "2**3" marks nothing.
+ */
+const shown = (claim: string) =>
+  claim.replace(/`([^`]+)`|<br\s*\/?>|(?<![\p{L}\p{N}])\*\*(?=\S)|(?<=\S)\*\*(?![\p{L}\p{N}])/giu, (mark: string, code?: string) =>
+    code ?? (mark.startsWith("<") ? " " : ""),
+  );
 
 /** Evidence and claim results belong to this answer, not the latest search in the chat. */
 export function AnswerEvidenceInspector({

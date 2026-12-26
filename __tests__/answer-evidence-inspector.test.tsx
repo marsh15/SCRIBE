@@ -58,6 +58,10 @@ describe("answer evidence inspector", () => {
   it.each([
     ["a row with bold text and a line break", "| Plan | Included |\n|---|---|\n| **Basic** | 25 days<br>Phone support [E1] |", "Basic | 25 days Phone support [E1]"],
     ["code", "Set `LEAVE_DAYS` to **25** [E1].", "Set LEAVE_DAYS to 25 [E1]."],
+    ["marks that stand in code", "Use `<br>` for `src/**/test/**` and `2 ** 3 ** 4` [E1].", "Use <br> for src/**/test/** and 2 ** 3 ** 4 [E1]."],
+    ["bold code", "**Set `LEAVE_DAYS` now**, or **`MAX`** [E1].", "Set LEAVE_DAYS now, or MAX [E1]."],
+    ["a sentence whose bold text goes on in the next", "**The fee is 25 EUR [E1]. It is not refundable [E1].**", "The fee is 25 EUR [E1]."],
+    ["a power", "The product is 2 ** 3 and 2**3 [E1].", "The product is 2 ** 3 and 2**3 [E1]."],
     ["characters that only look like marks", "Leave above 5 * 3 days is > 10 % of #1 [E1].", "Leave above 5 * 3 days is > 10 % of #1 [E1]."],
   ])("lists a claim as the answer shows it: %s", (_case, text, listed) => {
     const claims = splitClaims(text).map((claim) => ({ text: claim.text, status: "VERIFIED" as const, labels: claim.labels }));
