@@ -239,7 +239,8 @@ def main() -> None:
     route_provider_calls(port)
     app = create_app(database_url, os.environ["BLOB_READ_WRITE_TOKEN"], Path(os.environ["LOCAL_STACK_DATA"]),
                      json.loads(os.environ["LOCAL_STACK_CLERK"]), os.environ["LOCAL_STACK_APP_URL"])
-    uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
+    # Next keeps its connections open for 5 idle seconds, which is uvicorn's limit too. A request in that moment met a closed connection.
+    uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning", timeout_keep_alive=60)
 
 
 if __name__ == "__main__":
