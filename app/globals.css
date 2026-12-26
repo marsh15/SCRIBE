@@ -325,6 +325,10 @@
   .keep {
     white-space: nowrap;
   }
+  /* The model writes a blank before each label. A tag stands closer to its word than the next word does. */
+  .keep {
+    word-spacing: -0.13em;
+  }
   .cite::before {
     content: "\2060";
   }
@@ -465,6 +469,11 @@
   }
   .answer-prose > * + * {
     margin-top: 0.85em;
+  }
+  /* Arabic or Hebrew is set from the right, paragraph by paragraph. */
+  .answer-prose :is(p, li, th, td, h1, h2, h3, h4, h5, h6),
+  .asked {
+    unicode-bidi: plaintext;
   }
   .answer-prose :is(h1, h2, h3, h4, h5, h6) {
     margin-top: 1.5em;
@@ -634,6 +643,10 @@
     padding: 20px 18px 10px;
     border-radius: 0 2px 2px 0;
   }
+  /* Only the question stands on it, because the answer failed. */
+  .sheet-page:has(> :only-child) {
+    padding-bottom: 20px;
+  }
   @container thread (min-width: 480px) {
     .sheet-page {
       --flag-out: 30px;
@@ -651,6 +664,10 @@
     /* Without verdicts there is nothing to keep the margin for. */
     .sheet-plain {
       padding-right: 72px;
+    }
+    /* This text is not written before the reader's eyes, so its lines may be balanced as a whole. */
+    .sheet-plain .answer-prose p {
+      text-wrap: pretty;
     }
     /* What is not the answer itself uses the margin too. */
     .answer-foot {

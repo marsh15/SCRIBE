@@ -239,6 +239,17 @@ const KINDS: Array<{ id: ChunkKind; label: string }> = [
   { id: "child", label: "Children" },
 ];
 
+/** The parent of a long section is put together from dozens of blocks. Their places are of use to whoever looks for them, not to the reader. */
+const FEW_SPANS = 4;
+
+const Spans = ({ spans }: { spans: ReactNode[] }) => (
+  <ul className="mt-1 flex flex-wrap gap-x-4 text-xs text-quiet" aria-label="Source spans" data-testid="chunk-spans">
+    {spans.map((span, i) => (
+      <li key={i}>{span}</li>
+    ))}
+  </ul>
+);
+
 function ChunkCard({ chunk, paged }: { chunk: ChunkView; paged: boolean }) {
   const pages = describePages(chunk.spans) ?? (paged ? "page unavailable" : null);
   const spans = chunk.spans.map((span) => describeSpan(span, paged)).filter(Boolean);
@@ -258,12 +269,15 @@ function ChunkCard({ chunk, paged }: { chunk: ChunkView; paged: boolean }) {
           {chunk.excerpt}
           {chunk.contentLength > chunk.excerpt.length ? "…" : ""}
         </p>
-        {spans.length > 0 && (
-          <ul className="mt-1 flex flex-wrap gap-x-4 text-xs text-quiet" aria-label="Source spans" data-testid="chunk-spans">
-            {spans.map((span, i) => (
-              <li key={i}>{span}</li>
-            ))}
-          </ul>
+        {spans.length > FEW_SPANS ? (
+          <details className="mt-1 text-xs text-quiet">
+            <summary className="inline-flex min-h-6 cursor-pointer list-none items-center font-semibold text-pen hover:underline [&::-webkit-details-marker]:hidden">
+              From {spans.length} places in the file
+            </summary>
+            <Spans spans={spans} />
+          </details>
+        ) : (
+          spans.length > 0 && <Spans spans={spans} />
         )}
       </div>
     </li>
@@ -378,7 +392,7 @@ function JobEntry({ job }: { job: JobHistoryEntry }) {
       </div>
       <div>
         <p>
-          <span className={cn("font-semibold", failed && "text-red")} data-testid="job-status">
+          <span className={cn("inline-block font-semibold first-letter:uppercase", failed && "text-red")} data-testid="job-status">
             {job.status}
           </span>
           {job.errorCode && (

@@ -15,11 +15,11 @@ export default function NotFound() {
         <p className="mt-3 max-w-[46ch] text-pretty text-base text-quiet">
           The address may be wrong, or the source or conversation it points to was deleted.
         </p>
-        <div className="mt-7 flex flex-wrap gap-2">
+        <div className="mt-7 flex flex-wrap gap-2 max-sm:flex-col max-sm:items-start">
           <Button asChild>
             <Link href="/chat">Ask a question</Link>
           </Button>
-          <Button asChild variant="link">
+          <Button asChild variant="link" className="max-sm:px-0">
             <Link href="/upload">See your sources</Link>
           </Button>
         </div>

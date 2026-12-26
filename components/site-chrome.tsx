@@ -16,11 +16,11 @@ const NAV_LINK = "hidden min-h-11 items-center px-3 text-desk-quiet hover:text-d
 
 export function SiteHeader() {
   return (
-    <header className={cn(PAGE, "flex h-16 items-center justify-between gap-4 sm:h-20")}>
+    <header className={cn(PAGE, "flex h-16 items-center justify-between gap-2 sm:h-20 sm:gap-4")}>
       <Link href="/" className="flex min-h-11 items-center rounded-sm" aria-label="Scribe home">
         <ScribeName className="text-xl" />
       </Link>
-      <nav aria-label="Primary" className="-mr-4 flex items-center">
+      <nav aria-label="Primary" className="-mr-2 flex items-center sm:-mr-4">
         <Link href="/#how-it-works" className={NAV_LINK}>
           How it works
         </Link>
@@ -31,7 +31,7 @@ export function SiteHeader() {
           Source
         </Link>
         <ThemeToggle />
-        <Button asChild variant="link">
+        <Button asChild variant="link" className="max-sm:px-2">
           <Link href={START_URL}>Open workspace</Link>
         </Button>
       </nav>

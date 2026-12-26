@@ -72,24 +72,37 @@ export const AnswerEntry = memo(function AnswerEntry({
   if (!text && !streaming && evidence.size === 0) return null;
   return (
     <article aria-label="Answer" className="mt-4 @min-[660px]/thread:mt-5">
-      <CitedMarkdown
-        inspectable
-        retrievalResults={retrievalResults}
-        evidence={evidence}
-        verification={verificationFromParts(message.parts) ?? storedVerification}
-        streaming={streaming}
-        text={text}
-      />
+      {!text && streaming ? (
+        <Waiting>{evidence.size === 0 ? "Searching your sources" : "Writing the answer"}</Waiting>
+      ) : (
+        <CitedMarkdown
+          inspectable
+          retrievalResults={retrievalResults}
+          evidence={evidence}
+          verification={verificationFromParts(message.parts) ?? storedVerification}
+          streaming={streaming}
+          text={text}
+        />
+      )}
     </article>
   );
 });
 
-/** Shown between sending and the first streamed token. */
+/** What happens until the first word of the answer. It stands where that word will stand. */
+function Waiting({ children }: { children: string }) {
+  return (
+    <p role="status" className="caret pb-2 font-serif text-[1.0625rem] leading-[1.62] text-quiet">
+      {children}
+    </p>
+  );
+}
+
+/** Shown between sending and the first part of the answer. */
 export function RetrievingEntry() {
   return (
-    <p role="status" className="caret mt-4 pb-2 font-serif text-[1.0625rem] leading-[1.62] text-quiet @min-[660px]/thread:mt-5">
-      Searching your sources
-    </p>
+    <div className="mt-4 @min-[660px]/thread:mt-5">
+      <Waiting>Searching your sources</Waiting>
+    </div>
   );
 }
 
