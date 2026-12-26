@@ -39,12 +39,13 @@ describe("POST /api/billing/verify", () => {
     for (const f of Object.values(h)) f.mockReset();
     h.fetchRazorpayOrder.mockResolvedValue(proOrder());
     h.claimPaymentEvent.mockResolvedValue({ state: "claimed", id: 5 });
+    h.addPaidMonth.mockResolvedValue(true);
   });
 
   it("activates the plan stored on the order, once, together with the mark on the payment", async () => {
     const res = await post(body());
     expect(res.status).toBe(200);
-    expect(h.claimPaymentEvent).toHaveBeenCalledWith(expect.objectContaining({ gateway: "razorpay", eventId: `verify:${PAYMENT}` }));
+    expect(h.claimPaymentEvent).toHaveBeenCalledWith(expect.objectContaining({ gateway: "razorpay", eventId: `verify:${PAYMENT}`, payload: expect.objectContaining({ paidAt: expect.any(Number) }) }));
     expect(h.addPaidMonth.mock.calls).toEqual([[{ userId: "user_1", planCode: "pro" }, PAYMENT, 5]]);
   });
 
@@ -78,6 +79,12 @@ describe("POST /api/billing/verify", () => {
     h.claimPaymentEvent.mockResolvedValue({ state: "in_progress" });
     expect((await post(body())).status).toBe(409);
     expect(h.addPaidMonth).not.toHaveBeenCalled();
+  });
+
+  it("does not say that the plan is active when another one was paid for after this payment", async () => {
+    vi.spyOn(console, "error").mockImplementationOnce(() => undefined);
+    h.addPaidMonth.mockResolvedValue(false);
+    expect((await post(body())).status).toBe(409);
   });
 
   it("rejects a bad signature before contacting Razorpay", async () => {

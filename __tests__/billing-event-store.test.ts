@@ -23,14 +23,14 @@ vi.mock("@/lib/db-config", () => {
     db: {
       query: { paymentEvents: { findFirst: h.findFirst } },
       execute: (query: SQL) => statement(new PgDialect().sqlToQuery(query).sql),
-      batch: async (statements: { written: unknown }[]) => h.batch(statements.map(({ written }) => written)),
+      batch: async (statements: { written: unknown }[]) => h.batch(statements.map(({ written }) => written)) ?? statements.map(() => []),
       insert: () => ({
         values: (v: unknown) => {
           h.insertValues(v);
           return { ...statement(v), onConflictDoNothing: (o: unknown) => (h.onConflict(o), { returning: h.insertReturning }) };
         },
       }),
-      update: () => ({ set: (v: unknown) => (h.updateSet(v), { where: () => ({ ...statement(v), returning: h.updateReturning }) }) }),
+      update: () => ({ set: (v: unknown) => (h.updateSet(v), { where: () => ({ ...statement(v), returning: (columns: unknown) => h.updateReturning(columns) ?? statement(v) }) }) }),
     },
   };
 });
@@ -84,7 +84,7 @@ describe("claimPaymentEvent", () => {
 describe("addPaidMonth", () => {
   it("waits for another payment of the same buyer, and writes the month and the mark on its payment in one transaction", async () => {
     for (const f of Object.values(h)) f.mockReset();
-    await addPaidMonth({ userId: "u1", planCode: "pro" }, "pay_1", 7);
+    expect(await addPaidMonth({ userId: "u1", planCode: "pro" }, "pay_1", 7)).toBe(false); // no row was written here
     expect(h.batch.mock.calls).toEqual([[[
       expect.stringContaining("pg_advisory_xact_lock"),
       expect.stringContaining("insert into"),

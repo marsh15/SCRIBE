@@ -170,8 +170,8 @@ describe.skipIf(!enabled)("chat lifecycle under RLS with a non-owner login", () 
   }, 60_000);
 
   describe("a paid month", () => {
-    const pay = (paymentId: string, planCode: "pro" | "team" = "pro") =>
-      activatePurchase({ userId: "buyer", planCode }, { orderId: `order_${paymentId}`, paymentId });
+    const pay = (paymentId: string, planCode: "pro" | "team" = "pro", paidAt = 1_790_000_000) =>
+      activatePurchase({ userId: "buyer", planCode }, { orderId: `order_${paymentId}`, paymentId, paidAt });
     const plans = () => run("select plan_code, status, provider_subscription_id, current_period_end::text from subscriptions where user_id = 'buyer'", [], true);
     const sameDayNextMonth = (months: number) => {
       const day = new Date();
@@ -208,6 +208,23 @@ describe.skipIf(!enabled)("chat lifecycle under RLS with a non-owner login", () 
       running(end, status);
       await pay("A", plan);
       expect(plans()).toEqual([[plan, "active", "A", expect.stringContaining(sameDayNextMonth(1))]]);
+    }, 60_000);
+
+    it("does not replace a plan that was paid for after it, when its report comes late", async () => {
+      const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      expect(await pay("later", "team", 200)).toBe("activated");
+      const team = plans();
+      expect(await pay("earlier", "pro", 100)).toBe("superseded");
+      expect(plans()).toEqual(team);
+      expect(run("select count(*) from payment_events where processed", [], true)).toEqual([[2]]);
+      expect(logged.mock.calls).toEqual([[expect.stringMatching(/earlier.*refund/)]]);
+      logged.mockRestore();
+      expect(await pay("earlier", "pro", 100)).toBe("duplicate");
+
+      expect(await pay("same plan", "team", 150)).toBe("activated"); // its month is added, whenever it is reported
+      expect(until()).toBe(sameDayNextMonth(2));
+      expect(await pay("last", "pro", 300)).toBe("activated");
+      expect(plans()).toEqual([["pro", "active", "last", expect.stringContaining(sameDayNextMonth(1))]]);
     }, 60_000);
 
     it("is taken back when its payment cannot be marked, and comes with the next report", async () => {

@@ -72,10 +72,15 @@ export async function POST(req: Request) {
         }
 
         // One payment activates one period, once: a replayed (order, payment, signature) triple must not extend it.
-        const outcome = await activatePurchase(purchase, { orderId: razorpay_order_id, paymentId: razorpay_payment_id });
+        // The browser reports a payment right after it.
+        const paidAt = Math.floor(Date.now() / 1000);
+        const outcome = await activatePurchase(purchase, { orderId: razorpay_order_id, paymentId: razorpay_payment_id, paidAt });
         if (outcome === "duplicate") return NextResponse.json({ ok: true, verified: true, deduped: true });
         if (outcome === "in_progress") {
             return NextResponse.json({ error: "Payment is already being verified" }, { status: 409 });
+        }
+        if (outcome === "superseded") {
+            return NextResponse.json({ error: "Another plan was paid for after this payment" }, { status: 409 });
         }
 
         return NextResponse.json({ ok: true, verified: true });

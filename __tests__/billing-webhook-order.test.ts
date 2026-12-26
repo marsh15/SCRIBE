@@ -21,7 +21,7 @@ const paidOrder = (order: Record<string, unknown> = {}) => ({
   created_at: 1_790_000_000,
   payload: {
     order: { entity: { id: "order_ABC123def456", amount: 9900, currency: "INR", status: "paid", notes: { userId: "user_1", planCode: "pro" }, ...order } },
-    payment: { entity: { id: "pay_XYZ789ghi012", status: "captured", notes: {} } },
+    payment: { entity: { id: "pay_XYZ789ghi012", status: "captured", created_at: 1_789_999_000, notes: {} } },
   },
 });
 const deliver = (event: unknown, secret = SECRET) => {
@@ -33,16 +33,24 @@ const deliver = (event: unknown, secret = SECRET) => {
 beforeEach(() => {
   for (const f of Object.values(h)) f.mockReset();
   h.isSupersededSubscriptionEvent.mockResolvedValue(false);
+  h.addPaidMonth.mockResolvedValue(true);
   h.claimPaymentEvent.mockResolvedValueOnce({ state: "claimed", id: 1 }).mockResolvedValueOnce({ state: "claimed", id: 2 });
 });
 
 describe("Razorpay webhook: a paid order", () => {
   it("activates the plan for one period, under the same claim that /verify uses", async () => {
     expect((await deliver(paidOrder())).status).toBe(200);
-    expect(h.claimPaymentEvent.mock.calls[1][0]).toMatchObject({ gateway: "razorpay", eventId: "verify:pay_XYZ789ghi012" });
+    expect(h.claimPaymentEvent.mock.calls[1][0]).toMatchObject({ gateway: "razorpay", eventId: "verify:pay_XYZ789ghi012", payload: { paidAt: 1_789_999_000 } });
     // Event 2 is the payment: the month and its mark are written together. The delivery (event 1) follows.
     expect(h.addPaidMonth.mock.calls).toEqual([[{ userId: "user_1", planCode: "pro" }, "pay_XYZ789ghi012", 2]]);
     expect(h.markPaymentEventProcessed.mock.calls).toEqual([[1]]);
+  });
+
+  it("is done with a payment that another plan has overtaken, so that Razorpay does not report it again and again", async () => {
+    vi.spyOn(console, "error").mockImplementationOnce(() => undefined);
+    h.addPaidMonth.mockResolvedValue(false);
+    expect((await deliver(paidOrder())).status).toBe(200);
+    expect(h.markPaymentEventProcessed).toHaveBeenCalledWith(1);
   });
 
   it("does nothing more when the browser already reported the payment", async () => {

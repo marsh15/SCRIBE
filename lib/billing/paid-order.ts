@@ -17,12 +17,13 @@ export function purchaseOf(order: StoredOrder): { userId: string; planCode: Plan
 
 /**
  * Gives the buyer one month of the plan, once for each payment. The browser reports a payment to /api/billing/verify and
- * Razorpay reports the same one to the webhook, in any order; both come here and claim the same event.
+ * Razorpay reports the same one to the webhook, in any order; both come here and claim the same event. `paidAt` is the time of the
+ * payment in seconds: a report that comes late must not replace a plan that was paid for after it.
  */
 export async function activatePurchase(
   purchase: { userId: string; planCode: PlanCode },
-  payment: { orderId: string; paymentId: string },
-): Promise<"activated" | "duplicate" | "in_progress"> {
+  payment: { orderId: string; paymentId: string; paidAt: number },
+): Promise<"activated" | "duplicate" | "in_progress" | "superseded"> {
   const claim = await claimPaymentEvent({
     gateway: "razorpay",
     eventId: `verify:${payment.paymentId}`,
@@ -30,6 +31,7 @@ export async function activatePurchase(
     payload: { ...payment, ...purchase },
   });
   if (claim.state !== "claimed") return claim.state;
-  await addPaidMonth(purchase, payment.paymentId, claim.id);
-  return "activated";
+  if (await addPaidMonth(purchase, payment.paymentId, claim.id)) return "activated";
+  console.error(`Payment ${payment.paymentId} needs a refund: another plan was paid for after it, and that one stays`);
+  return "superseded";
 }

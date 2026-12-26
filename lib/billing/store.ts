@@ -1,4 +1,4 @@
-import { and, eq, isNull, lt, or, sql } from "drizzle-orm";
+import { and, eq, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/lib/db-config";
 import {
   billingCustomers,
@@ -85,7 +85,8 @@ export async function setUserSubscription(input: {
 
 /**
  * Gives the buyer one month of the plan and marks its payment as processed. Paying for the same plan again before its period ends adds
- * a month to it. Another plan starts at once, and replaces the running one.
+ * a month to it. Another plan starts at once, and replaces the running one, unless that one was paid for later: then this is the late report
+ * of an earlier payment, nothing changes but its mark, and the answer is false.
  *
  * All of it is one transaction. A payment that broke off before its mark would add its month again when it is reported again. And two
  * payments of a buyer may arrive at the same moment: the second waits at the lock, and then reads the end that the first one wrote.
@@ -98,7 +99,12 @@ export async function addPaidMonth(purchase: { userId: string; planCode: PlanCod
   const today = sql`${now.toISOString()}::timestamp`;
   const from = sql`case when ${subscriptions.status} = 'active' and ${subscriptions.planCode} = ${planCode}
     then greatest(${subscriptions.currentPeriodEnd}, ${today}) else ${today} end`;
-  await db.batch([
+  const paidAt = (event: SQL) => sql`(select (${paymentEvents.payload} ->> 'paidAt')::bigint from ${paymentEvents} where ${event})`;
+  const paidLater = sql`${paidAt(sql`${paymentEvents.gateway} = ${gateway} and ${paymentEvents.eventId} = 'verify:' || ${subscriptions.providerSubscriptionId}`)}
+    > ${paidAt(eq(paymentEvents.id, paymentEventId))}`;
+  const overtaken = sql`coalesce(${subscriptions.status} = 'active' and ${subscriptions.planCode} <> ${planCode}
+    and ${subscriptions.currentPeriodEnd} > ${today} and ${paidLater}, false)`;
+  const [, , given] = await db.batch([
     db.execute(sql`select pg_advisory_xact_lock(hashtext(${`subscription:${userId}`}))`),
     db.execute(sql`insert into ${subscriptions} (user_id, plan_code, gateway)
       select ${userId}, ${planCode}, ${gateway} where not exists (select 1 from ${subscriptions} where ${mine})`),
@@ -114,9 +120,11 @@ export async function addPaidMonth(purchase: { userId: string; planCode: PlanCod
         cancelAtPeriodEnd: false,
         updatedAt: now,
       })
-      .where(eq(subscriptions.id, sql`(select id from ${subscriptions} where ${mine} order by updated_at desc limit 1)`)),
+      .where(and(eq(subscriptions.id, sql`(select id from ${subscriptions} where ${mine} order by updated_at desc limit 1)`), sql`not ${overtaken}`))
+      .returning({ id: subscriptions.id }),
     processed(paymentEventId),
   ]);
+  return given.length > 0;
 }
 
 // How long one delivery owns an unprocessed event. Longer than any webhook function can run (Vercel caps a function at

@@ -28,7 +28,7 @@ export async function POST(req: Request) {
       created_at?: number;
       payload?: {
         subscription?: { entity?: Record<string, unknown> };
-        payment?: { entity?: { id?: string } };
+        payment?: { entity?: { id?: string; created_at?: number } };
         order?: { entity?: StoredOrder & { id?: string; status?: string } };
       };
     };
@@ -57,10 +57,10 @@ export async function POST(req: Request) {
 
     // What /api/billing/checkout sells. The browser normally reports the payment first; this is for when it was closed.
     const order = event.payload?.order?.entity;
-    const paymentId = event.payload?.payment?.entity?.id;
+    const { id: paymentId, created_at: paidAt = event.created_at ?? Math.floor(Date.now() / 1000) } = event.payload?.payment?.entity ?? {};
     if (event.event === "order.paid" && order?.id && order.status === "paid" && paymentId) {
       const purchase = purchaseOf(order);
-      if (purchase && (await activatePurchase(purchase, { orderId: order.id, paymentId })) === "in_progress") {
+      if (purchase && (await activatePurchase(purchase, { orderId: order.id, paymentId, paidAt })) === "in_progress") {
         return NextResponse.json({ error: "Payment is being verified" }, { status: 409 });
       }
     }
