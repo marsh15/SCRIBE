@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Loader2, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PageTitle, SidePage } from "@/components/workspace/side-page";
+import { count } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 interface MigrationSource {
   sourceId: number;
@@ -39,26 +41,27 @@ const LABELS: Record<string, string> = {
 };
 
 function Progress({ label, value, embedded, expected }: { label: string; value: number | null; embedded: number; expected: number }) {
+  if (value === null) return <p className="mt-1 text-quiet">Progress unavailable: {embedded} embedded, expected count unknown</p>;
   return (
     <div className="mt-2">
-      {value === null ? (
-        <p className="text-xs text-muted-foreground">Progress unavailable · {embedded} embedded · expected count unknown</p>
-      ) : (
-        <>
-          <div
-            className="h-2 overflow-hidden rounded-sm bg-muted"
-            role="progressbar"
-            aria-label={`${label} progress`}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={value}
-            aria-valuetext={`${value}%; ${embedded} of ${expected} passages embedded`}
-          >
-            <div className="h-full bg-rag transition-[width]" style={{ width: `${value}%` }} />
-          </div>
-          <p className="mt-1 text-xs text-muted-foreground">{value}% · {embedded} of {expected} passages embedded</p>
-        </>
-      )}
+      <div
+        className="h-1 overflow-hidden rounded-[1px] bg-press-more"
+        role="progressbar"
+        aria-label={`${label} progress`}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={value}
+        aria-valuetext={`${value}%; ${embedded} of ${expected} passages embedded`}
+      >
+        <div className="h-full bg-print" style={{ width: `${value}%` }} />
+      </div>
+      <p className="mt-1 flex gap-2.5 tabular-nums text-quiet">
+        <span className="text-print">{value}%</span>
+        <span className="sr-only"> · </span>
+        <span>
+          {embedded} of {expected} passages embedded
+        </span>
+      </p>
     </div>
   );
 }
@@ -113,60 +116,68 @@ export function MigrationDashboard() {
   };
 
   return (
-    <main className="min-h-screen bg-background text-foreground">
-      <div className="mx-auto max-w-5xl px-6 py-10">
-        <h1 className="font-semibold tracking-[-0.02em] text-4xl">Migration progress</h1>
-        <p className="mt-2 text-sm text-muted-foreground">Structural index backfill · structural-v1</p>
-        {error && <p className="mt-4 text-sm text-destructive" role="alert">{error}</p>}
-        {!data ? (
-          <p className="mt-8 text-sm text-muted-foreground" role="status">Loading migration progress…</p>
-        ) : (
-          <>
-            <section className="mt-8 rounded-sm border border-border bg-card p-5" aria-label="Overall migration progress">
-              <div className="flex flex-wrap justify-between gap-3">
-                <p className="font-mono text-xs text-muted-foreground">{data.totals.sources} sources · {data.totals.failures} failures</p>
-                <p className="font-mono text-xs text-muted-foreground">{data.totals.embeddedChunks} embedded · {data.totals.expectedChunks} expected</p>
+    <SidePage>
+      <PageTitle intro="Structural index backfill, structural-v1.">Migration progress</PageTitle>
+      {error && (
+        <p className="mt-4 text-base font-medium text-red" role="alert">
+          {error}
+        </p>
+      )}
+      {!data ? (
+        <p className="caret mt-7 text-desk-quiet" role="status">
+          Loading migration progress
+        </p>
+      ) : (
+        <div className="mt-7 max-w-[46rem] space-y-10">
+          <section aria-label="Overall migration progress" className="sheet px-6 py-6 sm:px-8">
+            <p className="text-base">
+              {count(data.totals.sources, "source")}, {count(data.totals.failures, "failure")}
+            </p>
+            <Progress label="Overall migration" value={data.totals.progressPct} embedded={data.totals.embeddedChunks} expected={data.totals.expectedChunks} />
+          </section>
+
+          <section aria-label="Sources">
+            {data.sources.length === 0 ? (
+              <p>No sources need migration.</p>
+            ) : (
+              <div className="sheet space-y-6 px-6 py-6 sm:px-8">
+                {data.sources.map((source) => (
+                  <article key={source.sourceId}>
+                    <h2 className="truncate font-semibold" title={source.name}>
+                      {source.name}
+                    </h2>
+                    <p className="text-quiet">
+                      <span className={cn(source.state === "failed" && "font-medium text-red")}>{LABELS[source.state] ?? source.state}</span>, stage: {source.stage}
+                    </p>
+                    <Progress label={source.name} value={source.progressPct} embedded={source.embeddedChunks} expected={source.expectedChunks} />
+                  </article>
+                ))}
               </div>
-              <Progress label="Overall migration" value={data.totals.progressPct} embedded={data.totals.embeddedChunks} expected={data.totals.expectedChunks} />
-            </section>
-
-            <section className="mt-8 space-y-3" aria-label="Sources">
-              {data.sources.map((source) => (
-                <article key={source.sourceId} className="rounded-sm border border-border bg-card p-4">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <h2 className="truncate text-sm font-medium">{source.name}</h2>
-                      <p className="mt-1 font-mono text-[11px] text-muted-foreground">
-                        {LABELS[source.state] ?? source.state} · Stage: {source.stage}
-                      </p>
-                    </div>
-                  </div>
-                  <Progress label={source.name} value={source.progressPct} embedded={source.embeddedChunks} expected={source.expectedChunks} />
-                </article>
-              ))}
-              {data.sources.length === 0 && <p className="text-sm text-muted-foreground">No sources need migration.</p>}
-            </section>
-
-            {data.failures.length > 0 && (
-              <section className="mt-10" aria-label="Migration failures">
-                <h2 className="font-semibold tracking-[-0.02em] text-2xl">Failures</h2>
-                <div className="mt-3 space-y-2">
-                  {data.failures.map((failure) => (
-                    <div key={failure.sourceId} className="rounded-sm border border-destructive/30 bg-card p-4">
-                      <p className="text-sm">{failure.name} · {failure.stage}{failure.errorCode ? ` · ${failure.errorCode}` : ""}</p>
-                      {failure.lastError && <p className="mt-1 text-xs text-muted-foreground">{failure.lastError}</p>}
-                      <Button className="mt-3" variant="secondary" size="sm" onClick={() => void retry(failure.sourceId)} disabled={retrying === failure.sourceId}>
-                        {retrying === failure.sourceId ? <Loader2 className="mr-2 h-3 w-3 animate-spin" /> : <RotateCcw className="mr-2 h-3 w-3" />}
-                        Retry
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-              </section>
             )}
-          </>
-        )}
-      </div>
-    </main>
+          </section>
+
+          {data.failures.length > 0 && (
+            <section aria-label="Migration failures">
+              <h2 className="font-serif text-xl">Failures</h2>
+              <ul className="mt-3 space-y-5">
+                {data.failures.map((failure) => (
+                  <li key={failure.sourceId}>
+                    <p className="font-semibold [overflow-wrap:anywhere]">{failure.name}</p>
+                    <p className="text-desk-quiet">
+                      Stopped at {failure.stage}
+                      {failure.errorCode ? `, error code ${failure.errorCode}` : ""}
+                    </p>
+                    {failure.lastError && <p className="text-desk-quiet [overflow-wrap:anywhere]">{failure.lastError}</p>}
+                    <Button className="mt-2" variant="secondary" onClick={() => void retry(failure.sourceId)} disabled={retrying === failure.sourceId}>
+                      {retrying === failure.sourceId ? "Retrying…" : "Retry"}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
+      )}
+    </SidePage>
   );
 }

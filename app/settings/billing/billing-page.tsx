@@ -1,10 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import Script from "next/script";
-import { ArrowLeft } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { PageTitle, SidePage } from "@/components/workspace/side-page";
 import { PLAN_CATALOG, type PlanCode } from "@/lib/billing/plans";
+import { cn } from "@/lib/utils";
 
 type UsageResponse = {
   ok: boolean;
@@ -86,20 +88,26 @@ declare global {
 function Meter({ label, used, limit }: { label: string; used: number; limit: number }) {
   const percent = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
   return (
-    <div className="space-y-1">
-      <div className="flex items-center justify-between text-xs font-mono text-muted-foreground">
+    <div>
+      <p className="flex flex-wrap items-baseline justify-between gap-x-6">
         <span>{label}</span>
-        <span>
-          {used.toLocaleString()} / {limit.toLocaleString()}
+        <span className="tabular-nums text-quiet">
+          <span className={percent > 90 ? "font-semibold text-red" : "text-print"}>{used.toLocaleString()}</span> of {limit.toLocaleString()}
         </span>
-      </div>
-      <div className="h-2 rounded-sm bg-muted overflow-hidden">
-        <div
-          className={`h-full ${percent > 90 ? "bg-destructive" : "bg-ok"}`}
-          style={{ width: `${percent}%` }}
-        />
+      </p>
+      <div className="mt-1.5 h-1 overflow-hidden rounded-[1px] bg-press-more">
+        <div className={percent > 90 ? "h-full bg-red" : "h-full bg-print"} style={{ width: `${percent}%` }} />
       </div>
     </div>
+  );
+}
+
+/** What became of a payment. It stands until the page is left. */
+function Banner({ role, children }: { role: "status" | "alert"; children: ReactNode }) {
+  return (
+    <p role={role} className={cn("sheet mt-5 px-6 py-4 text-base", role === "alert" ? "font-medium text-red" : "font-medium")}>
+      {children}
+    </p>
   );
 }
 
@@ -177,7 +185,7 @@ export function BillingPage() {
         order_id: order.orderId,
         prefill: order.prefill,
         theme: {
-          color: "var(--ok)",
+          color: "#1b3fb5", // --pen in globals.css: the checkout window belongs to Razorpay and knows no variables
         },
         handler: async (response: {
           razorpay_payment_id: string;
@@ -248,147 +256,116 @@ export function BillingPage() {
   }
 
   return (
-    <main className="min-h-screen bg-background text-foreground">
+    <SidePage
+      action={
+        <Button type="button" variant="link" className="-mr-4" onClick={() => router.back()}>
+          Back
+        </Button>
+      }
+    >
       {usageData?.billingEnabled && <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />}
 
-      <div className="mx-auto max-w-5xl px-6 py-10">
-        <button
-          type="button"
-          onClick={() => router.back()}
-          className="mb-4 flex min-h-11 items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+      <div className="max-w-[46rem]">
+        <PageTitle
+          intro={
+            billingOff
+              ? "Billing is switched off on this deployment: there is nothing to pay, and token use is not recorded."
+              : "Track current cycle usage and manage subscriptions."
+          }
         >
-          <ArrowLeft className="size-4" aria-hidden="true" /> Back
-        </button>
-        <h1 className="text-4xl font-semibold tracking-[-0.02em]">Usage and billing</h1>
-        {billingOff ? (
-          <p className="mt-4 max-w-[56ch] text-[15px] leading-7 text-muted-foreground">
-            Billing is switched off on this deployment: there is nothing to pay, and token use is not recorded.
-          </p>
-        ) : (
-          <p className="mt-2 text-sm text-muted-foreground">Track current cycle usage and manage subscriptions.</p>
-        )}
+          Usage and billing
+        </PageTitle>
 
-        {/* Success/Error banners */}
         {checkout.status === "verified" && (
-          <div role="status" className="mt-4 rounded-sm border border-ok/50 bg-ok/10 p-4 text-sm text-ok">
+          <Banner role="status">
             Payment successful. Your plan has been upgraded.
             {checkout.usageRefreshFailed ? " Usage figures could not be refreshed; reload the page to update them." : ""}
-          </div>
+          </Banner>
         )}
         {checkout.status === "activating" && (
-          <div role="status" className="mt-4 rounded-sm border border-ok/50 bg-ok/10 p-4 text-sm text-ok">
-            Payment received. Your plan is being activated; reload the page in a moment to see it.
-          </div>
+          <Banner role="status">Payment received. Your plan is being activated; reload the page in a moment to see it.</Banner>
         )}
-        {checkout.status === "verify-failed" && (
-          <div role="alert" className="mt-4 rounded-sm border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive">
-            Payment verification failed. Please contact support.
-          </div>
-        )}
+        {checkout.status === "verify-failed" && <Banner role="alert">Payment verification failed. Please contact support.</Banner>}
 
         {!billingOff && (
-        <>
-        <section className="mt-6 rounded-sm border border-border bg-card p-5 space-y-4">
-          <div className="flex flex-wrap items-center gap-3 justify-between">
-            <div>
-              <p className="text-xs font-mono text-muted-foreground">Current Plan</p>
-              <h2 className="font-semibold tracking-[-0.02em] text-3xl mt-1">
-                {currentPlan ? PLAN_CATALOG[currentPlan].name : usage.status === "error" ? "Unavailable" : "Checking…"}
-              </h2>
-            </div>
-            <div className="flex gap-2">
-              <select
-                aria-label="Currency"
-                value={currency}
-                onChange={(e) => setCurrency(e.target.value as "INR" | "USD")}
-                className="border border-border rounded-sm bg-background px-2 py-1.5 text-xs font-mono"
-              >
-                <option value="INR">INR</option>
-                <option value="USD">USD</option>
-              </select>
-              {usageData?.billingPortalAvailable ? (
-                <button
-                  onClick={openPortal}
-                  className="rounded-sm border border-border px-3 py-1.5 text-xs font-mono hover:bg-muted"
-                >
-                  Manage Billing
-                </button>
-              ) : null}
-            </div>
-          </div>
+          <>
+            <section className="sheet mt-7 px-6 py-6 sm:px-8">
+              <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+                <div>
+                  <p className="text-quiet">Current Plan</p>
+                  <h2 className="font-serif text-2xl">
+                    {currentPlan ? PLAN_CATALOG[currentPlan].name : usage.status === "error" ? "Unavailable" : "Checking…"}
+                  </h2>
+                </div>
+                {usageData?.billingPortalAvailable ? (
+                  <Button type="button" variant="secondary" onClick={openPortal}>
+                    Manage Billing
+                  </Button>
+                ) : null}
+              </div>
 
-          {usageData ? (
-            <div className="space-y-3">
-              <Meter
-                label="Model Input Tokens"
-                used={usageData.usage.modelInputTokens}
-                limit={usageData.included.modelInputTokens}
-              />
-              <Meter
-                label="Model Output Tokens"
-                used={usageData.usage.modelOutputTokens}
-                limit={usageData.included.modelOutputTokens}
-              />
-              <Meter
-                label="Embedding Tokens"
-                used={usageData.usage.embeddingTokens}
-                limit={usageData.included.embeddingTokens}
-              />
-              <p className="text-xs font-mono text-muted-foreground">
-                Projected overage: ₹{usageData.projectedOverageInr.toFixed(2)}
-              </p>
-              {!usageData.billingPortalAvailable && (
-                <p className="text-xs text-muted-foreground">
-                  Billing self-service is not configured for this deployment.
+              {usageData ? (
+                <div className="mt-6 space-y-4">
+                  <Meter label="Model Input Tokens" used={usageData.usage.modelInputTokens} limit={usageData.included.modelInputTokens} />
+                  <Meter label="Model Output Tokens" used={usageData.usage.modelOutputTokens} limit={usageData.included.modelOutputTokens} />
+                  <Meter label="Embedding Tokens" used={usageData.usage.embeddingTokens} limit={usageData.included.embeddingTokens} />
+                  <div className="text-quiet">
+                    <p>Projected overage: ₹{usageData.projectedOverageInr.toFixed(2)}</p>
+                    {!usageData.billingPortalAvailable && <p>Billing self-service is not configured for this deployment.</p>}
+                  </div>
+                </div>
+              ) : usage.status === "error" ? (
+                <div role="alert" className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <p className="text-red">{usage.error}</p>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => {
+                      setUsage({ status: "loading" });
+                      void refreshUsage();
+                    }}
+                  >
+                    Try again
+                  </Button>
+                </div>
+              ) : (
+                <p role="status" className="caret mt-5 text-quiet">
+                  Loading usage
                 </p>
               )}
-            </div>
-          ) : usage.status === "error" ? (
-            <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive">
-              <p>{usage.error}</p>
-              <button
-                type="button"
-                onClick={() => {
-                  setUsage({ status: "loading" });
-                  void refreshUsage();
-                }}
-                className="min-h-11 rounded-sm border border-border px-3 py-1.5 text-xs font-mono text-foreground hover:bg-muted"
-              >
-                Try again
-              </button>
-            </div>
-          ) : (
-            <p role="status" className="text-sm text-muted-foreground">Loading usage...</p>
-          )}
-        </section>
+            </section>
 
-        <section className="mt-6 grid gap-3 md:grid-cols-3">
-          {(["free", "pro", "team"] as PlanCode[]).map((code) => {
-            const plan = PLAN_CATALOG[code];
-            return (
-              <article key={code} className="rounded-sm border border-border bg-card p-4">
-                <p className="font-mono text-[11px] text-muted-foreground">
-                  {plan.name}
-                </p>
-                <p className="mt-2 text-2xl font-semibold tracking-[-0.02em]">
-                  {currency === "INR" ? "₹" : "$"}
-                  {plan.monthlyPrice[currency]}
-                  <span className="text-xs font-mono text-muted-foreground"> / month</span>
-                </p>
-                <button
-                  onClick={() => startCheckout(code)}
-                  disabled={checkoutBusy || code === "free"}
-                  className="mt-4 w-full rounded-sm bg-primary text-primary-foreground px-3 py-2 text-xs font-mono disabled:opacity-50"
-                >
-                  {code === "free" ? "Current / Free" : `Choose ${plan.name}`}
-                </button>
-              </article>
-            );
-          })}
-        </section>
-        </>
+            <section aria-labelledby="plans" className="mt-10">
+              <div className="flex items-end justify-between gap-6">
+                <h2 id="plans" className="font-serif text-xl">
+                  Plans
+                </h2>
+                <select aria-label="Currency" value={currency} onChange={(e) => setCurrency(e.target.value as "INR" | "USD")} className="field">
+                  <option value="INR">INR</option>
+                  <option value="USD">USD</option>
+                </select>
+              </div>
+              <ul className="sheet mt-3 px-6 py-2 sm:px-8">
+                {(["free", "pro", "team"] as PlanCode[]).map((code) => {
+                  const plan = PLAN_CATALOG[code];
+                  return (
+                    <li key={code} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-1 py-4 sm:grid-cols-[6rem_minmax(0,1fr)_auto]">
+                      <span className="font-serif text-lg">{plan.name}</span>
+                      <span className="tabular-nums max-sm:order-last">
+                        {currency === "INR" ? "₹" : "$"}
+                        {plan.monthlyPrice[currency]} a month
+                      </span>
+                      <Button type="button" variant="secondary" onClick={() => startCheckout(code)} disabled={checkoutBusy || code === "free"}>
+                        {code === "free" ? "Current / Free" : `Choose ${plan.name}`}
+                      </Button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          </>
         )}
       </div>
-    </main>
+    </SidePage>
   );
 }

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { RunList } from "@/components/eval/run-list";
+import { PageTitle } from "@/components/workspace/side-page";
 import { listEvalRuns } from "@/lib/eval/queries";
 import { UUID_RE } from "@/lib/eval/model";
 
@@ -12,13 +13,16 @@ export default async function EvalPage({ searchParams }: { searchParams: Promise
   const compareA = a && UUID_RE.test(a) && runs.some((r) => r.id === a) ? a : undefined;
   return (
     <>
-      <header>
-        <h1 className="text-xl font-semibold">Eval runs</h1>
-        <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-          Runs against the eval workspace corpus. Every run records its dataset version, configuration hash, commit and model ids.
-          A run that used a fake component or seeded test data is labelled and is never highlighted as best.
-        </p>
-      </header>
+      <PageTitle
+        intro={
+          <>
+            Runs against the eval workspace corpus. Every run records its dataset version, configuration hash, commit and model ids. A run that
+            used a fake component or seeded test data is labelled and is never highlighted as best.
+          </>
+        }
+      >
+        Eval runs
+      </PageTitle>
       <RunList runs={runs} compareA={compareA} />
     </>
   );

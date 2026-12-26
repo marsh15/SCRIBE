@@ -1,35 +1,17 @@
-import { AlertTriangle, CheckCircle2, FlaskConical, Trophy } from "lucide-react";
 import type { EvalRun } from "@/lib/eval/model";
 
-/** Run status: text plus icon, never colour alone. A non-measurement is loud; a measurement is quiet. */
+/** Whether the numbers of a run mean anything, in words. A run that is not a measurement is written in red; a measurement is quiet. */
 export function RunStamp({ run }: { run: Pick<EvalRun, "measurement" | "seeded" | "stamp"> }) {
-  if (run.measurement) {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-sm border border-border px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
-        <CheckCircle2 className="size-3" aria-hidden="true" />
-        Measurement
-      </span>
-    );
-  }
-  const label = run.seeded ? "SEEDED TEST DATA - NOT A MEASUREMENT" : (run.stamp ?? "FAKE - NOT A MEASUREMENT");
+  if (run.measurement) return <span className="text-quiet">Measurement</span>;
   return (
-    <span
-      className="inline-flex items-center gap-1 rounded-sm border border-destructive bg-destructive/10 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-destructive"
-      data-testid="run-stamp"
-    >
-      {run.seeded ? <FlaskConical className="size-3" aria-hidden="true" /> : <AlertTriangle className="size-3" aria-hidden="true" />}
-      {label}
+    <span className="font-semibold text-red" data-testid="run-stamp">
+      {run.seeded ? "SEEDED TEST DATA - NOT A MEASUREMENT" : (run.stamp ?? "FAKE - NOT A MEASUREMENT")}
     </span>
   );
 }
 
 export function BestBadge() {
-  return (
-    <span className="inline-flex items-center gap-1 rounded-sm border border-rag px-1.5 py-0.5 font-mono text-[11px] text-rag">
-      <Trophy className="size-3" aria-hidden="true" />
-      Best measured run
-    </span>
-  );
+  return <span className="font-semibold">Best measured run</span>;
 }
 
 export function shortId(id: string): string {

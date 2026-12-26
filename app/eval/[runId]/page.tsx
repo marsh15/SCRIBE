@@ -12,11 +12,11 @@ export default async function EvalRunPage({ params }: { params: Promise<{ runId:
   if (!run) notFound();
   const results = await listEvalResults(run.id);
   return (
-    <>
+    <div className="space-y-12">
       <RunHeader run={run} />
       <CategoryTable run={run} />
       <FailureSummary results={results} />
       <FailureDrilldown results={results} kind={run.kind} />
-    </>
+    </div>
   );
 }
