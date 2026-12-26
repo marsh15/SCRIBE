@@ -3,3 +3,9 @@
 -- use, run it as CREATE INDEX CONCURRENTLY outside a transaction.
 CREATE INDEX IF NOT EXISTS "chunk_embeddings_1536_hnsw" ON public.chunk_embeddings_1536
   USING hnsw ("embedding" vector_cosine_ops) WITH (m = 16, ef_construction = 64);
+DO $$
+BEGIN
+  IF to_regclass('drizzle.__drizzle_migrations') IS NOT NULL THEN
+    DELETE FROM drizzle.__drizzle_migrations WHERE created_at = 1785456000000;
+  END IF;
+END $$;

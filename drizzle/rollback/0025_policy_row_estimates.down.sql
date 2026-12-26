@@ -34,3 +34,9 @@ BEGIN
       r.child, r.parent, r.child, r.fk, ctx, r.parent, r.child, r.fk, ctx);
   END LOOP;
 END $$;
+DO $$
+BEGIN
+  IF to_regclass('drizzle.__drizzle_migrations') IS NOT NULL THEN
+    DELETE FROM drizzle.__drizzle_migrations WHERE created_at = 1785369600000;
+  END IF;
+END $$;

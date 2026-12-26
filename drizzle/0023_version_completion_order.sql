@@ -4,6 +4,10 @@
 -- a smaller file, or the storage callback of version 2 is retried. Version 2 then cancelled version 3 and became the
 -- searchable one. The version number is the order the user asked for, so a completion only ever moves the target forwards.
 -- An overtaken version is stored and stays in the history, but nothing is indexed for it.
+--
+-- Overtaken means that a newer version is stored already, not that the target has a higher number: when version 3 is the
+-- file of version 1 again, the target is version 1. The question is asked after the lock on the Source, in a statement of
+-- its own, so that it sees what a completion that ran at the same time has just done.
 -- outcome: queued | duplicate | superseded (new) | replayed | source_deleted | not_found
 --
 -- Same signature as 0015, so grants and ownership stay. Idempotent. No build depends on it: without it the old order applies.
@@ -29,10 +33,11 @@ BEGIN
     RETURN QUERY SELECT 'not_found'::text, NULL::integer, NULL::integer, NULL::uuid;
     RETURN;
   END IF;
-  SELECT x.active_version_id, x.desired_version_id, x.deleted_at, d.version_number AS desired_number INTO f
-    FROM public.files x LEFT JOIN public.source_versions d ON d.id = x.desired_version_id
-   WHERE x.id = v_source AND x.workspace_id = p_workspace FOR UPDATE OF x;
-  overtaken := COALESCE(f.desired_number > v_num, false);
+  SELECT x.active_version_id, x.desired_version_id, x.deleted_at INTO f
+    FROM public.files x WHERE x.id = v_source AND x.workspace_id = p_workspace FOR UPDATE;
+  overtaken := EXISTS (
+    SELECT 1 FROM public.source_versions n
+     WHERE n.source_id = v_source AND n.workspace_id = p_workspace AND n.version_number > v_num AND n.upload_state = 'stored');
   SELECT x.upload_state, x.duplicate_of INTO v_state, v_dup  -- re-read under the Source lock
     FROM public.source_versions x WHERE x.id = p_version FOR UPDATE;
   IF v_state <> 'uploading' THEN

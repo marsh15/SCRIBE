@@ -284,6 +284,41 @@ async def test_a_late_copy_of_the_active_version_does_not_cancel_a_newer_build(e
     assert await scalar(conn, "select active_version_id from files where id=%s", (fid,)) == v3
 
 
+async def test_going_back_to_the_first_file_holds_when_the_version_between_arrives_last(env):
+    """Version 2 was a mistake, so the user uploads the first file again as version 3. Version 3 is ready at once, and
+    version 2 arrives after it."""
+    conn, wid, blobs = env
+    fid, v1 = await v1_active(conn, wid, blobs)
+    v2, v3 = (await reserve(conn, wid, fid))[0], (await reserve(conn, wid, fid))[0]
+    assert (await complete(conn, wid, v3, blobs, V1))[0] == "duplicate"
+    assert (await complete(conn, wid, v2, blobs, V2))[0] == "superseded"
+    assert await scalar(conn, "select desired_version_id from files where id=%s", (fid,)) == v1
+    assert await job_for(conn, v2) == []
+
+
+async def test_two_versions_that_finish_at_the_same_moment_keep_their_order(env):
+    """The second completion waits for the row that the first one holds, and has to look at what the first one did."""
+    conn, wid, blobs = env
+    fid, _ = await v1_active(conn, wid, blobs)
+    v2, v3 = (await reserve(conn, wid, fid))[0], (await reserve(conn, wid, fid))[0]
+    first, second = await aconnect(DATABASE_URL_TEST), await aconnect(DATABASE_URL_TEST)
+    try:
+        async with first.transaction():
+            assert (await complete(first, wid, v3, blobs, V3))[0] == "queued"
+            late = asyncio.create_task(complete(second, wid, v2, blobs, V2))
+            for _ in range(200):  # until it stands at the lock
+                if await scalar(conn, "select wait_event_type = 'Lock' from pg_stat_activity where pid = %s", (second.info.backend_pid,)):
+                    break
+                await asyncio.sleep(0.01)
+            else:
+                pytest.fail("the second completion never waited")
+        assert (await late)[0] == "superseded"
+    finally:
+        await first.close()
+        await second.close()
+    assert await scalar(conn, "select desired_version_id from files where id=%s", (fid,)) == v3
+
+
 async def test_queued_v2_replaced_by_v3_never_downloads(env):
     conn, wid, blobs = env
     fid, v1 = await v1_active(conn, wid, blobs)
