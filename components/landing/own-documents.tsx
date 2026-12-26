@@ -33,12 +33,12 @@ const HOW_IT_WORKS: Paragraph[] = [
     ["Every passage that comes back has a number, and the answer cites these numbers", "evidence"],
     ["When the answer is finished, its sentences are checked against the passages they cite", "evidence"],
     ["One is called verified only when the stored passage is unchanged and a model that compares the two finds that it supports the sentence", "evidence"],
-    ["The check runs in the Python service, so a deployment that has this service switched off gives answers without it", "readme"],
   ],
   [
     ["A new version of a file replaces the old one in the search only when it is ready", "versions"],
     ["Citations in older answers still open the version they were written from", "versions"],
   ],
+  [["Scanned pages, numbered passages, the check and versions need the Python service. A deployment that has it switched off answers with links to the files", "readme"]],
 ];
 
 const HOW_IT_IS_BUILT: Paragraph[] = [
