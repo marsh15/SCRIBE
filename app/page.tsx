@@ -31,7 +31,7 @@ export default function Home() {
         </div>
 
         <section aria-label="Example" className="mt-9">
-          <Example grid={GRID} />
+          <Example grid={GRID} verdicts={VERDICT_WORDS} />
           <p className="mt-4 max-w-[62ch] text-pretty text-desk-quiet">
             The company and its documents are invented. Press a number to see where in its document a sentence comes from.
           </p>
@@ -84,3 +84,4 @@ export default function Home() {
 }
 
 const VERDICTS: ClaimStatus[] = ["VERIFIED", "PARTIAL", "UNSUPPORTED", "UNCITED", "UNVERIFIED", "INVALID_CITATION"];
+const VERDICT_WORDS = Object.fromEntries(VERDICTS.map((status) => [status, STATUS_META[status].label])) as Record<ClaimStatus, string>;

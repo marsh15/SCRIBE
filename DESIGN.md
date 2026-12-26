@@ -163,8 +163,9 @@ Use the tokens of `app/globals.css` (`bg-desk`, `text-quiet`, `text-pen`), never
 ## Typography
 
 - **Literata** (`font-serif`) for everything that is said or asked: questions, answers, passages, headlines, the titles of pages.
-- **Schibsted Grotesk** (`font-sans`) for the interface around it: buttons, lists, notes, tables.
-- The monospaced font of the system for code, and only there. File sizes, dates and page numbers are ordinary text, with tabular figures in tables.
+- **Schibsted Grotesk** (`font-sans`) for the interface around it: buttons, lists, notes, the words in tables.
+- **Figures under one another** are print (`.num`): Literata with tabular figures. Do not set `tabular-nums` on Schibsted Grotesk where a full stop or a comma can occur, because it gives them the width of a digit.
+- The monospaced font of the system for code, and only there. File sizes, dates and page numbers are ordinary text.
 
 Two families, both through `next/font/google`. The italic of Literata loads only when an answer uses it. Headlines are set in regular weight; a heading inside an answer is semibold. Everything is in sentence case, without letter-spacing. Nothing is smaller than 13 px, except for the numbers on flags and tags.
 
@@ -175,8 +176,8 @@ An answer has a line of about 66 characters at 17 px and 1.62. That is the text 
 - **The workspace** has three parts: the sources and questions on the desk, the sheets in the middle, the exhibits at the right. Below 1024 px one part is shown at a time, with tabs at the bottom.
 - **A sheet** holds one question and its answer. Its right margin belongs to the flags, and from a width of 660 px to the verdicts as well. The width of the column decides that (`@container thread`), not the width of the window. On a narrow sheet the verdict stands in the text after its sentence.
 - **The desk separates.** Groups are kept apart by space and by the change from desk to paper. There is no line around a group and no line between a heading and its text.
-- **Public pages** have one width (`PAGE` in `components/site-chrome.tsx`). A section has its heading in the margin and its text beside it, below 1024 px above it.
-- **Pages beside the workspace** (usage, compare, evaluation, administration) use `SidePage`, `PageTitle` and `TableSheet` from `components/workspace/side-page.tsx`. A table that is too wide scrolls inside its sheet; the page never does.
+- **Public pages** have one width (`PAGE` in `components/site-chrome.tsx`). They work like the product: what Scribe says about itself is an answer to a question (`components/landing/own-documents.tsx`), each sentence cites a document of the repository, and that document stands beside it. A sentence that no document backs does not belong there.
+- **Pages beside the workspace** (usage, retrieval lab, evaluation, administration) use `SidePage`, `PageTitle` and `TableSheet` from `components/workspace/side-page.tsx`. A table that is too wide scrolls inside its sheet; the page never does.
 - Nothing scrolls sideways from 320 px on.
 
 ## Elevation & Depth
@@ -198,13 +199,14 @@ Paper has corners: 2 px on sheets, 1.5 px on flags and tags. Controls have 5 px,
 - **Claim** (`.claim`, `data-status`): a sentence and its verdict. Verified: nothing but the tick on the flag. Partly supported: a dotted line. Unsupported or an invalid citation: a wavy red line and the word in red. Uncited or not verified: quieter text and the word. The words come from `STATUS_META`, and "Verified" is only shown when the check returned it.
 - **Pointing at one thing lights it everywhere** (`useLitPassages`, `data-lit`): the tag, its flag, the passage in the exhibits and the source in the list.
 - **Source in a list** (`.source-flag`): its flag hangs on the edge. It stands out further when the latest answer cites the source. A source that is ready says nothing; what is under way or failed is written out.
-- **Evidence dialog**: the original page with the marker on the left, the stored passage at the right, on a phone one below the other. A long passage opens as a window onto the deciding words, with a button for the rest.
+- **Evidence dialog**: the sentence and the stored passage on the left, the original page with the marker at the right. On a phone the page is below, and the passage stays in view when it opens. A long passage opens as a window onto the deciding words, with a button for the rest.
+- **Original of a PDF**: the viewer of a desktop browser, with its search and print. A phone has none that works inside a page, so there the pages are drawn (`components/pdf-document.tsx`).
 - **Check details** (evidence inspector): a parallel text. The sentence on the left, the words of the document that decide on the right.
 - **Table row as evidence** (`components/passage-text.tsx`): the name of the column and its value, one pair in each line, and not the stored string.
 - **Buttons**: `default` is the one thing to do on a page, `secondary` everything else that needs a surface, `link` for actions in a line of text, `destructive` for the second step of a deletion. A button says what it does; it has no arrow and no icon in front of the words.
 - **Deleting** takes two presses in the same place (`components/confirm-delete.tsx`). The first arms, the second deletes, and after three seconds or on blur it is disarmed.
 - **Field** (`.field`): what is typed into it is in pen.
-- **Empty states** name the next step and offer it. **Errors** say what happened, what was not affected, and what to do. **Loading** keeps the place and says so in words; there are no grey placeholder bars that shimmer.
+- **Empty states** name the next step and offer it. **Errors** say what happened, what was not affected, and what to do. **Waiting for an answer** says what is being done at the place where the first word will stand. **Loading** keeps the place and says so in words; there are no grey placeholder bars that shimmer.
 - **Mark** (`components/scribe-mark.tsx`, `app/favicon.ico`): a page with two flags. The sign-in form lies on the same page.
 
 ## Motion

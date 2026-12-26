@@ -3,7 +3,7 @@
 import { Fragment, useRef, useState } from "react";
 import { DOCS, Original, type DocId } from "@/components/landing/originals";
 import { useSpacedMargin } from "@/components/source-flag";
-import { STATUS_META, type ClaimStatus } from "@/lib/evidence/verification";
+import type { ClaimStatus } from "@/lib/evidence/verification";
 import { cn } from "@/lib/utils";
 
 /*
@@ -51,7 +51,8 @@ const ANSWER: Sentence[][] = [
   ],
 ];
 
-export function Example({ grid }: { grid: string }) {
+/** `verdicts` are the words of the product. They come from the page on the server, because their module also holds server code. */
+export function Example({ grid, verdicts }: { grid: string; verdicts: Record<ClaimStatus, string> }) {
   const [open, setOpen] = useState<[paragraph: number, sentence: number]>([0, 0]);
   const [chosen, setChosen] = useState(false);
   const prose = useRef<HTMLDivElement>(null);
@@ -99,7 +100,7 @@ export function Example({ grid }: { grid: string }) {
                         </span>
                         {status !== "VERIFIED" && <span className="verdict-space"> </span>}
                         <span className={status === "VERIFIED" ? "sr-only" : "verdict"} data-status={status}>
-                          {STATUS_META[status].label}
+                          {verdicts[status]}
                         </span>{" "}
                       </Fragment>
                     );

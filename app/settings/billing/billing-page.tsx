@@ -286,7 +286,10 @@ export function BillingPage() {
               Billing is switched off on this deployment: there is nothing to pay, and token use is not recorded.
             </p>
             <Button asChild className="mt-6">
-              <Link href="/chat">Ask a question</Link>
+              {/* The workspace is large, and most who read this page came from there. */}
+              <Link href="/chat" prefetch={false}>
+                Ask a question
+              </Link>
             </Button>
           </div>
         ) : (
