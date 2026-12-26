@@ -40,6 +40,12 @@ describe("the part of a passage that a sentence rests on", () => {
     expect(parts("", LEAVE)).toEqual([]);
   });
 
+  it("reads a passage with thousands of quotes at once", () => {
+    const start = performance.now();
+    parts("Leave is 25 days.", `Leave is 25 days.${"'".repeat(30_000)}x. Sick pay is separate.`);
+    expect(performance.now() - start).toBeLessThan(300);
+  });
+
   it("marks whole parts and never a range outside the passage", () => {
     for (const quote of [LEAVE, INVOICE, OFFICES]) {
       for (const claim of [quote, quote.slice(0, 80), quote.slice(-80)]) {

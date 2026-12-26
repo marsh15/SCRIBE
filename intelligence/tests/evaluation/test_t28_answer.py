@@ -128,6 +128,11 @@ def test_bundle_gate_and_context():
     assert ans.build_bundle({"ranking": [{"text": "x"}]}, tau=0.5).state == "ANSWERABLE"  # no score: fails open
 
 
+@pytest.mark.parametrize("case", json.loads((Path(__file__).parent / "fixtures" / "claims.json").read_text())["cases"], ids=lambda c: c["name"])
+def test_claims_are_split_as_in_the_app(case):
+    assert ans.split_claims(case["answer"]) == case["claims"]
+
+
 def test_split_claims():
     text = ("## Answer\nLeave is 27 days [E1]. Carry-over is 8 days [E2].\n\n## Key Points\n"
             "- Notice is 10 working days.\n- Summarized above.\n- Is that right?\n")

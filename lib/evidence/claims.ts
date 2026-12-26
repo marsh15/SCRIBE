@@ -5,6 +5,8 @@
  * questions, filler ("Summarized above.") and refusal / insufficient-evidence / unavailable messages are NOT claims.
  * A sentence that carries an `[E#]` label is always a claim. A factual sentence without one is still a claim: the
  * service marks it UNCITED. Offsets point into the original text so badges can be placed after each claim.
+ *
+ * The evaluation has the same rules in Python (scribe_eval/answer.py). Both are tested with the same answers (claims.json).
  */
 
 export type Claim = {
@@ -22,7 +24,7 @@ const ABBREVIATIONS = new Set(["e.g", "i.e", "etc", "vs", "dr", "mr", "ms", "mrs
 const NON_CLAIM_PATTERNS: RegExp[] = [
   /\binsufficient evidence\b/i,
   /\bnot enough (information|evidence)\b/i,
-  /\b(documents?|sources?|files?|knowledge base|evidence)\b[^.]*\b(do(es)? not|don't|doesn't|did not|couldn't|could not|cannot|can't)\b[^.]*\b(contain|cover|include|provide|mention|address|answer|specify)\b/i,
+  /\b(documents?|sources?|files?|knowledge base|evidence)\b[^.]*\b(do(es)? not|don't|doesn't|did not|couldn't|could not|cannot|can't)\b[^.]*\b(contain|cover|include|provide|mention|address|answer|specify|state|name)\b/i,
   /\b(couldn't|could not|unable to|cannot|can't) find\b[^.]*\b(information|answer|anything|relevant)/i,
   /\bupload (some |more |your )?(documents?|files?|sources?)\b/i,
   /^\W*(no sources|search unavailable|verification unavailable)\b/i,
@@ -50,11 +52,11 @@ export function isClaimText(sentence: string): boolean {
   return p.split(" ").length >= 3;
 }
 
-/** Split one line segment [from, to) of `text` into sentences, keeping trailing `[E#]` with their sentence. */
+/** Split one line segment [from, to) of `text` into sentences, keeping trailing `[E#]` with their sentence: "**25 days.** [E1]". */
 function sentences(text: string, from: number, to: number): Array<[number, number]> {
   const out: Array<[number, number]> = [];
   const seg = text.slice(from, to);
-  const re = /[.!?]+["')\]]*((?:\s?\[E\d{1,6}\])*)/g;
+  const re = /[.!?]+["'”’»)\]*_]*(?:\s*\[E\d{1,6}\][*_]*)*/g;
   let start = 0;
   for (const m of seg.matchAll(re)) {
     const end = m.index! + m[0].length;
@@ -86,7 +88,7 @@ export function splitClaims(text: string): Claim[] {
     if (/^[\s|:\-*_=]+$/.test(line)) continue; // table separators, rules
     const marker = /^\s*(?:>\s*)*(?:(?:[-*+]|\d+[.)])\s+)?/.exec(line)![0];
     const from = lineStart + marker.length;
-    const to = lineStart + line.replace(/\s+$/, "").length;
+    const to = lineStart + line.trimEnd().length;
     if (to <= from) continue;
     for (const [s, e] of sentences(text, from, to)) {
       const raw = text.slice(s, e);

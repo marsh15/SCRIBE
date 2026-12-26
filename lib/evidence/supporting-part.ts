@@ -32,7 +32,7 @@ function partsOf(text: string): TextRange[] {
   };
   let from = 0;
   // A sentence ends at . ! or ? before a space and a capital letter or digit, unless a number stands before it ("2. Leave").
-  for (const m of text.matchAll(/\n+|(?<=[^\s\d][.!?]["”')\]]*)\s+(?=[\p{Lu}\p{Lo}\p{N}"“(])/gu)) {
+  for (const m of text.matchAll(/\n+|(?<=[^\s\d][.!?]["”')\]]{0,4})\s+(?=[\p{Lu}\p{Lo}\p{N}"“(])/gu)) {
     add(from, m.index);
     from = m.index + m[0].length;
   }

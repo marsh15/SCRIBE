@@ -25,18 +25,10 @@ function clampScore(score: number) {
   return Math.min(1, Math.max(0, score));
 }
 
+/** The JSON object in the judge's answer, which may stand in a code fence or between other words. */
 function extractJson(text: string) {
-  const trimmed = text.trim();
-  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
-  if (fenced?.[1]) return fenced[1].trim();
-
-  const firstBrace = trimmed.indexOf("{");
-  const lastBrace = trimmed.lastIndexOf("}");
-  if (firstBrace >= 0 && lastBrace > firstBrace) {
-    return trimmed.slice(firstBrace, lastBrace + 1);
-  }
-
-  return trimmed;
+  const fenced = text.split("```")[1] ?? text;
+  return fenced.slice(fenced.indexOf("{"), fenced.lastIndexOf("}") + 1);
 }
 
 export function parseJudgeResponse(text: string): ParsedJudgeResponse {

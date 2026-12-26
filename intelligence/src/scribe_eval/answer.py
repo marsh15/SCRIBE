@@ -364,7 +364,7 @@ _NON_CLAIM = [re.compile(p, re.I) for p in (
     r"^\W*summarized above\b",
     r"^\W*please (retry|try again)\b",
 )]
-_SENT_RE = re.compile(r'[.!?]+["\')\]]*((?:\s?\[E\d{1,6}\])*)')
+_SENT_RE = re.compile(r"""[.!?]+["'”’»)\]*_]*(?:\s*\[E\d{1,6}\][*_]*)*""")
 
 
 def _plain(text: str) -> str:
@@ -411,11 +411,11 @@ def split_claims(text: str) -> list[str]:
         if re.match(r"^\s*(```|~~~)", line):
             in_fence = not in_fence
             continue
-        is_heading = re.match(r"^\s*#{1,6}\s", line) is not None
-        is_table_rule = re.match(r"^\s*\|?[\s:|-]+\|?\s*$", line) is not None and "-" in line and "|" in line
-        if in_fence or is_heading or is_table_rule:
+        is_heading = re.match(r"^\s{0,3}#{1,6}(\s|$)", line)
+        is_rule = re.match(r"^[\s|:\-*_=]+$", line)  # a table's or a horizontal one
+        if in_fence or is_heading or is_rule:
             continue
-        body = re.sub(r"^\s*(?:[-*+]|\d+[.)])\s+", "", line).strip()
+        body = re.sub(r"^\s*(?:>\s*)*(?:(?:[-*+]|\d+[.)])\s+)?", "", line).strip()
         if not body:
             continue
         for s in _sentences(body):

@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -35,7 +37,14 @@ Employees receive 25 days of annual leave [E1]. Contractors receive no paid leav
 - Is leave paid?
 - Summarized above.`;
 
+type ClaimCase = { name: string; answer: string; claims: string[] };
+const claimCases: ClaimCase[] = JSON.parse(readFileSync(path.join(__dirname, "../intelligence/tests/evaluation/fixtures/claims.json"), "utf8")).cases;
+
 describe("claim splitting", () => {
+  it.each(claimCases.map((c) => [c.name, c] as const))("splits as the evaluation does: %s", (_name, { answer, claims }) => {
+    expect(splitClaims(answer).map((c) => c.text)).toEqual(claims);
+  });
+
   it("splits sentences and bullets, skips headings, questions and filler", () => {
     const claims = splitClaims(ANSWER);
     expect(claims.map((c) => c.text)).toEqual([
@@ -64,6 +73,24 @@ describe("claim splitting", () => {
     expect(splitClaims("```\nNot a claim at all here.\n```")).toEqual([]);
     expect(splitClaims("The fee is 3.5 percent, e.g. for small orders [E2].").length).toBe(1);
     expect(splitClaims("1. First rule applies [E1]\n2. Second rule applies [E2]").length).toBe(2);
+  });
+
+  it("keeps a label with the sentence before it, also after bold text, a closing quote or two spaces", () => {
+    // It went to the next sentence, which then was checked against a passage it was never based on.
+    const cited = ["Employees get **25 days.** [E1]", "The note says “no refunds.” [E2]", "*It covers all staff.*  [E3] [E4]", "**Nights are paid double. [E5]**"];
+    expect(splitClaims(cited.map((s) => `${s} Contractors get no leave.`).join(" ")).map((c) => [c.text, c.labels])).toEqual([
+      [cited[0], ["E1"]], ["Contractors get no leave.", []],
+      [cited[1], ["E2"]], ["Contractors get no leave.", []],
+      [cited[2], ["E3", "E4"]], ["Contractors get no leave.", []],
+      [cited[3], ["E5"]], ["Contractors get no leave.", []],
+    ]);
+    expect(splitClaims("The rate is 3.*5 percent for all [E1].").length).toBe(1);
+  });
+
+  it("reads a line with thousands of spaces at once", () => {
+    const start = performance.now();
+    expect(splitClaims(`Employees get leave${" ".repeat(30_000)}of 25 days [E1].`)).toHaveLength(1);
+    expect(performance.now() - start).toBeLessThan(300);
   });
 
   it("a labelled short sentence is a claim; a bare table separator is not", () => {
