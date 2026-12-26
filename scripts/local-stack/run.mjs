@@ -180,6 +180,10 @@ function stop(code) {
   for (const child of children) child.kill("SIGTERM");
   setTimeout(() => process.exit(code), 500);
 }
+// Also after fail(): a stand-in left behind would keep its port, and the next start would end there.
+process.on("exit", () => {
+  for (const child of children) child.kill("SIGTERM");
+});
 
 function start(command, args, env) {
   const child = spawn(command, args, { cwd: root, env, stdio: "inherit" });
@@ -208,7 +212,11 @@ start("uv", ["run", "--project", "intelligence", "python", path.join(here, "serv
 await waitFor(`${stackUrl}/healthz`, 60);
 if (production && !flags.has("--no-build")) {
   console.log("[local] building the web app");
-  execFileSync(process.execPath, [next, "build"], { cwd: root, env: web, stdio: ["ignore", "ignore", "inherit"] });
+  await new Promise((built) => {
+    const child = spawn(process.execPath, [next, "build"], { cwd: root, env: web, stdio: ["ignore", "ignore", "inherit"] });
+    children.push(child);
+    child.on("exit", (code) => (code === 0 ? built() : stop(code ?? 1)));
+  });
 }
 // Only this machine may connect: everyone who can open the page can sign in as anyone.
 const address = ["-H", "localhost", "-p", String(appPort)];

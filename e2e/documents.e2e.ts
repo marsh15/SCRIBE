@@ -1,4 +1,4 @@
-import { addSources, ask, corpus, expect, main, openCitation, providers, sample, signIn, source, startEmpty, test, textFile } from "./support";
+import { addSources, ask, citations, corpus, expect, main, openCitation, providers, sample, signIn, source, startEmpty, test, textFile } from "./support";
 
 // Every file here lost or mixed up text once. The question can only be answered from the part that was lost, and the citation
 // has to open at that part of the original.
@@ -24,6 +24,19 @@ test("PDF: a page in two columns, and text beside a table", async ({ page }) => 
   await page.keyboard.press("Escape");
   await ask(page, "What is the IBAN of the bank?");
   await expect(main(page)).toContainText("DE89 3704 0044 0532 0130 00");
+});
+
+test("PDF: a passage over a page break opens on the page of the cited sentence, and the other page is one click away", async ({ page }) => {
+  await addSources(page, sample("lease.pdf"));
+  await ask(page, "With what notice may the owner end the lease?");
+  await expect(main(page)).toContainText("The owner may end the lease with a notice of twelve months");
+  await expect(citations(page).first()).toHaveAccessibleName(/lease\.pdf, pages 1 to 2$/);
+  const dialog = await openCitation(page);
+  const pages = dialog.getByRole("group", { name: "Pages of the passage" });
+  await expect(pages.getByRole("button", { name: "Page 2" })).toHaveAttribute("aria-pressed", "true");
+  await expect(dialog.getByRole("img", { name: "lease.pdf, page 2, cited passage highlighted" })).toBeVisible();
+  await pages.getByRole("button", { name: "Page 1" }).click();
+  await expect(dialog.getByRole("img", { name: "lease.pdf, page 1, cited passage highlighted" })).toBeVisible();
 });
 
 test("PDF: a scanned page is read by text recognition and says so", async ({ page }) => {

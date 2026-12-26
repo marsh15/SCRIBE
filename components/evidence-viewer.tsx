@@ -395,6 +395,7 @@ function PdfPassage({ evidence, part }: { evidence: EvidenceAvailable; part: Pag
       <div
         className="original relative isolate"
         role="img"
+        tabIndex={0} // so that it can be scrolled with the keyboard
         aria-label={`${evidence.sourceName}, page ${page}${pdf.state === "ready" && pdf.located ? ", cited passage highlighted" : ""}`}
         hidden={pdf.state === "error"}
         style={pdf.state === "ready" ? { width: pdf.width, height: pdf.height } : undefined}

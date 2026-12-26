@@ -1,4 +1,5 @@
 """Writes contract.docx, the way Word stores a contract: clause numbers and the footnote are not part of its paragraphs.
+And lease.pdf: two short pages, so that one passage runs over the page break.
 
     uv run --project intelligence python e2e/documents/make_documents.py
 
@@ -48,3 +49,30 @@ part = Part(PackURI("/word/footnotes.xml"), "application/vnd.openxmlformats-offi
             notes.encode(), document.part.package)
 document.part.relate_to(part, "http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes")
 document.save(here / "contract.docx")
+
+PAGES = [
+    ["Lease of the warehouse at gate four", "",
+     "The lease begins on 1 March 2026 and has no fixed end.",
+     "The rent is 4,200 euros a month and is due on the third working day.",
+     "The tenant may end the lease with a notice of six months.",
+     "Small repairs up to 300 euros are paid by the tenant."],
+    ["The owner may end the lease with a notice of twelve months.",
+     "The deposit of 12,600 euros is paid back within eight weeks after the keys are returned.",
+     "Changes of this lease must be made in writing."],
+]
+objects = ["<< /Type /Catalog /Pages 2 0 R >>",
+           f"<< /Type /Pages /Kids [{' '.join(f'{4 + 2 * i} 0 R' for i in range(len(PAGES)))}] /Count {len(PAGES)} >>",
+           "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+for i, lines in enumerate(PAGES):
+    # The first page ends at its lower margin and the second begins at its upper one, as in a printed text.
+    text = f"BT /F1 11 Tf 16 TL 72 {770 if i else 72 + 16 * len(lines)} Td " + " ".join(f"({line}) Tj T*" for line in lines) + " ET"
+    objects += [f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents {5 + 2 * i} 0 R >>",
+                f"<< /Length {len(text)} >>\nstream\n{text}\nendstream"]
+pdf, offsets = "%PDF-1.4\n", []
+for number, body in enumerate(objects, 1):
+    offsets.append(len(pdf))
+    pdf += f"{number} 0 obj\n{body}\nendobj\n"
+table = "".join(f"{offset:010d} 00000 n \n" for offset in offsets)
+pdf += (f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n{table}trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\n"
+        f"startxref\n{len(pdf)}\n%%EOF\n")
+(here / "lease.pdf").write_bytes(pdf.encode("ascii"))

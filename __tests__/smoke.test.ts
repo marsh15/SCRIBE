@@ -256,8 +256,11 @@ describe("local smoke steps", () => {
       expect(JSON.stringify(steps)).not.toContain("door-key");
 
       const locked = await sentTo(() => response("<html>Authentication Required</html>", 401));
-      expect(locked.steps[1].ok).toBe(false); // a 401, but not from the Python service
-      expect(locked.steps[1].detail).toContain("VERCEL_AUTOMATION_BYPASS_SECRET");
+      for (const step of locked.steps.slice(0, 2)) { // neither request carries a session, so the session is not to blame
+        expect(step.ok).toBe(false);
+        expect(step.detail).toContain("VERCEL_AUTOMATION_BYPASS_SECRET");
+        expect(step.detail).not.toContain("session is not accepted");
+      }
     });
 
     it("accepts an answer of the legacy engine, which has no stored passages, and says what it could not check", async () => {
@@ -321,7 +324,8 @@ describe("local smoke steps", () => {
       ] } } },
     ].map((event) => `data: ${JSON.stringify(event)}\n\n`).join("") + "data: [DONE]\n";
 
-    function app(opts: { engine409?: boolean; deletedStillCited?: boolean; deletedQuoteLeak?: boolean } = {}) {
+    const NOTHING_FOUND = `data: ${JSON.stringify({ type: "text-delta", id: "t", delta: "Your documents do not say." })}\n\ndata: [DONE]\n`;
+    function app(opts: { engine409?: boolean; afterDelete?: string; deletedQuoteLeak?: boolean } = {}) {
       const state = { version2: false, deleted: false, requests: [] as string[] };
       const fetcher = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
         const url = input instanceof Request ? input.url : input.toString();
@@ -342,7 +346,7 @@ describe("local smoke steps", () => {
           return response({ ok: true });
         }
         if (url.endsWith("/api/chat?chatId=chat-1")) {
-          if (state.deleted) return response(opts.deletedStillCited ? sse("17 days [E1]", evidenceId) : "data: [DONE]\n");
+          if (state.deleted) return response(opts.afterDelete ?? NOTHING_FOUND);
           return state.version2 ? response(sse("It allows 21 days [E1].", evidenceV2)) : response(sse("It allows 17 days [E1].", evidenceId));
         }
         if (url.endsWith(`/api/evidence/${evidenceId}`)) {
@@ -444,8 +448,32 @@ describe("local smoke steps", () => {
       const leakNoUpdate = await run(app({ engine409: true, deletedQuoteLeak: true }).fetcher);
       expect(leakNoUpdate.find((s) => s.name === "delete: citation withheld")?.ok).toBe(false);
       expect(leak.find((s) => s.name === "delete: remove the Source")?.ok).toBe(true);
-      const cited = await run(app({ deletedStillCited: true }).fetcher);
-      expect(cited.find((s) => s.name === "delete: answers no longer cite it")?.ok).toBe(false);
+    });
+
+    const legacyHit = [
+      { type: "text-delta", id: "t", delta: "It allows 21 days." },
+      { type: "tool-output-available", toolCallId: "c", output: { type: "rag_search_result", chunks: [{ fileId: sourceId, fileName: "scribe-smoke.txt" }] } },
+    ].map((event) => `data: ${JSON.stringify(event)}\n\n`).join("");
+    it.each([
+      ["the deleted Source is still cited", sse("17 days [E1]", evidenceId), "still found"],
+      ["the legacy engine still finds it", legacyHit, "still found"],
+      ["the model failed, so there was no answer", `data: ${JSON.stringify({ type: "error", errorText: "x" })}\n\ndata: [DONE]\n`, "no answer"],
+    ])("does not pass the question after the delete when %s", async (_case, afterDelete, detail) => {
+      const steps = await run(app({ afterDelete }).fetcher);
+      expect(steps.find((s) => s.name === "delete: answers no longer cite it")).toMatchObject({ ok: false, detail: expect.stringContaining(detail) });
+    });
+
+    it.each([
+      ["the upload breaks off", { uploader: async () => { throw new Error("connection lost"); } }, ""],
+      ["the file cannot be queued", {}, "/api/sources/process-now"],
+    ])("deletes the Source it reserved when %s, and says so", async (_case, extra, failing) => {
+      const { fetcher, state } = app();
+      const steps = await run(async (input, init) => {
+        if (new URL(String(input)).pathname === failing) return response({ error: "x" }, 500);
+        return fetcher(input, init);
+      }, extra);
+      expect(state.requests).toContain(`DELETE /api/sources/${sourceId}`);
+      expect(steps.find((s) => s.name === "delete: remove the Source")).toMatchObject({ ok: false, detail: expect.stringMatching(/^deleted, but/) });
     });
 
     it("rejects an update whose answer still states the old value", async () => {

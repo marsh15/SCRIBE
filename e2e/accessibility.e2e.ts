@@ -64,13 +64,15 @@ test("the workspace, empty and in use", async ({ page, context }) => {
   await ask(page, "How many working days of annual leave do full-time employees get?");
   await check(page, "an answer");
   const dialog = await openCitation(page);
-  await expect(dialog.getByRole("img")).toBeVisible();
+  await expect(dialog.getByRole("img", { name: /cited passage highlighted/ })).toBeVisible(); // the page is drawn, and can be scrolled
   await check(page, "an open citation");
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 
   await unfold(page);
   await expect(page.getByRole("list", { name: "Retrieved evidence" })).toBeVisible();
+  await unfold(page); // a section draws what is inside it only once it is open
+  await expect(page.getByRole("region", { name: "Search 1" })).toBeVisible();
   const exhibits = page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Exhibits" });
   if (await exhibits.isVisible()) {
     await check(page, "an answer with everything unfolded"); // a phone shows one pane at a time

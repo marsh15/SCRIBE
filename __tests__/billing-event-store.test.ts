@@ -1,3 +1,5 @@
+import type { SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The claim is two single statements whose atomicity Postgres guarantees (an INSERT ... ON CONFLICT DO NOTHING on the
@@ -10,7 +12,6 @@ const h = vi.hoisted(() => ({
   onConflict: vi.fn(),
   insertValues: vi.fn(),
   updateSet: vi.fn(),
-  findSubscription: vi.fn(),
   runAlone: vi.fn(),
   batch: vi.fn(),
 }));
@@ -20,7 +21,8 @@ vi.mock("@/lib/db-config", () => {
   const statement = (written: unknown) => ({ written, then: (done: () => void) => (h.runAlone(written), done()) });
   return {
     db: {
-      query: { paymentEvents: { findFirst: h.findFirst }, subscriptions: { findFirst: h.findSubscription } },
+      query: { paymentEvents: { findFirst: h.findFirst } },
+      execute: (query: SQL) => statement(new PgDialect().sqlToQuery(query).sql),
       batch: async (statements: { written: unknown }[]) => h.batch(statements.map(({ written }) => written)),
       insert: () => ({
         values: (v: unknown) => {
@@ -33,7 +35,7 @@ vi.mock("@/lib/db-config", () => {
   };
 });
 
-import { claimPaymentEvent, PAYMENT_EVENT_LEASE_MS, setUserSubscription } from "@/lib/billing/store";
+import { addPaidMonth, claimPaymentEvent, PAYMENT_EVENT_LEASE_MS } from "@/lib/billing/store";
 
 const event = { gateway: "razorpay" as const, eventId: "abc", eventType: "subscription.charged", payload: {} };
 const now = new Date("2026-12-15T10:00:00Z");
@@ -78,26 +80,18 @@ describe("claimPaymentEvent", () => {
   });
 });
 
-describe("setUserSubscription", () => {
-  const plan = { userId: "u1", planCode: "pro" as const, gateway: "razorpay" as const, status: "active" };
-  beforeEach(() => {
+// What the statements do to the period is tested against a real database: "a paid month" in chat-rls-login.db.test.ts.
+describe("addPaidMonth", () => {
+  it("waits for another payment of the same buyer, and writes the month and the mark on its payment in one transaction", async () => {
     for (const f of Object.values(h)) f.mockReset();
-  });
-
-  it.each([
-    ["the first plan", undefined],
-    ["a plan that is running", { id: 3 }],
-  ])("writes a paid month and the mark on its payment in one transaction: %s", async (_case, running) => {
-    h.findSubscription.mockResolvedValue(running);
-    await setUserSubscription(plan, 7);
-    expect(h.batch.mock.calls).toEqual([[[expect.objectContaining(plan), expect.objectContaining({ processed: true })]]]);
+    await addPaidMonth({ userId: "u1", planCode: "pro" }, "pay_1", 7);
+    expect(h.batch.mock.calls).toEqual([[[
+      expect.stringContaining("pg_advisory_xact_lock"),
+      expect.stringContaining("insert into"),
+      expect.objectContaining({ planCode: "pro", providerSubscriptionId: "pay_1", status: "active" }),
+      expect.objectContaining({ processed: true }),
+    ]]]);
     expect(h.runAlone).not.toHaveBeenCalled();
-  });
-
-  it("writes the plan alone when no payment belongs to it", async () => {
-    await setUserSubscription(plan);
-    expect(h.runAlone.mock.calls).toEqual([[expect.objectContaining(plan)]]);
-    expect(h.batch).not.toHaveBeenCalled();
   });
 });
 

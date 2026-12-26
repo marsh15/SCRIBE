@@ -4,7 +4,7 @@ This script is for **one continuous, authenticated screen recording of the runni
 
 ## Recording setup (do this once, before pressing record)
 
-1. Run on the promoted or preview deployment that passed `npx tsx scripts/smoke.ts --base-url <url> --lifecycle` (see `runbook-promote-rollback.md` step 2). Record the commit SHA shown there.
+1. Run on the promoted or preview deployment that passed `npx tsx scripts/smoke.ts --base-url <url> --session <Clerk session ID> --lifecycle` (see `runbook-promote-rollback.md` step 2). Record the commit SHA shown there.
 2. Use a fresh Clerk user and the demo corpus only (`fixtures/corpus/`). Never a real person's documents, never a production account with real data.
 3. Record the browser window only, 1080p, at 100% zoom; hide bookmarks, other tabs and notifications. Do not show env var values, the Vercel dashboard, the Neon console, cookies or the DevTools network tab (they expose tokens).
 4. Rehearse every question once off-camera and write down what the app actually answers. If an answer is wrong, show it and say so; do not re-roll until it looks good.
