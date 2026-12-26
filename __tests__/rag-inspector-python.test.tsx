@@ -4,7 +4,10 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/env", () => ({ env: { RETRIEVAL_ENGINE: "python" }, requireEnv: () => "x" }));
+
 import { RetrievalDetails, RAGInspector } from "@/components/rag-inspector";
+import { buildPythonToolResult } from "@/lib/python-retrieval";
 import type { RagRetrievalMeta, RagToolChunk } from "@/lib/rag-types";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -83,6 +86,37 @@ it("shows the search unavailable alert from a stored tool result", () => {
   ] as never;
   const el = mount(<RAGInspector messages={messages} status="ready" />);
   expect(el.querySelector('[role="alert"]')!.textContent).toContain("Search unavailable");
+});
+
+it("says in words why the sources may not answer, and lists what came closest instead of claiming that it was read", () => {
+  const insufficient = buildPythonToolResult("q", {
+    profile: "hybrid-rrf-rerank",
+    candidates: ["Leave policy", null].map((heading_text, i) => ({
+      rank: i + 1, chunk_id: `c${i}`, doc_name: "Handbook.pdf", source_id: 7, content: `Passage text ${i}`, heading_text,
+    })),
+    context: { entries: [{ chunk_id: "c0", text: "Passage text 0", doc_name: "Handbook.pdf", source_id: 7, label: "E1", evidence_item_id: "i1" }] },
+    answerability: { state: "INSUFFICIENT_EVIDENCE", reason: "below_tau", top_rerank_score: 0.1, tau: 0.654, tau_calibrated: true },
+    evidence: { bundle_id: "b", next_label: 2, items: [{ id: "i1", label: "E1", source_id: 7, source_name: "Handbook.pdf" }] },
+  }, 1);
+  const found = { ...insufficient, status: "retrieved", answerability: { ...insufficient.answerability, state: "ANSWERABLE", reason: "ok" } };
+  const answer = (...outputs: unknown[]) => [{
+    id: "a1", role: "assistant", parts: [
+      ...outputs.map((output, i) => ({ type: "tool-searchKnowledgeBase", toolCallId: `t${i}`, state: "output-available", input: {}, output })),
+      { type: "text", text: "Your documents do not contain enough information to answer this." },
+    ],
+  }] as never;
+  const el = mount(<RAGInspector messages={answer(insufficient)} status="ready" />);
+  const passages = () => [...el.querySelectorAll('[aria-labelledby="passages-heading"] li')].map((li) => li.textContent);
+  expect(el.querySelector('[role="note"]')?.textContent).toBe(
+    "Your sources may not answer thisThe passages that came closest are listed below. None is close enough to answer from.",
+  );
+  expect(passages()).toEqual(["Handbook.pdf#1Leave policyPassage text 0", "Handbook.pdf#2Passage text 1"]);
+  expect(el.textContent).not.toContain("Read but not cited");
+  expect(el.textContent).not.toContain("p1"); // the engine does not number the passages of a file
+
+  // One search of an answer that finds nothing says little when another one did.
+  act(() => root!.render(<RAGInspector messages={answer(found, insufficient)} status="ready" />));
+  expect(el.querySelector('[role="note"]')).toBeNull();
 });
 
 it("says what is really happening to the question, from the messages themselves", () => {

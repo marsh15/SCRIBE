@@ -175,6 +175,9 @@ describe("buildPythonToolResult gating", () => {
     expect(r.status).toBe("insufficient");
     expect(r.context).not.toContain("SEARCH_UNAVAILABLE");
     expect(r.context).not.toContain("Employees get 25 days.");
+    // The model got none of the passages, so it cannot have read them, and a label that it writes anyway is an invalid one.
+    expect(r.evidence).toEqual({ bundleId: null, items: [], nextLabel: 2 });
+    expect(r.chunks).toHaveLength(1); // what came closest can still be looked at
   });
 
   it("retrieval failed is unavailable, never insufficient", () => {

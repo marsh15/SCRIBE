@@ -1,3 +1,4 @@
+import { parseJsonEventStream, readUIMessageStream, uiMessageChunkSchema, type UIMessage, type UIMessageChunk } from "ai";
 import { MockLanguageModelV3, simulateReadableStream } from "ai/test";
 import { beforeEach, expect, it, vi } from "vitest";
 
@@ -80,7 +81,7 @@ vi.mock("@/lib/scoped", () => ({
 }));
 
 import { POST } from "@/app/api/chat/route";
-import { getMessageRagResults } from "@/lib/chat-tools";
+import { answerText, getMessageRagResults } from "@/lib/chat-tools";
 import { collectEvidenceByLabel } from "@/lib/evidence/citations";
 
 const usage = (input: number, output: number) => ({
@@ -94,6 +95,15 @@ const search = (n: number, tokens = 100) =>
   step([
     { type: "tool-call", toolCallId: `t${n}`, toolName: "searchKnowledgeBase", input: '{"query":"q"}' },
     { type: "finish", finishReason: { unified: "tool-calls", raw: "" }, usage: usage(tokens, 10) },
+  ]);
+/** A search that the model announces first. */
+const announcedSearch = () =>
+  step([
+    { type: "text-start", id: "p" },
+    { type: "text-delta", id: "p", delta: "Let me search your documents." },
+    { type: "text-end", id: "p" },
+    { type: "tool-call", toolCallId: "t1", toolName: "searchKnowledgeBase", input: '{"query":"q"}' },
+    { type: "finish", finishReason: { unified: "tool-calls", raw: "" }, usage: usage(100, 10) },
   ]);
 const answer = (text: string, tokens = 900, delay = 0) =>
   step([
@@ -115,6 +125,15 @@ const send = (id = "m1") =>
     body: JSON.stringify({ messages: [{ id, role: "user", parts: [{ type: "text", text: "What is the notice period?" }] }] }),
   }));
 const settle = () => Promise.allSettled(S.background);
+/** The message that the page holds at the end of the stream. */
+async function received(response: Response) {
+  const chunks = parseJsonEventStream({ stream: response.body!, schema: uiMessageChunkSchema }).pipeThrough(
+    new TransformStream({ transform: (chunk, out) => void (chunk.success && out.enqueue(chunk.value as UIMessageChunk)) }),
+  );
+  let last: UIMessage | undefined;
+  for await (const message of readUIMessageStream({ stream: chunks })) last = message;
+  return last!;
+}
 const saved = () => S.inserted.filter((r) => r.role === "assistant");
 const total = (metric: string) => S.usage.filter((u) => u.metric === metric).reduce((n, u) => n + u.quantity, 0);
 
@@ -196,18 +215,23 @@ it("saves and meters the answer when the reader closes the tab half way", async 
 });
 
 it("does not save the words before a search as the answer when the provider then fails", async () => {
-  const preamble = () =>
-    step([
-      { type: "text-start", id: "p" },
-      { type: "text-delta", id: "p", delta: "Let me search your documents." },
-      { type: "text-end", id: "p" },
-      { type: "tool-call", toolCallId: "t1", toolName: "searchKnowledgeBase", input: '{"query":"q"}' },
-      { type: "finish", finishReason: { unified: "tool-calls", raw: "" }, usage: usage(100, 10) },
-    ]);
-  script(preamble, () => Promise.reject(Object.assign(new Error("quota 429"), { isRetryable: false })));
+  script(announcedSearch, () => Promise.reject(Object.assign(new Error("quota 429"), { isRetryable: false })));
   await (await send()).text();
   await settle();
   expect(saved()).toEqual([]);
+});
+
+it.each([
+  ["what it says before it searches", evidence(), "Notice is 30 days [E1]."],
+  ["its answer when no search worked", null, "Search unavailable. Your documents could not be searched right now, so no answer can be given. Please retry shortly."],
+])("shows the same answer live and after a reload, without %s", async (_case, found, expected) => {
+  S.engine = "python";
+  S.searches.push(found);
+  script(announcedSearch, () => answer("Notice is 30 days [E1]."));
+  const live = await received(await send());
+  await settle();
+  expect(answerText(live).trim()).toBe(expected);
+  expect(answerText({ id: "a", role: "assistant", parts: saved()[0].parts } as UIMessage)).toBe(expected);
 });
 
 it("keeps one answer per question when the same question is sent again", async () => {

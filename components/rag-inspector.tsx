@@ -7,14 +7,17 @@ import { CitationLink, EvidenceViewer } from "@/components/evidence-viewer";
 import { PassageIndex } from "@/components/passage-index";
 import { useState, useEffect, type ReactNode } from "react";
 import {
+  answerText,
   countKnowledgeBaseInvocations,
   getLastKnowledgeBaseInvocation,
+  getMessageRagResults,
 } from "@/lib/chat-tools";
 import { collectEvidenceByLabel, type CitationEvidence } from "@/lib/evidence/citations";
 import { extractLabels } from "@/lib/evidence/claims";
 import { hasPages, pageLabel } from "@/lib/evidence/open-plan";
 import {
   extractRagToolResult,
+  searchOutage,
   type RagAnswerability,
   type RagRetrievalMeta,
   type RagToolChunk,
@@ -64,6 +67,13 @@ type PersistedTrace = {
 
 type TraceResponse = {
   trace: PersistedTrace | null;
+};
+
+/** Why the gate let no passage through, see evaluate_gate in scribe_intel/evidence_bundle.py. */
+const WHY_INSUFFICIENT: Record<string, string> = {
+  below_tau: "The passages that came closest are listed below. None is close enough to answer from.",
+  no_results: "The search found no passage for this question.",
+  no_sources: "None of your sources can be searched yet.",
 };
 
 export function RAGInspector({ messages, status, chatId }: RAGInspectorProps) {
@@ -151,12 +161,15 @@ export function RAGInspector({ messages, status, chatId }: RAGInspectorProps) {
   const lastAssistant = [...messages].reverse().find((m) => m.role === "assistant");
   // What this answer's own searches handed to it. It does not have to cite all of it.
   const exhibits = [...collectEvidenceByLabel(lastAssistant?.parts).values()];
-  const labelsInAnswer = new Set(
-    (lastAssistant?.parts ?? []).flatMap((part) => (part.type === "text" ? extractLabels(part.text) : [])),
-  );
+  const labelsInAnswer = new Set(lastAssistant ? extractLabels(answerText(lastAssistant)) : []);
   const cited = exhibits.filter((item) => labelsInAnswer.has(item.label));
   const notCited = exhibits.filter((item) => !labelsInAnswer.has(item.label));
-  const answerability = liveToolResult?.answerability;
+  // An answer can take two searches. One that failed or found too little says nothing when the other one did find something.
+  const searches = lastAssistant && !isLoading ? getMessageRagResults(lastAssistant) : [];
+  const outage = searchOutage(searches);
+  const insufficient = searches.every((search) => search.answerability?.state === "INSUFFICIENT_EVIDENCE")
+    ? searches.at(-1)?.answerability
+    : undefined;
   const showPassages = exhibits.length === 0 && displayChunks.length > 0;
   const hasRecord = !!(timings || evaluation || evalPending || liveToolResult?.retrieval || displayChunks.length || messages.length);
 
@@ -178,19 +191,17 @@ export function RAGInspector({ messages, status, chatId }: RAGInspectorProps) {
 
       <ScrollArea className="min-h-0 flex-1 [&_[data-radix-scroll-area-viewport]>div]:!block">
         <div className="space-y-6 px-5 py-5">
-          {liveToolResult?.status === "unavailable" && (
+          {outage && (
             <div role="alert" className="flex items-start gap-2 rounded-md border border-bad/40 bg-bad/10 p-3 text-[13px] leading-5 text-foreground">
               <AlertTriangle className="mt-0.5 size-4 shrink-0 text-bad" aria-hidden="true" />
-              <span>{liveToolResult.message ?? "Search unavailable"}</span>
+              <span>{outage.message ?? "Search unavailable"}</span>
             </div>
           )}
 
-          {answerability && answerability.state !== "ANSWERABLE" && !isLoading && (
+          {insufficient && (
             <div role="note" className="rounded-md border border-warn/40 bg-warn/10 p-3 text-[13px] leading-5">
-              <p className="font-semibold">
-                {answerability.state === "RETRIEVAL_FAILED" ? "The search did not complete" : "Your sources may not answer this"}
-              </p>
-              <p className="mt-1 text-muted-foreground">{answerability.reason}</p>
+              <p className="font-semibold">Your sources may not answer this</p>
+              <p className="mt-1 text-muted-foreground">{WHY_INSUFFICIENT[insufficient.reason]}</p>
             </div>
           )}
 
@@ -236,7 +247,10 @@ export function RAGInspector({ messages, status, chatId }: RAGInspectorProps) {
                         {"stageRanks" in chunk && chunk.stageRanks ? "" : ` · ${formatSimilarity(chunk.similarity)}`}
                       </span>
                     </div>
-                    <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">Passage {chunk.chunkIndex + 1}</p>
+                    {/* The Python engine knows the section of a passage, the legacy one its number in the file. */}
+                    <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                      {"section" in chunk ? chunk.section : `Passage ${chunk.chunkIndex + 1}`}
+                    </p>
                     <p className="mt-2 line-clamp-4 text-[13px] leading-5 text-foreground/80">{chunk.contentPreview}</p>
                   </li>
                 ))}
@@ -315,7 +329,7 @@ export function RAGInspector({ messages, status, chatId }: RAGInspectorProps) {
                   </section>
                 )}
 
-                {!showPassages && displayChunks.length > 0 && (
+                {!showPassages && !liveToolResult?.retrieval && displayChunks.length > 0 && (
                   <section>
                     <h3 className="mb-2 text-xs font-semibold text-muted-foreground">Retrieved passages</h3>
                     <ol className="divide-y divide-border rounded-md border border-border bg-background">

@@ -3,9 +3,10 @@
 import { useChat, type UIMessage } from "@ai-sdk/react";
 import { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import { useChatState } from "@/components/chat-context";
-import { AskEmptyState, Composer, Thread, ThreadHeader, messageText } from "@/components/workspace/thread";
+import { AskEmptyState, Composer, Thread, ThreadHeader, questionText } from "@/components/workspace/thread";
 import { getChatMessages, getChatVerifications } from "@/app/chat/actions";
 import type { VerificationData } from "@/lib/evidence/verification";
+import { answerText } from "@/lib/chat-tools";
 import { chatErrorText } from "@/lib/chat/error-text";
 import { takeFirstQuestion } from "@/lib/chat/first-question";
 import { DefaultChatTransport } from "ai";
@@ -209,13 +210,17 @@ function ChatInterface({
     }
   };
 
+  // A failed answer is not stored, so after a reload its question stands alone. A model can also end without a word.
+  const last = messages.at(-1);
+  const unanswered = status === "ready" && last !== undefined && (last.role === "user" || !answerText(last));
+
   const firstQuestion = messages.find((m) => m.role === "user");
   const [questionInView, setQuestionInView] = useState(false);
 
   return (
     <div className="flex h-full flex-col bg-background">
       <ThreadHeader
-        title={firstQuestion ? messageText(firstQuestion) : "Question"}
+        title={firstQuestion ? questionText(firstQuestion) : "Question"}
         revealTitle={!questionInView}
       />
       <Thread
@@ -235,9 +240,9 @@ function ChatInterface({
         }}
         busy={isLoading}
         placeholder={messages.length ? "Ask a follow-up…" : undefined}
-        error={submitError || (error ? chatErrorText(error) : null)}
+        error={submitError || (error ? chatErrorText(error) : unanswered ? "This question has not been answered." : null)}
         // Resends the last question with its own message id, which the server treats as a retry.
-        onRetry={error && !isLoading ? () => void regenerate() : undefined}
+        onRetry={(error || unanswered) && !isLoading ? () => void regenerate() : undefined}
         hint={isLoading ? "Answering…" : "Answers cite only your sources."}
       />
     </div>

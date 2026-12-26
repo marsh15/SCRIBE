@@ -7,21 +7,12 @@ import Link from "next/link";
 import { CitedMarkdown } from "@/components/cited-markdown";
 import { collectEvidenceByLabel } from "@/lib/evidence/citations";
 import { verificationFromParts, type VerificationData } from "@/lib/evidence/verification";
-import { getMessageRagResults } from "@/lib/chat-tools";
-import { searchOutage } from "@/lib/rag-types";
+import { answerText, getMessageRagResults } from "@/lib/chat-tools";
 import { isIndexing, useSources } from "@/components/sources-context";
 import { cn } from "@/lib/utils";
 
-export function messageText(message: UIMessage) {
-  return (
-    message.parts
-      ?.filter((part) => part.type === "text")
-      .map((part) => ("text" in part ? part.text : ""))
-      .join("") ||
-    (message as unknown as { content?: string }).content ||
-    ""
-  );
-}
+/** The text of a question. For an answer see `answerText`. */
+export const questionText = (message: UIMessage) => message.parts.map((part) => (part.type === "text" ? part.text : "")).join("");
 
 /** Top bar of the conversation column: the question's title and what was searched. */
 export function ThreadHeader({
@@ -84,8 +75,7 @@ export const AnswerEntry = memo(function AnswerEntry({
 }) {
   const retrievalResults = useMemo(() => getMessageRagResults(message), [message]);
   const evidence = useMemo(() => collectEvidenceByLabel(message.parts), [message]);
-  // The same rule the server applies before it stores the answer, so a live answer and its reloaded copy never differ.
-  const text = searchOutage(retrievalResults)?.message ?? messageText(message);
+  const text = answerText(message);
   // The model failed before its first word. The error is at the composer; an empty answer to inspect would only confuse.
   if (!text && !streaming && evidence.size === 0) return null;
   return (
@@ -188,7 +178,7 @@ export function Thread({
             ? emptyState
             : visible.map((m, index) =>
                 m.role === "user" ? (
-                  <QuestionEntry key={m.id} ref={index === 0 ? firstRef : undefined} text={messageText(m)} first={index === 0} />
+                  <QuestionEntry key={m.id} ref={index === 0 ? firstRef : undefined} text={questionText(m)} first={index === 0} />
                 ) : (
                   <AnswerEntry
                     key={m.id}

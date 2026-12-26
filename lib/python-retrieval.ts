@@ -319,6 +319,7 @@ export function buildPythonToolResult(query: string, res: PyRetrieveResponse, to
     const message = answerability.reason === "no_sources" ? NO_SOURCES_MESSAGE : INSUFFICIENT_EVIDENCE_MESSAGE;
     return {
       ...base,
+      evidence: { bundleId: null, items: [], nextLabel: evidence.nextLabel }, // the model gets no passage, so it can cite none
       status: answerability.reason === "no_sources" ? "empty" : "insufficient",
       message,
       context: formatEvidenceContext(answerability, [], degraded),

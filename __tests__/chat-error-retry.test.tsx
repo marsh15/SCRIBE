@@ -6,13 +6,17 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const chat = vi.hoisted(() => ({
   error: null as Error | null,
+  answer: "" as string | null, // null: the conversation ends with the question
   regenerate: vi.fn(async () => {}),
   clearError: vi.fn(),
 }));
 
 vi.mock("@ai-sdk/react", () => ({
   useChat: () => ({
-    messages: [{ id: "u1", role: "user", parts: [{ type: "text", text: "What is the notice period?" }] }],
+    messages: [
+      { id: "u1", role: "user", parts: [{ type: "text", text: "What is the notice period?" }] },
+      ...(chat.answer === null ? [] : [{ id: "a1", role: "assistant", parts: [{ type: "text", text: chat.answer }] }]),
+    ],
     status: chat.error ? "error" : "ready",
     sendMessage: vi.fn(),
     regenerate: chat.regenerate,
@@ -31,8 +35,8 @@ vi.mock("react-markdown", () => ({ default: ({ children }: { children: string })
 
 import { Conversation } from "@/app/chat/[id]/conversation";
 
-async function open(error: Error | null) {
-  chat.error = error;
+async function open(error: Error | null, answer: string | null = error ? null : "Thirty days.") {
+  Object.assign(chat, { error, answer });
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -83,8 +87,20 @@ it.each([
   await act(async () => root.unmount());
 });
 
-it("offers no retry while there is no error", async () => {
-  const { retry, root } = await open(null);
+it.each([
+  ["after a reload, the failed answer is not there", null],
+  ["the model ended without a word", ""],
+])("a question without an answer can be asked again: %s", async (_case, answer) => {
+  const { alert, retry, root } = await open(null, answer);
+  expect(alert).toBe("This question has not been answered.");
+  await act(async () => retry!.click());
+  expect(chat.regenerate).toHaveBeenCalledTimes(1);
+  await act(async () => root.unmount());
+});
+
+it("offers no retry for a question that has its answer", async () => {
+  const { alert, retry, root } = await open(null);
+  expect(alert).toBe("");
   expect(retry).toBeUndefined();
   await act(async () => root.unmount());
 });
