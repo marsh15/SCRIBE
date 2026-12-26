@@ -9,7 +9,7 @@ Start with the [project README](../README.md). The files below are grouped by wh
 | [`scribe2/WALKTHROUGH.md`](scribe2/WALKTHROUGH.md) | Start here to work on the code: one upload and one question followed through the real files, the rules that must not break, what happens on failure, how to extend it |
 | [`scribe2/ARCHITECTURE.md`](scribe2/ARCHITECTURE.md) | Components, runtime topology, data model, ingestion step machine, query path, evidence flow, RLS state, deployment |
 | [`scribe2/DESIGN.md`](scribe2/DESIGN.md) | Decisions D1-D22, data model, invariants INV-1 to INV-16, edge-case table, schedule. Source of truth when code and docs disagree |
-| [`adr/`](adr/) | Twelve architecture decision records (0001-0012) |
+| [`adr/`](adr/) | Thirteen architecture decision records (0001-0013) |
 | [`../CONTEXT.md`](../CONTEXT.md) | Domain glossary: Source, workspace, source version, index generation, evidence bundle, answerability |
 | [`scribe2/threat-model.md`](scribe2/threat-model.md) | Assets, trust boundaries, mitigations with the tests that hold them, residual risks |
 | [`scribe2/release-rules.md`](scribe2/release-rules.md) | Retrieval regression gate: rules, limits, how to arm it |
