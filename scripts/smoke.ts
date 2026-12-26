@@ -29,6 +29,8 @@ function parseChatSse(sse: string) {
   const evidence = new Map<string, EvidenceItem>();
   /** Sources that a search of the legacy engine found. It stores no passages, so its results have no `evidence` at all. */
   const legacySources = new Set<number>();
+  /** How each search of the turn ended: "retrieved", "empty", "insufficient", "failed" or "unavailable". */
+  const searches: unknown[] = [];
   for (const line of sse.split(/\r?\n/)) {
     if (!line.startsWith("data: ") || line === "data: [DONE]") continue;
     try {
@@ -37,10 +39,11 @@ function parseChatSse(sse: string) {
       const candidates = [event.output, event.result, event];
       for (const candidate of candidates) {
         if (!candidate || typeof candidate !== "object") continue;
-        const result = candidate as { type?: string; chunks?: Array<{ fileId?: unknown }>; evidence?: { items?: Array<{
+        const result = candidate as { type?: string; status?: unknown; chunks?: Array<{ fileId?: unknown }>; evidence?: { items?: Array<{
           id?: unknown; label?: unknown; source_id?: unknown; sourceId?: unknown; source_name?: unknown; sourceName?: unknown;
         }> } };
         if (result.type !== "rag_search_result") continue;
+        searches.push(result.status);
         if (!result.evidence) for (const { fileId } of result.chunks ?? []) if (typeof fileId === "number") legacySources.add(fileId);
         for (const item of result.evidence?.items ?? []) {
           const id = item.id;
@@ -56,7 +59,7 @@ function parseChatSse(sse: string) {
       // Ignore malformed or non-JSON SSE data without exposing response content.
     }
   }
-  return { answer, evidence, legacySources };
+  return { answer, evidence, legacySources, searches };
 }
 
 /** The callable flow is injected so tests exercise orchestration without Blob or provider traffic. */
@@ -307,6 +310,9 @@ export async function runSmoke(options: {
       if (!parsed.answer.trim()) throw new StepFailure("no answer came, so this proves nothing");
       if (parsed.legacySources.has(sourceId) || [...parsed.evidence.values()].some((item) => item.sourceId === sourceId)) {
         throw new StepFailure("the deleted Source is still found");
+      }
+      if (parsed.searches.length === 0 || parsed.searches.some((status) => status === "failed" || status === "unavailable")) {
+        throw new StepFailure("there was no search that worked, so this proves nothing");
       }
       return "no answer evidence comes from the deleted Source";
     });

@@ -1,6 +1,7 @@
 import { createClerkClient } from "@clerk/nextjs/server";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
+import { unavailableResult } from "@/lib/python-retrieval";
 import { runSmoke } from "@/scripts/smoke";
 
 const evidenceId = "8c9eb29d-9f39-4f47-a328-1f9f7c6db001";
@@ -324,7 +325,12 @@ describe("local smoke steps", () => {
       ] } } },
     ].map((event) => `data: ${JSON.stringify(event)}\n\n`).join("") + "data: [DONE]\n";
 
-    const NOTHING_FOUND = `data: ${JSON.stringify({ type: "text-delta", id: "t", delta: "Your documents do not say." })}\n\ndata: [DONE]\n`;
+    /** The answer after a search with this result, or without any search. */
+    const answered = (text: string, output?: object) => [
+      ...(output ? [{ type: "tool-output-available", toolCallId: "c", output }] : []),
+      { type: "text-delta", id: "t", delta: text },
+    ].map((event) => `data: ${JSON.stringify(event)}\n\n`).join("") + "data: [DONE]\n";
+    const NOTHING_FOUND = answered("Your documents do not say.", { type: "rag_search_result", status: "insufficient", chunks: [] });
     function app(opts: { engine409?: boolean; afterDelete?: string; deletedQuoteLeak?: boolean } = {}) {
       const state = { version2: false, deleted: false, requests: [] as string[] };
       const fetcher = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
@@ -457,6 +463,8 @@ describe("local smoke steps", () => {
     it.each([
       ["the deleted Source is still cited", sse("17 days [E1]", evidenceId), "still found"],
       ["the legacy engine still finds it", legacyHit, "still found"],
+      ["the search did not work", answered("Search unavailable. Please retry.", unavailableResult("q", "timeout")), "no search"],
+      ["the model answered without a search", answered("It allows 21 days."), "no search"],
       ["the model failed, so there was no answer", `data: ${JSON.stringify({ type: "error", errorText: "x" })}\n\ndata: [DONE]\n`, "no answer"],
     ])("does not pass the question after the delete when %s", async (_case, afterDelete, detail) => {
       const steps = await run(app({ afterDelete }).fetcher);
