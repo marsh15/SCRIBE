@@ -228,6 +228,11 @@
     box-shadow: var(--sheet-shadow);
   }
 
+  /* White on white: a page that lies on a sheet needs an edge. */
+  .sheet .original {
+    box-shadow: 0 0 0 1px rgb(18 32 42 / 0.12), var(--sheet-shadow);
+  }
+
   /* The page of the mark (ScribeMark): two flags on the right edge, at the same heights as in the drawing. */
   .auth-page::before,
   .auth-page::after {

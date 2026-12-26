@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Script from "next/script";
 import { Button } from "@/components/ui/button";
@@ -266,15 +267,7 @@ export function BillingPage() {
       {usageData?.billingEnabled && <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />}
 
       <div className="max-w-[46rem]">
-        <PageTitle
-          intro={
-            billingOff
-              ? "Billing is switched off on this deployment: there is nothing to pay, and token use is not recorded."
-              : "Track current cycle usage and manage subscriptions."
-          }
-        >
-          Usage and billing
-        </PageTitle>
+        <PageTitle intro={!billingOff && "Track current cycle usage and manage subscriptions."}>Usage and billing</PageTitle>
 
         {checkout.status === "verified" && (
           <Banner role="status">
@@ -287,7 +280,16 @@ export function BillingPage() {
         )}
         {checkout.status === "verify-failed" && <Banner role="alert">Payment verification failed. Please contact support.</Banner>}
 
-        {!billingOff && (
+        {billingOff ? (
+          <div className="sheet mt-7 px-6 py-7 sm:px-8">
+            <p className="max-w-[54ch] text-pretty font-serif text-[1.0625rem] leading-[1.62]">
+              Billing is switched off on this deployment: there is nothing to pay, and token use is not recorded.
+            </p>
+            <Button asChild className="mt-6">
+              <Link href="/chat">Ask a question</Link>
+            </Button>
+          </div>
+        ) : (
           <>
             <section className="sheet mt-7 px-6 py-6 sm:px-8">
               <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">

@@ -144,7 +144,8 @@ const PRINT = "whitespace-pre-wrap font-serif text-[0.9375rem] leading-[1.6] [ov
 
 export const OCR_WARNING = "OCR text — verify against original";
 
-function BlockLine({ block, paged }: { block: StructureBlock; paged: boolean }) {
+/** `level`: this block is the heading of the section it stands in, so it is set as one. */
+function BlockLine({ block, paged, level }: { block: StructureBlock; paged: boolean; level?: number }) {
   const where = [
     block.page !== null ? `p. ${block.page}` : paged ? "page unavailable" : null,
     block.rowNumber !== null ? `row ${block.rowNumber}` : null,
@@ -157,7 +158,10 @@ function BlockLine({ block, paged }: { block: StructureBlock; paged: boolean }) 
       </div>
       <div>
         {block.preview && (
-          <p className={PRINT}>
+          <p
+            className={level ? sectionTitle(level) : PRINT}
+            {...(level && { role: "heading", "aria-level": Math.min(6, level + 1) })}
+          >
             {block.preview}
             {block.textLength > block.preview.length ? "…" : ""}
           </p>
@@ -172,16 +176,22 @@ function BlockLine({ block, paged }: { block: StructureBlock; paged: boolean }) 
   );
 }
 
+const sectionTitle = (depth: number) => cn("font-serif font-semibold leading-snug [overflow-wrap:anywhere]", depth === 1 ? "text-lg" : "text-base");
+
 function Section({ node, paged }: { node: BlockTreeNode; paged: boolean }) {
+  // Most sections begin with the block that gave them their title. It is shown once, as the title.
+  const titled = node.blocks[0]?.type === "heading" && node.blocks[0].preview?.trim() === node.title.trim();
   return (
     <li data-testid="section" data-depth={node.depth} className="mt-7 space-y-3 first:mt-0">
-      <p className={cn("font-serif font-semibold sm:pl-36", node.depth === 1 ? "text-lg" : "text-base")} role="heading" aria-level={Math.min(6, node.depth + 1)}>
-        {node.title}
-      </p>
+      {!titled && (
+        <p className={cn(sectionTitle(node.depth), "sm:pl-36")} role="heading" aria-level={Math.min(6, node.depth + 1)}>
+          {node.title}
+        </p>
+      )}
       {node.blocks.length > 0 && (
         <ul className="space-y-4">
-          {node.blocks.map((b) => (
-            <BlockLine key={b.id} block={b} paged={paged} />
+          {node.blocks.map((b, i) => (
+            <BlockLine key={b.id} block={b} paged={paged} level={titled && i === 0 ? node.depth : undefined} />
           ))}
         </ul>
       )}
@@ -243,7 +253,7 @@ function ChunkCard({ chunk, paged }: { chunk: ChunkView; paged: boolean }) {
         {chunk.kind === "parent" && chunk.childCount !== null && <span>{chunk.childCount} children</span>}
       </div>
       <div>
-        {chunk.headingText && <p className="font-serif text-[0.9375rem] font-semibold">{chunk.headingText}</p>}
+        {chunk.headingText && <p className="mb-0.5 text-xs leading-5 text-quiet [overflow-wrap:anywhere]">{chunk.headingText}</p>}
         <p className={PRINT}>
           {chunk.excerpt}
           {chunk.contentLength > chunk.excerpt.length ? "…" : ""}

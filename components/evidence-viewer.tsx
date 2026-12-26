@@ -22,7 +22,11 @@ const REST_OF_PASSAGE = "absolute bg-(--f)/22 mix-blend-multiply pointer-events-
 function prefersReducedMotion() {
   return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
-const scrollBehavior = (): ScrollBehavior => (prefersReducedMotion() ? "auto" : "smooth");
+/** Beside its passage the original is brought to the marked words. Below it, on a small screen, the passage is what can be read: it stays in view. */
+function showMarked(element: HTMLElement | null) {
+  if (!window.matchMedia("(min-width: 64rem)").matches) return;
+  element?.scrollIntoView({ block: "center", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+}
 
 type OpenEvidence = (itemId: string, link: HTMLElement, claim?: string) => void;
 const EvidenceViewerContext = createContext<OpenEvidence | null>(null);
@@ -255,7 +259,7 @@ function TextPassage({ evidence, plan }: { evidence: EvidenceAvailable; plan: Op
   const markRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    if (stored.status === "ready") markRef.current?.scrollIntoView({ block: "center", behavior: scrollBehavior() });
+    if (stored.status === "ready") showMarked(markRef.current);
   }, [stored]);
 
   if (stored.status === "failed") return <p role="alert">The original file could not be loaded.</p>;
@@ -383,7 +387,7 @@ function PdfPassage({ evidence, part }: { evidence: EvidenceAvailable; part: Pag
   }, [draw]);
 
   useEffect(() => {
-    if (pdf.state === "ready") firstRect.current?.scrollIntoView({ block: "center", behavior: scrollBehavior() });
+    if (pdf.state === "ready") showMarked(firstRect.current);
   }, [pdf]);
 
   const first = pdf.state === "ready" ? Math.max(0, pdf.rects.findIndex((r) => r.supporting)) : 0;
@@ -395,7 +399,6 @@ function PdfPassage({ evidence, part }: { evidence: EvidenceAvailable; part: Pag
       <div
         className="original relative isolate"
         role="img"
-        tabIndex={0} // so that it can be scrolled with the keyboard
         aria-label={`${evidence.sourceName}, page ${page}${pdf.state === "ready" && pdf.located ? ", cited passage highlighted" : ""}`}
         hidden={pdf.state === "error"}
         style={pdf.state === "ready" ? { width: pdf.width, height: pdf.height } : undefined}

@@ -408,7 +408,17 @@ function Tray({
         </div>
       ) : (
         <div className="min-w-0 flex-1 basis-72">
-          <p className="text-base font-semibold">{dragging ? "Let go to add them" : "Drop files anywhere on this page"}</p>
+          <p className="text-base font-semibold">
+            {dragging ? (
+              "Let go to add them"
+            ) : (
+              <>
+                <span className="pointer-coarse:hidden">Drop files anywhere on this page</span>
+                {/* Nothing can be dropped with a finger. */}
+                <span className="hidden pointer-coarse:inline">Add files from this device</span>
+              </>
+            )}
+          </p>
           <p className="mt-0.5 max-w-[46ch] text-pretty text-desk-quiet">
             PDF, Word, Markdown, plain text or CSV. They are private by default: originals go to private storage.
           </p>

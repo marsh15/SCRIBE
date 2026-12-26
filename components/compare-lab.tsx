@@ -223,7 +223,7 @@ export function CompareLab() {
           <legend className="font-semibold">
             Profiles (choose {COMPARE_MIN_PROFILES} to {COMPARE_MAX_PROFILES})
           </legend>
-          <ul className="-ml-2 mt-1 grid gap-x-6 sm:grid-cols-2 xl:grid-cols-3">
+          <ul className="-ml-2 mt-1 grid max-w-[60rem] gap-x-8 sm:grid-cols-2">
             {COMPARE_PROFILES.map((p) => {
               const checked = selected.includes(p.name);
               const atMax = !checked && selected.length >= COMPARE_MAX_PROFILES;

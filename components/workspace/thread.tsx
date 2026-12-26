@@ -246,7 +246,7 @@ export const Composer = forwardRef<
   const canSend = value.trim().length > 0 && !disabled && !busy;
 
   return (
-    <div className="shrink-0 lg:pb-4">
+    <div className="shrink-0 pt-2 lg:pb-4">
       <form
         className={cn(COLUMN, "group/ask")}
         onSubmit={(event: FormEvent) => {
@@ -339,7 +339,7 @@ export function AskEmptyState({
   }
   return (
     <div className="px-[18px] pt-[9vh] sm:px-0">
-      <h2 className="font-serif text-2xl">Ask your sources a question.</h2>
+      <h2 className="text-balance font-serif text-2xl">Ask your sources a question.</h2>
       <p className="mt-3 max-w-[54ch] text-pretty text-base text-desk-quiet">
         Each sentence shows the number of the passage it rests on, or says that it has none. When your sources don&rsquo;t say
         something, the answer says so.

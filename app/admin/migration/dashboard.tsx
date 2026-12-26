@@ -147,7 +147,7 @@ export function MigrationDashboard() {
                       {source.name}
                     </h2>
                     <p className="text-quiet">
-                      <span className={cn(source.state === "failed" && "font-medium text-red")}>{LABELS[source.state] ?? source.state}</span>, stage: {source.stage}
+                      <span className={cn(source.state === "failed" && "font-medium text-red")}>{LABELS[source.state] ?? source.state}</span>, stage: <span className="lowercase">{source.stage.replace(/_/g, " ")}</span>
                     </p>
                     <Progress label={source.name} value={source.progressPct} embedded={source.embeddedChunks} expected={source.expectedChunks} />
                   </article>
@@ -164,7 +164,7 @@ export function MigrationDashboard() {
                   <li key={failure.sourceId}>
                     <p className="font-semibold [overflow-wrap:anywhere]">{failure.name}</p>
                     <p className="text-desk-quiet">
-                      Stopped at {failure.stage}
+                      Stopped at <span className="lowercase">{failure.stage.replace(/_/g, " ")}</span>
                       {failure.errorCode ? `, error code ${failure.errorCode}` : ""}
                     </p>
                     {failure.lastError && <p className="text-desk-quiet [overflow-wrap:anywhere]">{failure.lastError}</p>}
