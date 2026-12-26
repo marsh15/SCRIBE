@@ -11,6 +11,9 @@ export type SmokeStep = { name: string; ok: boolean; detail: string; skipped?: b
 /** Its text is written here and holds nothing private, so the report shows it. Any other error is only reported as "failed". */
 class StepFailure extends Error {}
 
+const LOCKED = "On a protected preview set VERCEL_AUTOMATION_BYPASS_SECRET";
+
+/** The answer to a signed-in request. */
 function checked(response: Response) {
   if (response.status === 401) throw new StepFailure("HTTP 401: the session is not accepted (wrong, expired or of another Clerk instance)");
   if (!response.ok) throw new StepFailure(`HTTP ${response.status}`);
@@ -124,7 +127,9 @@ export async function runSmoke(options: {
   const evidenceUrl = (id: string) => `/api/evidence/${encodeURIComponent(id)}`;
 
   await record("Next health", async () => {
-    const body = await checkedJson(await siteFetch("/api/health"));
+    const response = await siteFetch("/api/health");
+    if (response.status === 401) throw new StepFailure(`HTTP 401, although this page needs no session. ${LOCKED}`);
+    const body = await checkedJson(response);
     if (body.ok !== true) throw new Error("health unavailable");
     return "200 OK";
   });
@@ -134,7 +139,7 @@ export async function runSmoke(options: {
     if (response.status !== 401) throw new StepFailure(`HTTP ${response.status} instead of 401`);
     const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
     if (body?.detail !== "unauthorized") {
-      throw new StepFailure("401, but not from the Python service. On a protected preview set VERCEL_AUTOMATION_BYPASS_SECRET");
+      throw new StepFailure(`401, but not from the Python service. ${LOCKED}`);
     }
     return "expected 401; confirms Python route auth boundary/reachability, not authorized deep health";
   });
@@ -217,10 +222,18 @@ export async function runSmoke(options: {
   /** Update (a second version while the first stays searchable) and delete, in the order a user would do them. */
   const lifecycle = async () => {
     const sourceId = uploadedSourceId;
+    const deleteSource = async () => {
+      if ((await checkedJson(await appFetch(`/api/sources/${sourceId}`, { method: "DELETE" }))).ok !== true) throw new Error("delete failed");
+    };
     if (!uploadReady || sourceId === null) {
       for (const name of ["update: upload version 2", "update: answer reflects version 2", "update: citation opens at version 2",
         "delete: remove the Source", "delete: citation withheld", "delete: answers no longer cite it"]) {
-        steps.push({ name, ok: false, detail: "skipped after upload failed" });
+        // Even without its file, a Source stands in the list from the reservation on.
+        if (name === "delete: remove the Source" && sourceId !== null) await record(name, async () => {
+          await deleteSource();
+          throw new StepFailure("deleted, but its upload failed before, so nothing else was tested");
+        });
+        else steps.push({ name, ok: false, detail: "skipped after upload failed" });
       }
       return;
     }
@@ -274,7 +287,7 @@ export async function runSmoke(options: {
     await record("delete: remove the Source", async () => {
       const target = newEvidenceId ?? evidenceId;
       const before = target ? await appFetch(evidenceUrl(target)).then(checkedJson).catch(() => null) : null;
-      if ((await checkedJson(await appFetch(`/api/sources/${sourceId}`, { method: "DELETE" }))).ok !== true) throw new Error("delete failed");
+      await deleteSource();
       // The citation must have opened before, or "withheld" afterwards would prove nothing. The Source is deleted either way.
       if (before?.sourceDeleted !== false || typeof before.quote !== "string") throw new StepFailure("deleted, but no citation opened before it");
       return `source ${sourceId} deleted`;
@@ -291,7 +304,10 @@ export async function runSmoke(options: {
     await record("delete: answers no longer cite it", async () => {
       const ask = await newQuestion();
       const parsed = parseChatSse(await checked(await ask()).text());
-      if ([...parsed.evidence.values()].some((item) => item.sourceId === sourceId)) throw new Error("deleted Source is still cited");
+      if (!parsed.answer.trim()) throw new StepFailure("no answer came, so this proves nothing");
+      if (parsed.legacySources.has(sourceId) || [...parsed.evidence.values()].some((item) => item.sourceId === sourceId)) {
+        throw new StepFailure("the deleted Source is still found");
+      }
       return "no answer evidence comes from the deleted Source";
     });
     await record("delete: remove the conversations", async () => {
