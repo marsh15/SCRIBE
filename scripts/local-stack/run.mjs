@@ -69,6 +69,8 @@ function prepareDatabase() {
   if (!psql(server, `select 1 from pg_database where datname = '${databaseName}'`)) {
     psql(server, `create database "${databaseName}"`);
   }
+  // The columns hold UTC without a zone. Neon and the Docker image run in UTC; a Postgres installed on a computer often runs in local time.
+  psql(server, `alter database "${databaseName}" set timezone to 'UTC'`);
   const wanted = schemaFingerprint();
   const found = psql(databaseUrl, "select coalesce(shobj_description(oid, 'pg_database'), '') from pg_database where datname = current_database()");
   if (found && found !== wanted && !flags.has("--reset")) {
