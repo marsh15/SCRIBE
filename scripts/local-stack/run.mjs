@@ -140,6 +140,7 @@ function environments() {
     ...shared,
     DATABASE_URL: `postgresql://${login}:${password}@${databaseUrl.host}/${databaseName}`,
     LOCAL_STACK_PORT: String(stackPort),
+    LOCAL_STACK_APP_URL: appUrl,
     LOCAL_STACK_DATABASE_URL: String(databaseUrl),
     LOCAL_STACK_DATA: dataDirectory,
     LOCAL_STACK_CLERK: JSON.stringify({ sessions, keys: [signingKey] }),

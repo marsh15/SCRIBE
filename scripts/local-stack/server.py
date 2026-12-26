@@ -82,7 +82,7 @@ class Controls:
         return None
 
 
-def create_app(database_url: str, blob_token: str, data: Path, clerk: dict[str, Any]) -> FastAPI:
+def create_app(database_url: str, blob_token: str, data: Path, clerk: dict[str, Any], app_url: str) -> FastAPI:
     from scribe_intel.app import create_app as create_python_service
     from scribe_intel.db import close_pool
 
@@ -99,6 +99,13 @@ def create_app(database_url: str, blob_token: str, data: Path, clerk: dict[str, 
     app = FastAPI(title="Scribe local stack", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.middleware("http")
+    async def only_the_app(request: Request, call_next):  # type: ignore[no-untyped-def]
+        """Any website that is open in the same browser can send requests here too. The browser names it in the origin."""
+        if request.headers.get("origin", app_url) != app_url:
+            return JSONResponse({"error": "The local stack answers only its own app."}, status_code=403)
+        return await call_next(request)
+
+    @app.middleware("http")
     async def faults(request: Request, call_next):  # type: ignore[no-untyped-def]
         path = request.url.path
         controls.calls[path] = controls.calls.get(path, 0) + 1
@@ -107,11 +114,11 @@ def create_app(database_url: str, blob_token: str, data: Path, clerk: dict[str, 
             await asyncio.sleep(fault.get("delay_ms", 0) / 1000)
             if fault.get("status"):
                 return JSONResponse({"error": {"code": fault["status"], "message": fault.get("message", "injected by a test")}},
-                                    status_code=fault["status"], headers={"access-control-allow-origin": "*"})
+                                    status_code=fault["status"])
         return await call_next(request)
 
     # The browser uploads straight to the blob store and loads the sign-in script from here, both cross-origin.
-    app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+    app.add_middleware(CORSMiddleware, allow_origins=[app_url], allow_methods=["*"], allow_headers=["*"])
 
     @app.exception_handler(BlobError)
     async def blob_error(_: Request, error: BlobError) -> JSONResponse:
@@ -231,7 +238,7 @@ def main() -> None:
         raise SystemExit("refusing: the local stack needs a database on localhost whose name contains 'local' or 'test'")
     route_provider_calls(port)
     app = create_app(database_url, os.environ["BLOB_READ_WRITE_TOKEN"], Path(os.environ["LOCAL_STACK_DATA"]),
-                     json.loads(os.environ["LOCAL_STACK_CLERK"]))
+                     json.loads(os.environ["LOCAL_STACK_CLERK"]), os.environ["LOCAL_STACK_APP_URL"])
     uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
 
 
