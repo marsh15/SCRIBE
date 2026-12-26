@@ -6,9 +6,9 @@ Scribe is an evidence-first workspace for private documents. Upload a PDF, DOCX,
 
 ## Walkthrough
 
-![Animated walkthrough of a policy question, its cited passage and claim verdicts](docs/demo/demo.gif)
+![Recording: a policy is added, a question is answered with numbered citations, a citation opens the page it rests on, and a wrong sentence is marked as unsupported](docs/demo/demo.gif)
 
-[Watch the 22-second illustrated walkthrough](docs/demo/demo.mp4). It uses fictional Northwind policies to show how a reader can check an answer against its source.
+[Watch it as a video](docs/demo/demo.mp4). This is the app itself, recorded on one computer with fictional policies. The models in it are stand-ins, and the answer was written for the recording, with one wrong sentence that the check finds. It says nothing about the quality or speed of real answers. [What is real in it](docs/demo/README.md).
 
 ## Results
 

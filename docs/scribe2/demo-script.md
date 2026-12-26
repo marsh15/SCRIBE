@@ -1,6 +1,6 @@
 # Scribe 2.0 demo script (15 scenes): an authenticated screen recording
 
-This script is for **one continuous, authenticated screen recording of the running deployment**, signed in as a real (non-production-data) account. It is separate from the animated walkthrough in `docs/demo/` (the GIF and MP4 in the README), which is an illustration built from the app's UI strings and the fixture PDFs and must keep being labelled "not a recording of a running deployment". When the real recording exists, link it next to the illustration under its own heading, with the deployment URL, commit SHA and date in the caption. The original plan's scene list is not in the repository, so the 15 scenes below are reconstructed from the feature set.
+This script is for **one continuous, authenticated screen recording of the running deployment**, signed in as a real (non-production-data) account. It is separate from the [recording in the README](../demo/README.md), which shows the app on one computer with stand-in models and must keep saying so. When the recording of the deployment exists, link it next to the first one under its own heading, with the deployment URL, commit SHA and date in the caption. The original plan's scene list is not in the repository, so the 15 scenes below are reconstructed from the feature set.
 
 ## Recording setup (do this once, before pressing record)
 

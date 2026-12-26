@@ -27,6 +27,7 @@ Start with the [project README](../README.md). The files below are grouped by wh
 | [`scribe2/archive/HANDOVER.md`](scribe2/archive/HANDOVER.md) | Implementation history and the production migration incident |
 | [`scribe2/T02-verification.md`](scribe2/T02-verification.md) | Vercel preview deploy checklist (not yet run) |
 | [`scribe2/demo-script.md`](scribe2/demo-script.md) | 15-scene demo plan and what must be verified live first |
+| [`demo/README.md`](demo/README.md) | The recording in the README (`demo.gif`, `demo.mp4`): what is real in it, and how to record it again |
 | [`scribe2/summary-bullets.md`](scribe2/summary-bullets.md) | Factual summary bullets with their evidence; what may and may not be claimed |
 
 ## Benchmarks and measurements
@@ -48,9 +49,8 @@ Start with the [project README](../README.md). The files below are grouped by wh
 | [`scribe2/fresh-clone-check.md`](scribe2/fresh-clone-check.md) | Record of a fresh-clone check at commit `63fa5bf` |
 | [`scribe2/BASELINE_1.0.md`](scribe2/BASELINE_1.0.md) | Scribe 1.0 behaviour as read from the code before 2.0 work, with file and line references |
 
-## Background on the original (1.0 / legacy-engine) pipeline and demo
+## Background on the original (1.0 / legacy-engine) pipeline
 
 | File | Contents |
 |---|---|
 | [`PROJECT_WORKING_EXPLAINED.md`](PROJECT_WORKING_EXPLAINED.md) | Conceptual walkthrough of source intake, chunking, embeddings, chat and the inspector, as the legacy engine works |
-| [`demo/demo.mp4`](demo/demo.mp4), [`demo.gif`](demo/demo.gif) | 22-second animated walkthrough (GIF is the silent version embedded in the README) of the version-conflict example (poster `demo/demo-poster.jpg`). Built from the app's UI strings and styles and the fixture PDFs; not a recording of a running deployment. [`demo/launch-video-plan.md`](demo/launch-video-plan.md) is its storyboard and [`demo/share-copy.txt`](demo/share-copy.txt) the share caption |
