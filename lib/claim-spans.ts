@@ -47,12 +47,30 @@ type Node = {
 /** What can stand inside a sentence. A paragraph or a cell holds sentences and is never part of one. */
 const INLINE = new Set(["a", "strong", "em", "code", "del", "br", "img", "span"]);
 
-/** The place in the shown text that belongs to a place in its Markdown. They differ after an escape such as `\*`. */
-function placeIn(shown: string, written: string, at: number): number | null {
-  if (at === 0 || shown.length === written.length) return at;
-  const next = written.slice(at, at + 12).replace(/[\\&].*/, "");
-  const found = next.length > 3 ? shown.indexOf(next) : -1;
-  return found >= 0 ? found : null;
+const ENTITY = /^&(?:#\d{1,7}|#x[\da-f]{1,6}|[a-z][a-z\d]*);/i;
+
+/**
+ * For every place in the Markdown of a text, the place in the shown text. Markdown leaves characters out (the backslash of `\*`, the
+ * indentation of a line that goes on in a list, the `>` of a quote) and shows one character for an entity such as `&amp;`; everything else
+ * stands in both, in the same order. Null when the two do not fit together: then a sentence gets no underline, and never a wrong one.
+ */
+function placesIn(shown: string, written: string): number[] | null {
+  const places: number[] = [];
+  let at = 0;
+  for (let i = 0; i < written.length; ) {
+    const entity = written[i] === "&" ? ENTITY.exec(written.slice(i, i + 40))?.[0] : undefined;
+    // An entity that nobody knows is shown as it is written.
+    if (entity && (shown[at] !== "&" || /^&(?:amp|#0*38|#x0*26);$/i.test(entity))) {
+      for (const end = i + entity.length; i < end; i += 1) places.push(at);
+      at += (shown.codePointAt(at) ?? 0) > 0xffff ? 2 : 1;
+      continue;
+    }
+    places.push(at);
+    if (written[i] === shown[at]) at += 1;
+    i += 1;
+  }
+  places.push(at);
+  return at === shown.length ? places : null;
 }
 
 /**
@@ -91,10 +109,12 @@ export function rehypeClaims({ markdown, spans, statusOf }: { markdown: string; 
       } else if (child.type === "text" && here.length > 0) {
         const shown = child.value ?? "";
         const written = markdown.slice(from, to);
-        const cuts = here.map((span) => [placeIn(shown, written, Math.max(0, span.from - from)), span.to >= to ? shown.length : placeIn(shown, written, span.to - from), span.index] as const);
+        const places = placesIn(shown, written);
         let at = 0;
-        for (const [start, end, index] of cuts) {
-          if (start === null || end === null || start < at || end <= start) continue;
+        for (const { from: first, to: last, index } of places ? here : []) {
+          const start = places![Math.max(0, first - from)];
+          const end = places![Math.min(written.length, last - from)];
+          if (start < at || end <= start) continue;
           if (start > at) put({ type: "text", value: shown.slice(at, start) });
           put({ type: "text", value: shown.slice(start, end) }, index);
           at = end;

@@ -57,3 +57,17 @@ it("loses nothing of an answer that holds the marks themselves", () => {
   expect(html.replace(/<[^>]+>/g, "")).toBe("Leave is 27 days a year. Unused days are paid out.");
   expect(claims.map(([, , inside]) => inside)).toEqual(["Leave is 27 days a year.", "Unused days are paid out."]);
 });
+
+it.each([
+  ["an indented line of a list, with the same words before it", "- The documents do not cover sick pay.\n  The documents say that leave is 27 days.", ["The documents say that leave is 27 days."]],
+  ["a list item whose text goes on in the next line", "1. **Leave**\n   Employees get 27 days of leave.", ["Employees get 27 days of leave."]],
+  ["a quoted paragraph over two lines", "> Leave is 27 days a year.\n> Leave is paid in full.", ["Leave is 27 days a year.", "Leave is paid in full."]],
+  ["escaped characters", "Rate \\*A\\* is 5 percent. Rate \\*A\\* is not 7 percent.", ["Rate *A* is 5 percent.", "Rate *A* is not 7 percent."]],
+  ["written entities", "Rules &amp; pay &ndash; see A&#38;B. Rules &amp; pay &#x1F600; are separate.", ["Rules &amp; pay – see A&amp;B.", "Rules &amp; pay 😀 are separate."]],
+  ["an entity that nobody knows", "The code &leave; is \\_old\\_. The code &leave; is gone.", ["The code &amp;leave; is _old_.", "The code &amp;leave; is gone."]],
+])("marks exactly the sentence that was judged: %s", (_, text, sentences) => {
+  const { html, claims } = render(text);
+  expect(claims.map(([, , inside]) => inside)).toEqual(sentences);
+  expect(splitClaims(text)).toHaveLength(sentences.length);
+  expect(html.replace(/<\/?span[^>]*>/g, "")).toBe(renderToStaticMarkup(<ReactMarkdown>{text}</ReactMarkdown>));
+});
