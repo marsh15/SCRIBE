@@ -4,19 +4,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // /api/billing/verify must take the plan, the user and the amount from the order Razorpay stores (written by /checkout
 // with the server key), and must activate a period only once per payment.
 const h = vi.hoisted(() => ({
-  setUserSubscription: vi.fn(),
+  addPaidMonth: vi.fn(),
   claimPaymentEvent: vi.fn(),
   fetchRazorpayOrder: vi.fn(),
-  latestSubscription: vi.fn(),
 }));
 const SECRET = vi.hoisted(() => "rzp_test_secret_not_real");
 vi.mock("@/lib/env", () => ({ env: { RAZORPAY_KEY_SECRET: SECRET }, requireEnv: () => SECRET }));
 vi.mock("@/lib/flags", () => ({ flags: { billingEnabled: true } }));
 vi.mock("@/lib/auth", () => ({ getUserId: vi.fn().mockResolvedValue("user_1"), isNotAuthenticatedError: () => false }));
 vi.mock("@/lib/billing/store", () => ({
-  setUserSubscription: h.setUserSubscription,
+  addPaidMonth: h.addPaidMonth,
   claimPaymentEvent: h.claimPaymentEvent,
-  latestSubscription: h.latestSubscription,
 }));
 vi.mock("@/lib/billing/gateways/razorpay", async (orig) => ({
   ...(await orig<typeof import("@/lib/billing/gateways/razorpay")>()),
@@ -47,25 +45,25 @@ describe("POST /api/billing/verify", () => {
     const res = await post(body());
     expect(res.status).toBe(200);
     expect(h.claimPaymentEvent).toHaveBeenCalledWith(expect.objectContaining({ gateway: "razorpay", eventId: `verify:${PAYMENT}` }));
-    expect(h.setUserSubscription.mock.calls).toEqual([[expect.objectContaining({ userId: "user_1", planCode: "pro", status: "active" }), 5]]);
+    expect(h.addPaidMonth.mock.calls).toEqual([[{ userId: "user_1", planCode: "pro" }, PAYMENT, 5]]);
   });
 
   it("refuses a request claiming a dearer plan than the order was paid for", async () => {
     const res = await post(body({ planCode: "team" }));
     expect(res.status).toBe(400);
-    expect(h.setUserSubscription).not.toHaveBeenCalled();
+    expect(h.addPaidMonth).not.toHaveBeenCalled();
   });
 
   it("refuses another user's paid order", async () => {
     h.fetchRazorpayOrder.mockResolvedValue(proOrder({ notes: { userId: "user_2", planCode: "pro" } }));
     expect((await post(body())).status).toBe(400);
-    expect(h.setUserSubscription).not.toHaveBeenCalled();
+    expect(h.addPaidMonth).not.toHaveBeenCalled();
   });
 
   it("refuses an order whose amount is not the plan price", async () => {
     h.fetchRazorpayOrder.mockResolvedValue(proOrder({ amount: 100 }));
     expect((await post(body())).status).toBe(400);
-    expect(h.setUserSubscription).not.toHaveBeenCalled();
+    expect(h.addPaidMonth).not.toHaveBeenCalled();
   });
 
   it("does not extend the period again for a replayed payment", async () => {
@@ -73,13 +71,13 @@ describe("POST /api/billing/verify", () => {
     const res = await post(body());
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ deduped: true });
-    expect(h.setUserSubscription).not.toHaveBeenCalled();
+    expect(h.addPaidMonth).not.toHaveBeenCalled();
   });
 
   it("answers 409 while the same payment is being verified elsewhere", async () => {
     h.claimPaymentEvent.mockResolvedValue({ state: "in_progress" });
     expect((await post(body())).status).toBe(409);
-    expect(h.setUserSubscription).not.toHaveBeenCalled();
+    expect(h.addPaidMonth).not.toHaveBeenCalled();
   });
 
   it("rejects a bad signature before contacting Razorpay", async () => {

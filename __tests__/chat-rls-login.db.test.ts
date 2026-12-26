@@ -1,5 +1,5 @@
-import { execFileSync } from "node:child_process";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { execFile, execFileSync } from "node:child_process";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 // A dedicated local test database and a real non-owner LOGIN role; never use a deployment URL.
 const appUrl = process.env.CHAT_RLS_DATABASE_URL;
@@ -55,6 +55,7 @@ async function listChats() {
   return result.data;
 }
 import { saveUserTurn } from "@/lib/chat/save-turn";
+import { activatePurchase } from "@/lib/billing/paid-order";
 import { isSupersededSubscriptionEvent } from "@/lib/billing/store";
 import { RATE_LIMITS, takeRateLimit } from "@/lib/rate-limit";
 import { scoped } from "@/lib/scoped";
@@ -167,6 +168,80 @@ describe.skipIf(!enabled)("chat lifecycle under RLS with a non-owner login", () 
     expect([await superseded(100), await superseded(200), await superseded(300), await superseded(100, "sub_other")]).toEqual([true, false, false, false]);
     run("delete from payment_events where event_id = 'order-1'", [], true);
   }, 60_000);
+
+  describe("a paid month", () => {
+    const pay = (paymentId: string, planCode: "pro" | "team" = "pro") =>
+      activatePurchase({ userId: "buyer", planCode }, { orderId: `order_${paymentId}`, paymentId });
+    const plans = () => run("select plan_code, status, provider_subscription_id, current_period_end::text from subscriptions where user_id = 'buyer'", [], true);
+    const sameDayNextMonth = (months: number) => {
+      const day = new Date();
+      for (let i = 0; i < months; i += 1) day.setUTCMonth(day.getUTCMonth() + 1);
+      return day.toISOString().slice(0, 10);
+    };
+    const until = () => (plans()[0][3] as string).slice(0, 10);
+    const running = (end: string, status = "active") =>
+      run("insert into subscriptions(user_id,plan_code,gateway,status,current_period_end) values ('buyer','pro','razorpay',$1,$2::text::timestamp)", [status, end], true);
+    beforeEach(() => {
+      run("delete from subscriptions where user_id = 'buyer'", [], true);
+      run("delete from payment_events", [], true);
+    });
+
+    it("begins today, and another payment for the same plan adds a month; each payment counts once", async () => {
+      expect(await pay("A")).toBe("activated");
+      expect(plans()).toEqual([["pro", "active", "A", expect.stringContaining(sameDayNextMonth(1))]]);
+      expect(await pay("A")).toBe("duplicate");
+      expect(await pay("B")).toBe("activated");
+      expect(plans()).toEqual([["pro", "active", "B", expect.stringContaining(sameDayNextMonth(2))]]);
+    }, 60_000);
+
+    it("moves a day that the next month does not have into the month after it", async () => {
+      running("2091-01-31 10:20:30");
+      await pay("A");
+      expect(plans()[0][3]).toBe("2091-03-03 10:20:30");
+    }, 60_000);
+
+    it.each([
+      ["another plan", "2091-01-31", "active", "team"],
+      ["a period that has ended", "2020-01-31", "active", "pro"],
+      ["a cancelled subscription", "2091-01-31", "cancelled", "pro"],
+    ] as const)("begins today after %s", async (_case, end, status, plan) => {
+      running(end, status);
+      await pay("A", plan);
+      expect(plans()).toEqual([[plan, "active", "A", expect.stringContaining(sameDayNextMonth(1))]]);
+    }, 60_000);
+
+    it("is taken back when its payment cannot be marked, and comes with the next report", async () => {
+      const real = h.run;
+      h.run = (queries, admin) => real(queries.length > 1 ? [...queries, { sql: "select 1/0", params: [] }] : queries, admin);
+      await expect(pay("A")).rejects.toThrow();
+      h.run = real;
+      expect(plans()).toEqual([]);
+      run("update payment_events set processed_at = processed_at - interval '11 minutes'", [], true);
+      expect(await pay("A")).toBe("activated");
+      expect(until()).toBe(sameDayNextMonth(1));
+    }, 60_000);
+
+    it("is given for each of two payments that are written at the same moment", async () => {
+      const real = h.run, writes: Parameters<typeof h.run>[0][] = [];
+      h.run = (queries, admin) => (queries.length > 1 ? (writes.push(queries), queries.map(() => [])) : real(queries, admin));
+      await pay("A");
+      await pay("B");
+      h.run = real;
+      expect(writes).toHaveLength(2);
+      const slowly = (queries: (typeof writes)[number]) =>
+        new Promise<void>((done, fail) => {
+          const wait = { sql: "select pg_sleep(1)", params: [] }; // both transactions are open at the same time
+          const python = execFile("intelligence/.venv/bin/python", ["__tests__/support/pg_parameterized.py"], (error, out) =>
+            error || JSON.parse(out).error ? fail(error ?? new Error(JSON.parse(out).error)) : done(),
+          );
+          python.stdin!.end(JSON.stringify({ dsn: appUrl, queries: [...queries.slice(0, -1), wait, queries.at(-1)] }));
+        });
+      await Promise.all(writes.map(slowly));
+      expect(plans()).toHaveLength(1);
+      expect(until()).toBe(sameDayNextMonth(2));
+      expect(run("select count(*) from payment_events where processed", [], true)).toEqual([[2]]);
+    }, 60_000);
+  });
 
   it("limits requests per user and action, and starts again in a new window", async () => {
     const setCount = (count: number, start = "window_start") => run(`update rate_limits set count = $1, window_start = ${start} where user_id = 'user_a' and action = 'compare'`, [count], true);

@@ -1,4 +1,4 @@
-import { claimPaymentEvent, latestSubscription, setUserSubscription } from "@/lib/billing/store";
+import { addPaidMonth, claimPaymentEvent } from "@/lib/billing/store";
 import { planAmountMinorUnit, type CurrencyCode, type PlanCode } from "@/lib/billing/plans";
 
 /** An order as Razorpay stores it. /api/billing/checkout wrote `notes` with the server key, so the browser cannot change them. */
@@ -15,17 +15,9 @@ export function purchaseOf(order: StoredOrder): { userId: string; planCode: Plan
   return { userId, planCode: planCode as PlanCode };
 }
 
-/** The same day of the next month; a day that month does not have moves into the month after it. */
-function addOneMonth(date: Date): Date {
-  const next = new Date(date);
-  next.setUTCMonth(next.getUTCMonth() + 1);
-  return next;
-}
-
 /**
- * Gives the buyer one period of the plan, once for each payment. The browser reports a payment to /api/billing/verify and
- * Razorpay reports the same one to the webhook, in any order; both come here and claim the same event. Paying for the same
- * plan again before its period ends adds a month to it. Another plan starts at once, and replaces the running one.
+ * Gives the buyer one month of the plan, once for each payment. The browser reports a payment to /api/billing/verify and
+ * Razorpay reports the same one to the webhook, in any order; both come here and claim the same event.
  */
 export async function activatePurchase(
   purchase: { userId: string; planCode: PlanCode },
@@ -38,20 +30,6 @@ export async function activatePurchase(
     payload: { ...payment, ...purchase },
   });
   if (claim.state !== "claimed") return claim.state;
-  const now = new Date();
-  const running = await latestSubscription(purchase.userId, "razorpay");
-  const paidUntil = running?.status === "active" && running.planCode === purchase.planCode ? running.currentPeriodEnd : null;
-  await setUserSubscription(
-    {
-      ...purchase,
-      gateway: "razorpay",
-      providerSubscriptionId: payment.paymentId,
-      status: "active",
-      currentPeriodStart: now,
-      currentPeriodEnd: addOneMonth(paidUntil && paidUntil > now ? paidUntil : now),
-      cancelAtPeriodEnd: false,
-    },
-    claim.id,
-  );
+  await addPaidMonth(purchase, payment.paymentId, claim.id);
   return "activated";
 }

@@ -58,6 +58,7 @@ const S = vi.hoisted(() => {
     reserveSourceUpload: vi.fn(),
     claimPaymentEvent: vi.fn(),
     setUserSubscription: vi.fn(),
+    addPaidMonth: vi.fn(),
     completeSourceUpload: vi.fn(),
     openBlob: vi.fn(),
     env: { INGEST_ENGINE: "python", RETRIEVAL_ENGINE: "python", CRON_SECRET: "cron-secret", GOOGLE_GENERATIVE_AI_API_KEY: "test-key" } as Record<string, string | undefined>,
@@ -129,6 +130,7 @@ vi.mock("@/lib/billing/store", () => ({
   claimPaymentEvent: S.claimPaymentEvent,
   markPaymentEventProcessed: vi.fn(),
   setUserSubscription: S.setUserSubscription,
+  addPaidMonth: S.addPaidMonth,
 }));
 vi.mock("@/lib/search", () => ({ searchDocuments: vi.fn() }));
 vi.mock("@/lib/rag-eval", () => ({ evaluateRagAnswer: vi.fn() }));
@@ -451,6 +453,7 @@ const ROUTE_HANDLERS: Record<string, () => Promise<void>> = {
     }
     expect(S.claimPaymentEvent).not.toHaveBeenCalled();
     expect(S.setUserSubscription).not.toHaveBeenCalled();
+    expect(S.addPaidMonth).not.toHaveBeenCalled();
   },
 };
 

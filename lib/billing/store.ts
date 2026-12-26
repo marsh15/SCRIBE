@@ -45,32 +45,23 @@ export async function upsertGatewayCustomerId(input: {
     .where(eq(billingCustomers.id, current.id));
 }
 
-/** The row that setUserSubscription replaces. */
-export async function latestSubscription(userId: string, gateway: BillingGateway) {
-  return db.query.subscriptions.findFirst({
-    where: and(eq(subscriptions.userId, userId), eq(subscriptions.gateway, gateway)),
+const subscriptionOf = (userId: string, gateway: BillingGateway) =>
+  and(eq(subscriptions.userId, userId), eq(subscriptions.gateway, gateway));
+
+export async function setUserSubscription(input: {
+  userId: string;
+  planCode: PlanCode;
+  gateway: BillingGateway;
+  providerSubscriptionId?: string;
+  status: string;
+  currentPeriodStart?: Date;
+  currentPeriodEnd?: Date;
+  cancelAtPeriodEnd?: boolean;
+}) {
+  const existing = await db.query.subscriptions.findFirst({
+    where: subscriptionOf(input.userId, input.gateway),
     orderBy: (table, { desc }) => [desc(table.updatedAt)],
   });
-}
-
-/**
- * With `paymentEventId`, that event is marked processed in the same transaction. Written one after the other, a payment that broke off
- * between the two would add its month a second time when Razorpay reports it again.
- */
-export async function setUserSubscription(
-  input: {
-    userId: string;
-    planCode: PlanCode;
-    gateway: BillingGateway;
-    providerSubscriptionId?: string;
-    status: string;
-    currentPeriodStart?: Date;
-    currentPeriodEnd?: Date;
-    cancelAtPeriodEnd?: boolean;
-  },
-  paymentEventId?: number,
-) {
-  const existing = await latestSubscription(input.userId, input.gateway);
 
   const payload: InsertSubscription = {
     userId: input.userId,
@@ -84,11 +75,48 @@ export async function setUserSubscription(
     updatedAt: new Date(),
   };
 
-  const write = existing
-    ? db.update(subscriptions).set(payload).where(eq(subscriptions.id, existing.id))
-    : db.insert(subscriptions).values(payload);
-  if (paymentEventId === undefined) await write;
-  else await db.batch([write, processed(paymentEventId)]);
+  if (!existing) {
+    await db.insert(subscriptions).values(payload);
+    return;
+  }
+
+  await db.update(subscriptions).set(payload).where(eq(subscriptions.id, existing.id));
+}
+
+/**
+ * Gives the buyer one month of the plan and marks its payment as processed. Paying for the same plan again before its period ends adds
+ * a month to it. Another plan starts at once, and replaces the running one.
+ *
+ * All of it is one transaction. A payment that broke off before its mark would add its month again when it is reported again. And two
+ * payments of a buyer may arrive at the same moment: the second waits at the lock, and then reads the end that the first one wrote.
+ */
+export async function addPaidMonth(purchase: { userId: string; planCode: PlanCode }, paymentId: string, paymentEventId: number) {
+  const gateway = "razorpay";
+  const now = new Date();
+  const { userId, planCode } = purchase;
+  const mine = subscriptionOf(userId, gateway);
+  const today = sql`${now.toISOString()}::timestamp`;
+  const from = sql`case when ${subscriptions.status} = 'active' and ${subscriptions.planCode} = ${planCode}
+    then greatest(${subscriptions.currentPeriodEnd}, ${today}) else ${today} end`;
+  await db.batch([
+    db.execute(sql`select pg_advisory_xact_lock(hashtext(${`subscription:${userId}`}))`),
+    db.execute(sql`insert into ${subscriptions} (user_id, plan_code, gateway)
+      select ${userId}, ${planCode}, ${gateway} where not exists (select 1 from ${subscriptions} where ${mine})`),
+    db
+      .update(subscriptions)
+      .set({
+        planCode,
+        providerSubscriptionId: paymentId,
+        status: "active",
+        currentPeriodStart: now,
+        // The same day of the next month; a day that month does not have moves into the month after it.
+        currentPeriodEnd: sql`date_trunc('month', ${from}) + interval '1 month' + (${from} - date_trunc('month', ${from}))`,
+        cancelAtPeriodEnd: false,
+        updatedAt: now,
+      })
+      .where(eq(subscriptions.id, sql`(select id from ${subscriptions} where ${mine} order by updated_at desc limit 1)`)),
+    processed(paymentEventId),
+  ]);
 }
 
 // How long one delivery owns an unprocessed event. Longer than any webhook function can run (Vercel caps a function at
