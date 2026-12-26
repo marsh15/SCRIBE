@@ -10,6 +10,7 @@ test("sign in, add a document, ask, open the citation, and find it all again aft
   await expect(page).toHaveURL(/\/sign-in\?/);
   await page.getByRole("button", { name: "Continue as Asha Rao" }).click();
   await expect(page).toHaveURL(/\/upload$/);
+  await expect(page.getByText("Asha Rao", { exact: true })).toBeVisible();
 
   await addSources(page, corpus("hr-leave-policy-2026.pdf"));
   await ask(page, LEAVE);

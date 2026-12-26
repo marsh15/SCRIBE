@@ -55,7 +55,7 @@
         type: "button",
         textContent: `Continue as ${name}`,
         title: email,
-        className: "h-11 w-full rounded-md border border-border bg-background px-4 text-sm font-medium hover:bg-muted",
+        className: "h-11 w-full rounded-md border border-edge px-4 text-sm font-semibold hover:bg-press",
         onclick: () => {
           writeCookie("__client_uat", issuedAt, 60 * 60 * 12);
           writeCookie("__session", token, 60 * 60 * 12);
@@ -66,10 +66,10 @@
     node.replaceChildren(
       element(
         "section",
-        { className: "grid w-80 max-w-full gap-3 rounded-lg border border-border bg-paper p-6", ariaLabel: "Local sign-in" },
-        element("h1", { className: "text-lg font-semibold", textContent: "Sign in to the local stack" }),
+        { className: "grid w-80 max-w-full gap-3 p-4", ariaLabel: "Local sign-in" },
+        element("h1", { className: "font-serif text-2xl", textContent: "Sign in to the local stack" }),
         element("p", {
-          className: "text-sm text-muted-foreground",
+          className: "mb-2 text-sm text-quiet",
           textContent: "Clerk is replaced by a local stand-in. Each person has a separate workspace.",
         }),
         ...buttons,
@@ -122,7 +122,7 @@
       node.replaceChildren(
         element("span", {
           textContent: initials,
-          className: "grid size-8 place-items-center rounded-full bg-rail-raised text-xs font-medium text-rail-foreground",
+          className: "grid size-8 place-items-center text-xs font-semibold",
         }),
       );
     },
