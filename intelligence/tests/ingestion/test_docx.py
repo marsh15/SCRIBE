@@ -241,6 +241,48 @@ def test_text_stored_twice_in_the_file_is_read_once():
     assert "Clause new" in text and "old" not in text
 
 
+def _box(*content: str) -> str:
+    """A text box as Word stores it: inside a run of the paragraph it is anchored to."""
+    return f"<w:r {_W_NS}><w:pict><w:txbxContent>{''.join(content)}</w:txbxContent></w:pict></w:r>"
+
+
+def _p(text: str, style: str = "") -> str:
+    return f"<w:p>{f'<w:pPr><w:pStyle w:val={style!r}/></w:pPr>' if style else ''}<w:r><w:t>{text}</w:t></w:r></w:p>"
+
+
+def test_the_text_of_a_box_is_read_after_the_paragraph_that_holds_it():
+    """It was put into the middle of that paragraph, and its own paragraphs were joined: "The fee isTotal due£ 500 per month"."""
+    def fn(d):
+        d.add_heading("Fees", 1)
+        around = d.add_paragraph("The fee is ")
+        _append_xml(around, _box(_p("Note", "Heading2"), _p("Total due"), _p("£ 500")))
+        around.add_run("paid per month.")
+        d.add_paragraph("It rises in May.")
+        _append_xml(d.add_paragraph(), _box(_p("Draft")))  # the paragraph itself is empty, as on a cover page
+        cells = "".join(f"<w:tr><w:tc>{_p(a)}</w:tc><w:tc>{_p(b)}</w:tc></w:tr>" for a, b in (("Depot", "Limit"), ("Hull", "900")))
+        _append_xml(d.add_paragraph("See the box."), _box(f"<w:tbl>{cells}</w:tbl>"))
+        cell = d.add_table(rows=1, cols=1).cell(0, 0).paragraphs[0]
+        cell.add_run("Cell")
+        _append_xml(cell, _box(_p("Beside the cell")))
+
+    assert [(b.type, b.text, b.heading_path) for b in parse(_build(fn), MIME).blocks] == [
+        ("heading", "Fees", ["Fees"]),
+        ("paragraph", "The fee is paid per month.", ["Fees"]),
+        ("heading", "Note", ["Fees", "Note"]), ("paragraph", "Total due", ["Fees", "Note"]), ("paragraph", "£ 500", ["Fees", "Note"]),
+        ("paragraph", "It rises in May.", ["Fees"]),  # a title inside a box is not the title of what follows the box
+        ("paragraph", "Draft", ["Fees"]),
+        ("paragraph", "See the box.", ["Fees"]), ("table", "| Depot | Limit |\n| Hull | 900 |", ["Fees"]),
+        ("table", "| Cell |", ["Fees"]), ("paragraph", "Beside the cell", ["Fees"])]
+
+
+def test_a_box_in_the_page_header_stays_in_the_header():
+    def fn(d):
+        d.add_paragraph("Body")
+        _append_xml(d.sections[0].header.paragraphs[0], _box(_p("Acme Ltd"), _p("Confidential")))
+
+    assert [(b.text, b.furniture) for b in parse(_build(fn), MIME).blocks] == [("Body", False), ("Acme Ltd Confidential", True)]
+
+
 def test_a_paragraph_styled_as_a_heading_is_a_paragraph():
     long = "The project team met the client and agreed the plan. " * 10
 

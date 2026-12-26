@@ -7,14 +7,17 @@ import { isNotAuthenticatedError } from "@/lib/auth";
 import { openBlob } from "@/lib/storage/blob";
 import { getSourceHeader, resolveVersionBlob } from "@/lib/files/source-detail";
 import { inlineDisposition } from "@/lib/files/content-disposition";
+import { charsetOfStart, guessedCharset } from "@/lib/files/text-encoding";
 
-type Served = { mimeType: string; name: string; versioned: boolean };
+type Served = { mimeType: string; name: string; versioned: boolean; warnings?: string[] };
 
 /** Uploaded content shares the app's origin, so it is sandboxed: no scripts, no access to the session. PDFs are the
  *  exception because browsers refuse to show their built-in PDF viewer inside a sandbox. */
-function fileHeaders({ mimeType, name, versioned }: Served): Record<string, string> {
+function fileHeaders({ mimeType, name, versioned, warnings }: Served, start: Uint8Array | null): Record<string, string> {
+    // A browser that is not told reads a text file as Windows-1252, and shows "5 €" from a UTF-8 file as "5 â‚¬".
+    const charset = start && `; charset=${guessedCharset(warnings) ?? charsetOfStart(start)}`;
     return {
-        "Content-Type": mimeType,
+        "Content-Type": `${mimeType}${charset ?? ""}`,
         "Content-Disposition": inlineDisposition(name),
         // A version never changes. The plain address follows the active version, so a kept copy of it could be the old file.
         "Cache-Control": versioned ? "private, max-age=3600" : "private, no-cache",
@@ -22,9 +25,17 @@ function fileHeaders({ mimeType, name, versioned }: Served): Record<string, stri
     };
 }
 
+const isText = (mimeType: string) => mimeType.startsWith("text/");
+
 /** Passed on as it arrives: a 100 MB original must not have to fit in the function's memory first. */
 async function serveBlob(url: string, served: Served) {
-    return new Response(await openBlob(url), { headers: fileHeaders(served) });
+    const body = await openBlob(url);
+    if (!isText(served.mimeType)) return new Response(body, { headers: fileHeaders(served, null) });
+    const [copy, passedOn] = body.tee();
+    const reader = copy.getReader();
+    const { value } = await reader.read();
+    void reader.cancel(); // settles only when the other copy has ended too
+    return new Response(passedOn, { headers: fileHeaders(served, value ?? new Uint8Array()) });
 }
 
 const notFound = () => new Response("File not found", { status: 404 });
@@ -48,7 +59,8 @@ export async function GET(
         // deleted Sources.
         const blob = await resolveVersionBlob(workspaceId, userId, fileId, version);
         if (blob) {
-            return await serveBlob(blob.url, { mimeType: blob.mimeType, name: blob.fileName, versioned: version !== null });
+            const { mimeType, fileName: name, warnings } = blob;
+            return await serveBlob(blob.url, { mimeType, name, versioned: version !== null, warnings });
         }
         if (version !== null) return notFound();
 
@@ -77,8 +89,9 @@ export async function GET(
         // Parse data URI: data:mime;base64,DATA
         const match = file.fileData.match(/^data:(.+);base64,(.+)$/);
         if (!match) return new Response("Invalid file data", { status: 500 });
-        return new Response(Buffer.from(match[2], "base64"), {
-            headers: fileHeaders({ mimeType: match[1], name: file.name, versioned: false }),
+        const bytes = Buffer.from(match[2], "base64");
+        return new Response(bytes, {
+            headers: fileHeaders({ mimeType: match[1], name: file.name, versioned: false }, isText(match[1]) ? bytes : null),
         });
     } catch (error) {
         if (isNotAuthenticatedError(error)) return new Response("Not authenticated", { status: 401 });

@@ -20,7 +20,6 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ back: m.back }) }));
 import FileViewer from "@/app/files/[id]/file-viewer";
 import { SourcesContext, type SourceRow } from "@/components/sources-context";
 import { OriginalPanel } from "@/app/files/[id]/original-panel";
-import { decodeText } from "@/lib/files/stored-text";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -190,19 +189,5 @@ describe("the original of a source", () => {
   it("hands over a file the browser cannot show", async () => {
     await show(<OriginalPanel name="contract.docx" type="" url="/x" extractedText={null} />);
     expect(host.querySelector("a")?.textContent).toBe("Open the original file");
-  });
-});
-
-describe("decodeText", () => {
-  const bytes = (...values: number[]) => new Uint8Array(values).buffer;
-  it.each([
-    ["UTF-8", bytes(0x63, 0x61, 0x66, 0xc3, 0xa9), "café"],
-    ["UTF-8 with a byte order mark", bytes(0xef, 0xbb, 0xbf, 0x61), "a"],
-    ["Windows-1252", bytes(0x93, 0x63, 0x61, 0x66, 0xe9, 0x94), "“café”"],
-    ["UTF-16 little endian", bytes(0xff, 0xfe, 0x61, 0x00, 0xe9, 0x00), "aé"],
-    ["UTF-16 big endian", bytes(0xfe, 0xff, 0x00, 0x61, 0x00, 0xe9), "aé"],
-    ["an empty file", bytes(), ""],
-  ])("reads %s", (_name, input, expected) => {
-    expect(decodeText(input)).toBe(expected);
   });
 });

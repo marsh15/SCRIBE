@@ -256,11 +256,19 @@ describe.skipIf(!enabled)("files, source reads and version completion under RLS 
 
   it("listChunks and resolveVersionBlob serve the owner's Source and return null for a foreign workspace or user", async () => {
     const seeded = seedSource("c-blob.txt", workspaceA, "user_a");
-    // No index generation is seeded here, so the owner gets an empty chunk page; the foreign checks are the point.
+    // No index is active here, so the owner gets an empty chunk page; the foreign checks are the point.
     expect((await listChunks(workspaceA, "user_a", seeded.fid))?.items).toEqual([]);
     expect(await resolveVersionBlob(workspaceA, "user_a", seeded.fid, null)).toEqual({
-      url: blobUrl, mimeType: "text/plain", fileName: "c-blob.txt", versionNumber: 1, blobVersionNumber: 1,
+      url: blobUrl, mimeType: "text/plain", fileName: "c-blob.txt", versionNumber: 1, blobVersionNumber: 1, warnings: [],
     });
+    // What indexing noted about these bytes comes with them: the viewer needs the encoding to show the file.
+    run(
+      "insert into index_generations(source_id,source_version_id,index_profile_id,workspace_id,status,warnings) " +
+        "select $1,$2,id,$3,'FAILED',array['ENCODING_GUESSED:cp1251'] from index_profiles limit 1",
+      [seeded.fid, seeded.vid, workspaceA],
+      true,
+    );
+    expect((await resolveVersionBlob(workspaceA, "user_a", seeded.fid, 1))?.warnings).toEqual(["ENCODING_GUESSED:cp1251"]);
     expect(h.contextAfter).toBe("");
     for (const [wid, uid] of foreignPairs) {
       expect(await listChunks(wid, uid, seeded.fid)).toBeNull();

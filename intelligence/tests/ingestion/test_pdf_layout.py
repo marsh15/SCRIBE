@@ -4,6 +4,8 @@ A PDF stores where each character is drawn, not what belongs together. Every cas
 
 from __future__ import annotations
 
+import time
+
 import pytest
 from _pdfbuild import build_pdf, page_stream
 from scribe_ingest import parse
@@ -129,6 +131,39 @@ def test_words_divided_at_the_end_of_a_line_are_put_together():
     # without such division elsewhere in the document the hyphen belongs to the word
     [text] = _texts(_parse(page_stream(_column(60, 100, ["Payment is due after a follow-", "up letter was sent to the buyer."]))))
     assert "a follow-up letter" in text
+
+
+def test_a_hyphen_that_stands_for_a_later_word_stays():
+    """"pre-" at the end of a line and "and post-closing" on the next one became "preand post-closing"."""
+    lines = ["The seller prepares the pre-", "and post-closing accounts. Leases run for one-", "to three-year terms, short-",
+             "or long-term, and the fee is the same."]
+    joined = "The seller prepares the pre- and post-closing accounts. Leases run for one- to three-year terms, short- or long-term, and"
+    [text] = _texts(_parse(page_stream(_column(60, 100, lines))))
+    assert text.startswith(joined)
+    # also where the document divides words at the end of a line, and a word that really ends in "to" or "or" is put together
+    divided = ["The investi-", "gation of the ventila-", "tion and all parts there-", "to found the col-", "or of the ware-",
+               "house wrong. The investigation is closed and the color is fixed."]
+    texts = " ".join(_texts(_parse(page_stream(_column(60, 100, [*lines, *divided])))))
+    assert texts.startswith(joined)
+    assert "The investigation of the ventilation and all parts thereto found the color of the warehouse wrong." in texts
+
+
+def test_a_line_without_spaces_is_read_at_once():
+    start = time.process_time()
+    parse(build_pdf([page_stream([(60, 100, 1, "a" * 12_000), (60, 110, 1, "a" * 12_000)])]), PDF)
+    assert time.process_time() - start < 8  # laying out 24,000 characters takes three seconds of it
+
+
+def test_a_character_the_database_cannot_store_is_dropped_from_tables_too():
+    """A font can say that a character stands for NUL. In the cells of a table it stopped the file from being saved, every time."""
+    cmap = (b"/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /X def /CMapType 2 def\n1 begincodespacerange <00> <FF> "
+            b"endcodespacerange\n2 beginbfchar <41> <0041> <01> <0000> endbfchar\nendcmap end end")
+    font = b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding /ToUnicode {1} >>"
+    grid = [(100, y, 400, y) for y in (200, 220, 240)] + [(x, 200, x, 240) for x in (100, 250, 400)]
+    cells = "\n".join(f"BT /F3 10 Tf {x} {842 - y} Td (A\\001A) Tj ET" for x in (105, 255) for y in (215, 235))
+    pdf = build_pdf([page_stream([], grid) + "\n" + cells], objects=[font, b"<< /Length %d >>\nstream\n" % len(cmap) + cmap + b"\nendstream"])
+    [table] = parse(pdf.replace(b"/Font << /F1", b"/Font << /F3 8 0 R /F1"), PDF).blocks
+    assert table.text == "| AA | AA |\n| AA | AA |" and table.meta["header"] == ["AA", "AA"] and table.meta["rows"] == [["AA", "AA"]]
 
 
 def test_text_beside_the_cells_of_a_ruled_table_is_kept():

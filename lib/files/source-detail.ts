@@ -285,6 +285,8 @@ export interface ResolvedBlob {
   versionNumber: number;
   /** Version whose bytes are served; differs from versionNumber for a duplicate (its own blob was deleted). */
   blobVersionNumber: number;
+  /** What the parser noted about these bytes, see lib/ingestion/reading-warnings.ts. */
+  warnings: string[];
 }
 
 /**
@@ -302,7 +304,10 @@ export async function resolveVersionBlob(
   if (versionNumber !== null && !isValidSourceId(versionNumber)) return null;
   const rows = (await scoped(workspaceId).sql`
     SELECT f."name", f."type", f."storage_url", v."version_number", v."mime_type", v."upload_state",
-           b."storage_key" AS blob_key, b."version_number" AS blob_version_number
+           b."storage_key" AS blob_key, b."version_number" AS blob_version_number,
+           (SELECT g."warnings" FROM "index_generations" g
+             WHERE g."source_version_id" = b."id" AND g."workspace_id" = b."workspace_id" AND cardinality(g."warnings") > 0
+             ORDER BY g."created_at" DESC LIMIT 1) AS warnings
     FROM "files" f
     INNER JOIN "source_versions" v
       ON v."source_id" = f."id" AND v."workspace_id" = f."workspace_id"
@@ -323,5 +328,6 @@ export async function resolveVersionBlob(
     fileName: String(r.name),
     versionNumber: Number(r.version_number),
     blobVersionNumber: blobVersion,
+    warnings: Array.isArray(r.warnings) ? r.warnings.map(String) : [],
   };
 }

@@ -14,11 +14,13 @@ from __future__ import annotations
 import csv
 import io
 import json
+import time
 
 import pytest
 from _helpers import CORPUS, GOLDEN
 from scribe_eval.normalize import normalize
 from scribe_ingest import IngestError, parse
+from scribe_ingest.csv_rows import _is_value
 
 MIME = "text/csv"
 
@@ -230,3 +232,27 @@ def test_title_rows_above_the_table_are_kept_and_do_not_hide_the_header():
 def test_a_very_long_cell_is_read():
     p = parse(b"id,notes\n1," + b"word " * 60_000 + b"\n", MIME)  # more than the 131,072 characters Python's csv allows
     assert p.blocks[0].text.count("word") == 60_000
+
+
+def test_a_quote_that_is_never_closed_does_not_swallow_the_rows_below():
+    """Everything up to the end of the file went into one cell, and the rows in it could not be found or cited."""
+    doc = parse(b'name,city\nAnna,"Bern"\nBen,"Paris\nCy,Rome\nDi,"Oslo ""west"""\n', MIME, name="people.csv")
+    assert [(b.meta["cells"], b.meta["line"], b.meta["lines"]) for b in doc.blocks] == [
+        (["Anna", "Bern"], 2, 1), (["Ben", '"Paris'], 3, 1), (["Cy", "Rome"], 4, 1), (["Di", 'Oslo "west"'], 5, 1)]
+    # a quoted cell with a line break, and an inch mark in the middle of a cell, are as they were
+    doc = parse(b'item,note\npipe 5",ok\nbolt,"two\nlines"\n', MIME)
+    assert [b.meta["cells"] for b in doc.blocks] == [['pipe 5"', "ok"], ["bolt", "two\nlines"]]
+
+
+@pytest.mark.parametrize("cell", ["1" * 20_000 + "x", "a" + " " * 20_000 + "b"], ids=["digits", "spaces"])
+def test_a_very_long_cell_is_read_at_once(cell):
+    start = time.process_time()
+    assert len(parse(f"id,value\n1,{cell}\n2,{cell}\n".encode(), MIME).blocks) == 2
+    assert time.process_time() - start < 1
+
+
+@pytest.mark.parametrize("cell, number", [
+    ("1", True), ("-1.5", True), ("1 234,50", True), ("5 %", True), ("12%", True), ("€ 5", True), ("5 EUR", True), ("USD -5", True), (".5", True),
+    ("", False), (".", False), ("%", False), ("5%%", False), ("5a", False), ("+", False), ("EUR", False), ("5-6", False)])
+def test_what_counts_as_a_number(cell, number):
+    assert _is_value(cell) is number

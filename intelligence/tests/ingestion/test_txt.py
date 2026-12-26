@@ -1,9 +1,14 @@
 from __future__ import annotations
 
+import base64
+import json
+from pathlib import Path
+
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 from scribe_ingest import IngestError, canonical_text, parse
+from scribe_ingest.text import decode_with_encoding, encoding_warnings
 
 TXT = "text/plain"
 
@@ -86,6 +91,28 @@ def test_windows_1252_punctuation_is_readable():
     assert doc.text == source and doc.warnings == []
     # one stray byte does not send the whole file back to the wrong encoding
     assert parse(source.encode("cp1252") + b"\x81", TXT).text.startswith(source)
+
+
+ENCODINGS = json.loads((Path(__file__).parent / "fixtures" / "encodings.json").read_text())["cases"]
+
+
+@pytest.mark.parametrize("case", ENCODINGS, ids=lambda c: c["name"])
+def test_the_encodings_that_the_viewer_reads_too(case):
+    text, encoding = decode_with_encoding(base64.b64decode(case["bytes"]))
+    assert text == case["text"]
+    assert encoding_warnings(encoding) == ([f"ENCODING_GUESSED:{encoding}"] if "charset" in case else [])
+
+
+def test_a_stray_byte_does_not_change_the_rest_of_the_file():
+    """One character pasted from an old program into a UTF-8 file turned every accent and euro sign of it into two or three others."""
+    new, old = "Café Zürich costs €5 per day – “all in”.\n", "The fee of £4 was dropped.\n"
+    doc = parse(new.encode() + old.encode("cp1252") + new.encode(), TXT)
+    assert doc.text == (new + old + new).strip() and doc.warnings == []
+    # and a file that was cut off in the middle of a character
+    assert parse((new * 2).encode() + "é".encode()[:1], TXT).text.startswith((new * 2).strip())
+    # Windows-1252 in which two bytes happen to be valid UTF-8 ("ß”") stays Windows-1252
+    german = "Der „Spaß” kostet 5 €."
+    assert parse(german.encode("cp1252"), TXT).text == german
 
 
 @pytest.mark.parametrize(

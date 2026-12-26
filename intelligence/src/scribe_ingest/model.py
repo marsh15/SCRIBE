@@ -71,6 +71,15 @@ def canonical_text(doc: ParsedDocument) -> str:
     return doc.text
 
 
+def _without_nul(value: Any) -> Any:
+    """NUL cannot be stored in Postgres, neither in text nor in JSON, and a font of a PDF can produce it."""
+    if isinstance(value, str):
+        return value.replace("\x00", "")
+    if isinstance(value, list):
+        return [_without_nul(v) for v in value]
+    return {k: _without_nul(v) for k, v in value.items()} if isinstance(value, dict) else value
+
+
 def assemble(
     blocks: Iterable[Block],
     *,
@@ -85,11 +94,8 @@ def assemble(
     seen_real = False
     for i, b in enumerate(blocks):
         b.index = i
-        # NUL cannot be stored in Postgres text: strip it before offsets are computed (PDF/DOCX text can carry it)
-        if "\x00" in b.text:
-            b.text = b.text.replace("\x00", "")
-        if any("\x00" in h for h in b.heading_path):
-            b.heading_path = [h.replace("\x00", "") for h in b.heading_path]
+        # before the offsets are computed
+        b.text, b.heading_path, b.meta = _without_nul(b.text), _without_nul(b.heading_path), _without_nul(b.meta)
         if b.furniture:
             b.char_start = b.char_end = cursor
         else:

@@ -1,18 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { decodeText } from "@/lib/files/text-encoding";
 
-/** The bytes of a stored text file as text. Older Windows programs do not write UTF-8; those files are Windows-1252. */
-export function decodeText(bytes: ArrayBuffer): string {
-  const [first, second] = new Uint8Array(bytes, 0, Math.min(2, bytes.byteLength));
-  if (first === 0xff && second === 0xfe) return new TextDecoder("utf-16le").decode(bytes);
-  if (first === 0xfe && second === 0xff) return new TextDecoder("utf-16be").decode(bytes);
-  try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  } catch {
-    return new TextDecoder("windows-1252").decode(bytes);
-  }
-}
+/** The charset in a Content-Type header. */
+const charsetIn = (contentType: string | null) => /;\s*charset=([\w-]+)/i.exec(contentType ?? "")?.[1] ?? null;
 
 export type StoredText = { status: "loading" } | { status: "failed" } | { status: "ready"; text: string };
 
@@ -25,7 +17,7 @@ export function useStoredText(url: string | null): StoredText {
     fetch(url, { signal: ctl.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error(`The file answered ${response.status}`);
-        return decodeText(await response.arrayBuffer());
+        return decodeText(new Uint8Array(await response.arrayBuffer()), charsetIn(response.headers.get("content-type")));
       })
       .then(
         (text) => setLoaded({ url, result: { status: "ready", text } }),

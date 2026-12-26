@@ -4,7 +4,8 @@ Supported: ATX and setext headings, paragraphs, bullet/numbered list items
 (nested, `meta["depth"]`), fenced and indented code blocks (content only, one
 block each), pipe tables (raw rows kept, header recoverable from `meta`), YAML front matter
 (emitted as a `code` block with `meta["frontmatter"]`). Inline markup is left
-as written so quote checks against the source hold. `page` is always None;
+as written so quote checks against the source hold, except for pictures that are
+stored in the file itself (Google Docs): their data is not text. `page` is always None;
 `meta["line"]` is the line of the file (from 1) on which the text starts.
 heading_path of a heading block includes the heading itself.
 """
@@ -17,14 +18,24 @@ from .errors import IngestError
 from .model import MAX_HEADING_CHARS, Block, ParsedDocument, assemble
 from .text import decode_with_encoding, encoding_warnings, normalize_lines
 
-_ATX = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$")
+# In every pattern two neighbouring parts that repeat never match the same character: "[ \t]*" before "[^`]*" took the square
+# of the number of spaces.
+_ATX = re.compile(r"^ {0,3}(#{1,6})(?=[ \t]|$)")
 _SETEXT = re.compile(r"^ {0,3}(=+|-+)[ \t]*$")
-_FENCE = re.compile(r"^( {0,3})(`{3,}|~{3,})[ \t]*([^`]*)$")
+_FENCE = re.compile(r"^( {0,3})(`{3,}(?!`)|~{3,}(?!~))([^`]*)$")
 _HR = re.compile(r"^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$")
 _LIST = re.compile(r"^(\s*)([-*+]|\d{1,9}[.)])[ \t]+(.*)$")
-_TABLE_SEP = re.compile(r"^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$")
+_SEP_CELL = re.compile(r":?-+:?")
 _QUOTE = re.compile(r"^ {0,3}>[ ]?(.*)$")
 _INDENT = re.compile(r"^(?: {4}| {0,3}\t)")
+_PICTURE_SOURCE = re.compile(r"^ {0,3}\[[^\]]+\]:[ \t]*<?data:[^\s>]*;base64,…>?$")  # [image1]: <data:image/png;base64,…>
+
+
+def _title(line: str, marks: re.Match[str]) -> str:
+    """Text of an ATX heading, without the marks that may close it ("## Title ##"); "C#" keeps its own."""
+    text = line[marks.end():].strip()
+    bare = text.rstrip("#")
+    return bare.rstrip() if not bare or bare[-1] in " \t" else text
 
 
 def _split_row(line: str) -> list[str]:
@@ -36,14 +47,13 @@ def _split_row(line: str) -> list[str]:
     return [c.strip() for c in re.split(r"(?<!\\)\|", s)]
 
 
+def is_separator_row(line: str) -> bool:
+    """The line below the column titles of a pipe table: |---|:-:|"""
+    return all(map(_SEP_CELL.fullmatch, _split_row(line)))
+
+
 def _is_table_start(lines: list[str], i: int) -> bool:
-    return (
-        "|" in lines[i]
-        and i + 1 < len(lines)
-        and "|" in lines[i + 1]
-        and bool(_TABLE_SEP.match(lines[i + 1]))
-        and "-" in lines[i + 1]
-    )
+    return "|" in lines[i] and i + 1 < len(lines) and "|" in lines[i + 1] and is_separator_row(lines[i + 1])
 
 
 def _starts_block(lines: list[str], i: int) -> bool:
@@ -59,7 +69,7 @@ def _starts_block(lines: list[str], i: int) -> bool:
 
 def parse_markdown(data: bytes) -> ParsedDocument:
     source, encoding = decode_with_encoding(data)
-    lines = [ln.lstrip("\f") for ln in normalize_lines(source)]
+    lines = ["" if _PICTURE_SOURCE.match(ln) else ln.lstrip("\f") for ln in normalize_lines(source)]
     blocks: list[Block] = []
     stack: list[tuple[int, str]] = []
     n = len(lines)
@@ -121,7 +131,7 @@ def parse_markdown(data: bytes) -> ParsedDocument:
 
         m = _ATX.match(ln)
         if m:
-            title = (m.group(2) or "").strip()
+            title = _title(ln, m)
             if title:
                 add_heading(len(m.group(1)), title, i + 1)
             i += 1

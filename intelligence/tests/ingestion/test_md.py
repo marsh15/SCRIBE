@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import base64
+import time
+
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
@@ -155,3 +158,42 @@ def test_blocks_name_the_line_they_start_on():
     assert [(b.text, b.meta["line"]) for b in md(source).blocks] == [
         ("title: X", 2), ("Shutdown", 5), ("Close valve A.", 7), ("Wait\nten minutes.", 8), ("stop", 13),
         ("| a | b |\n|---|---|\n| 1 | 2 |", 16), ("Do not\nopen.", 20)]
+
+
+@pytest.mark.parametrize("line", ["# a{}b", "-{}|x", "{}|x", "```{}`"], ids=["heading", "separator", "separator after spaces", "fence"])
+@pytest.mark.parametrize("filler", [" ", "\t"], ids=["spaces", "tabs"])
+def test_a_line_with_thousands_of_spaces_is_read_at_once(line, filler):
+    """The patterns tried every way to divide the spaces between two of their parts: 60,000 of them took a minute."""
+    start = time.process_time()
+    assert md(f"| a | b |\n{line.format(filler * 20_000)}\n\nend").blocks[-1].text == "end"
+    assert time.process_time() - start < 1
+
+
+def test_a_line_of_tildes_is_read_at_once():
+    start = time.process_time()
+    assert md("~" * 20_000 + "`\n\nend").blocks[-1].text == "end"
+    assert time.process_time() - start < 1
+
+
+def test_headings_with_closing_marks():
+    doc = md("# One #\n## Two ##   \n### C# ###\n#### F#\n# #\n#\n#Five\n####### Seven\n")
+    assert [(b.type, b.text) for b in doc.blocks] == [
+        ("heading", "One"), ("heading", "Two"), ("heading", "C#"), ("heading", "F#"), ("paragraph", "#Five\n####### Seven")]
+
+
+@pytest.mark.parametrize("separator, table", [
+    ("|---|---|", True), ("---|---", True), ("| :-- | --: |", True), ("|-|-|", True), ("  | :---: | - |  ", True),
+    ("| --- | x |", False), ("| - - | - |", False), ("||", False), ("| :: | - |", False), ("| | |", False)])
+def test_the_line_below_the_titles_makes_the_table(separator, table):
+    [block] = md(f"| a | b |\n{separator}\n| 1 | 2 |").blocks
+    assert block.type == ("table" if table else "paragraph")
+
+
+def test_a_picture_inside_the_file_is_not_text():
+    """Google Docs writes the pictures into the Markdown file. One of 80 KB became 168 passages, and each was embedded and searched."""
+    data = base64.b64encode(bytes(range(256)) * 40).decode()
+    doc = md(f"# Report\n\nThe pump was replaced.\n\n![Pump][image1] and ![Gauge](data:image/png;base64,{data})\n\n"
+             f"It runs at 3 bar.\n\n[image1]: <data:image/png;base64,{data}>\n\n[site]: https://example.com\n")
+    assert [(b.text, b.meta["line"]) for b in doc.blocks] == [
+        ("Report", 1), ("The pump was replaced.", 3), ("![Pump][image1] and ![Gauge](data:image/png;base64,…)", 5),
+        ("It runs at 3 bar.", 7), ("[site]: https://example.com", 11)]

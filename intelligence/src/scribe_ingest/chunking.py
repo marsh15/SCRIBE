@@ -47,12 +47,14 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from bisect import bisect_right
 from dataclasses import dataclass, field
 from functools import cached_property
 from typing import Callable, Literal
 
 from scribe_eval.normalize import normalize
 
+from .markdown import is_separator_row
 from .model import BLOCK_SEPARATOR, Block, ParsedDocument
 from .tokens import TOKENIZER_ID, count_tokens
 
@@ -150,7 +152,6 @@ class ChunkSet:
 
 _WORD = re.compile(r"\S+\s*")
 _SENT_END = re.compile(r"""[.!?]["')\]”’]*$""")
-_SEP_ROW = re.compile(r"^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$")
 
 # A leaf piece: (start, end) offsets into the block text.
 Range = tuple[int, int]
@@ -229,7 +230,8 @@ def _split_ranges(
         while fits == too_far:
             if fits == n:
                 return n
-            too_far = min(n, fits + max_tokens)  # a word is rarely less than one token
+            # a word is rarely less than one token, and a token rarely more than eight characters
+            too_far = min(n, fits + max_tokens, max(fits + 1, bisect_right(b, b[fits] + 8 * max_tokens)))
             if tokens(i, too_far, k) <= max_tokens:
                 fits = too_far
         while too_far - fits > 1:
@@ -420,7 +422,7 @@ class _Builder:
         lines = [(s, e) for s, e in lines if text[s:e].strip()]
         if len(lines) < 2:
             return None
-        nh = 2 if len(lines) > 2 and _SEP_ROW.match(text[lines[1][0] : lines[1][1]]) and "-" in text[lines[1][0] : lines[1][1]] else 1
+        nh = 2 if len(lines) > 2 and is_separator_row(text[lines[1][0] : lines[1][1]]) else 1
         header = lines[:nh]
         rows = lines[nh:]
         h_s, h_e = header[0][0], header[-1][1]

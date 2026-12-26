@@ -14,6 +14,8 @@
   `rows`. Horizontally merged cells (`gridSpan`) and vertically merged
   continuation cells (`vMerge`) keep their column slot but are rendered empty,
   so merged text is never repeated.
+* The text of a text box follows the paragraph (or table) that holds it, as
+  blocks of its own; headings in it apply to nothing outside the box.
 * DOCX has no reliable pages: `page` and `bbox` are always None (INV-7).
 * Page headers and footers are kept once, at the end, as furniture blocks: visible
   in the structure of the source, outside the canonical text and the chunks.
@@ -49,12 +51,12 @@ def _content(el: Any) -> Iterator[Any]:
     for child in el.iterchildren():
         if child.tag not in (_MC_FALLBACK, _W + "moveFrom"):
             yield child
-            if child.tag != M + "oMath":  # read as a whole
+            if child.tag not in (M + "oMath", _W + "txbxContent"):  # each is read as a whole
                 yield from _content(child)
 
 
 def _paragraphs(el: Any) -> Iterator[Any]:
-    """Outermost paragraphs below `el`. One inside another (a text box) is already part of the outer one's text."""
+    """Outermost paragraphs below `el`. One inside another belongs to a text box, see `_Reader.boxes`."""
     for child in el.iterchildren():
         if child.tag == _W + "p":
             yield child
@@ -90,6 +92,7 @@ class _Reader:
         }
         self._seen = {"footnote": 0, "endnote": 0}
         self._waiting: list[str] = []
+        self._boxes: list[Any] = []
 
     def _part(self, name: str) -> Any | None:
         from docx.oxml import parse_xml
@@ -103,6 +106,11 @@ class _Reader:
         """Text of the notes referred to since the last call."""
         waiting, self._waiting = self._waiting, []
         return waiting
+
+    def boxes(self) -> list[Any]:
+        """The text boxes in the paragraphs that were read since the last call."""
+        boxes, self._boxes = self._boxes, []
+        return boxes
 
     def _note_mark(self, kind: str, note_id: str | None) -> str:
         note = self._notes.get(kind, {}).get(note_id)
@@ -130,6 +138,8 @@ class _Reader:
                 parts.append(check_box(node))
             elif tag == M + "oMath":
                 parts.append(equation(node))
+            elif tag == _W + "txbxContent":
+                self._boxes.append(node)
             elif tag in (_W + "footnoteReference", _W + "endnoteReference"):
                 parts.append(self._note_mark(tag.removeprefix(_W).removesuffix("Reference"), node.get(_W + "id")))
         return _WS.sub(" ", "".join(parts)).strip()
@@ -161,12 +171,20 @@ class _Reader:
     def page_furniture(self, document: Any) -> list[str]:
         """Each different header and footer once. python-docx creates a missing one on access, so linked ones are skipped."""
         texts: list[str] = []
+        self.boxes()
+
+        def words(el: Any) -> Iterator[str]:
+            for p in _paragraphs(el):
+                yield self.text(p)
+                for box in self.boxes():
+                    yield from words(box)
+
         for section in document.sections:
             for area in ("first_page_header", "header", "even_page_header", "first_page_footer", "footer", "even_page_footer"):
                 part = getattr(section, area)
                 if part.is_linked_to_previous:
                     continue
-                text = " ".join(t for t in map(self.text, _paragraphs(part._element)) if t)
+                text = " ".join(filter(None, words(part._element)))
                 if sum(c.isalpha() for c in text) >= 3 and text not in texts:  # not just a page number
                     texts.append(text)
         return texts
@@ -224,39 +242,41 @@ def parse_docx(data: bytes) -> ParsedDocument:
     def path() -> list[str]:
         return [t for _, t in stack]
 
-    for el in _body_children(body):
-        if el.tag == _W + "p":
-            text, label = reader.numbered_text(el)
-            if not text or text == label:
-                continue
-            style_id = child_value(el.find(_W + "pPr"), "pStyle")
-            level = reader.heading_level(style_id)
-            if level and len(text) <= MAX_HEADING_CHARS:
-                while stack and stack[-1][0] >= level:
-                    stack.pop()
-                stack.append((level, text))
-                blocks.append(Block(type="heading", text=text, heading_path=path(), meta={"level": level}))
-            else:
-                style = reader.style_name(style_id)
-                is_list = label is not None or (
-                    _LIST_STYLE.match(style) is not None and style.lower() != "list paragraph"
-                )
-                blocks.append(Block(type="list_item" if is_list else "paragraph", text=text, heading_path=path()))
-        elif el.tag == _W + "tbl":
-            rendered = _render_table(el, reader)
-            if rendered is None:
-                continue
-            text, header, rows = rendered
-            blocks.append(
-                Block(
-                    type="table",
-                    text=text,
-                    heading_path=path(),
-                    meta={"header": header, "rows": rows, "source": "docx"},
-                )
-            )
-        blocks.extend(Block(type="paragraph", text=note, heading_path=path()) for note in reader.notes())
+    def add_paragraph(p: Any) -> None:
+        text, label = reader.numbered_text(p)
+        if not text or text == label:
+            return
+        style_id = child_value(p.find(_W + "pPr"), "pStyle")
+        level = reader.heading_level(style_id)
+        if level and len(text) <= MAX_HEADING_CHARS:
+            while stack and stack[-1][0] >= level:
+                stack.pop()
+            stack.append((level, text))
+            blocks.append(Block(type="heading", text=text, heading_path=path(), meta={"level": level}))
+        else:
+            style = reader.style_name(style_id)
+            is_list = label is not None or (_LIST_STYLE.match(style) is not None and style.lower() != "list paragraph")
+            blocks.append(Block(type="list_item" if is_list else "paragraph", text=text, heading_path=path()))
 
+    def add_table(tbl: Any) -> None:
+        if rendered := _render_table(tbl, reader):
+            text, header, rows = rendered
+            meta = {"header": header, "rows": rows, "source": "docx"}
+            blocks.append(Block(type="table", text=text, heading_path=path(), meta=meta))
+
+    def add_all(parent: Any) -> None:
+        for el in _body_children(parent):
+            if el.tag == _W + "p":
+                add_paragraph(el)
+            elif el.tag == _W + "tbl":
+                add_table(el)
+            blocks.extend(Block(type="paragraph", text=note, heading_path=path()) for note in reader.notes())
+            outside = stack[:]
+            for box in reader.boxes():
+                add_all(box)
+                stack[:] = outside
+
+    add_all(body)
     if not blocks:
         raise IngestError("EMPTY_EXTRACTION", "No readable text was found in this file.")
     blocks.extend(Block(type="paragraph", text=text, furniture=True) for text in reader.page_furniture(document))

@@ -10,6 +10,8 @@ Each data row is ONE `table` block:
   `meta["raw"]` is the original record text exactly as in the file (including
   quoted newlines).
 * Empty cells are omitted from the row text. Decimal commas stay as written.
+* A quote that opens a cell and is never closed is part of the text. Otherwise
+  that cell takes in the rows below it, up to the next quote or the end of the file.
 * `name` (keyword) is the file name shown in the row text; callers pass it via
   `parse(data, mime, name=...)`. Default "table".
 * Encoding: see `text.py`.
@@ -34,6 +36,7 @@ import csv
 import io
 import re
 from collections import Counter
+from typing import Iterator
 
 from .errors import IngestError
 from .model import Block, ParsedDocument, assemble
@@ -42,9 +45,9 @@ from .text import decode_with_encoding, encoding_warnings
 MAX_ROWS = 5000
 MAX_TITLE_ROWS = 10
 CANDIDATE_DELIMITERS = [",", ";", "\t", "|"]
-_NUMERIC = re.compile(r"^[+-]?[\d.,\s]*\d[\d.,\s]*%?$")
+_NUMERIC = re.compile(r"^[+-]?(?=[.,\s]*\d)[\d.,\s]+%?$")
 _DIGIT_RUN = re.compile(r"\d{3,}")
-_CURRENCY = re.compile(r"^(?:[$€£₹]|[A-Z]{3}\b)\s*|\s*(?:[$€£₹]|\b[A-Z]{3})$")
+_CURRENCY = re.compile(r"^(?:[$€£₹]|[A-Z]{3}\b)|(?:[$€£₹]|\b[A-Z]{3})$")
 _DATE_OR_TIME = re.compile(r"^\d{1,4}([-/.])\d{1,2}\1\d{1,4}(?:[T ]\d{1,2}:\d{2}.*)?$|^\d{1,2}:\d{2}(?::\d{2})?$")
 _YEAR = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
 _PERIOD = re.compile(r"^(?:\d{1,2}[-/.])?(?:19|20)\d{2}(?:[-/.]\d{1,2})?$")  # 2024, 2024-02, 02/2024, 2023/24
@@ -97,7 +100,7 @@ def _is_label(cell: str) -> bool:
 
 def _is_value(cell: str) -> bool:
     """A number, an amount, a date or a time: something a column holds, not the name of a column."""
-    return bool(_NUMERIC.match(_CURRENCY.sub("", cell)) or _DATE_OR_TIME.match(cell))
+    return bool(_NUMERIC.match(_CURRENCY.sub("", cell).strip()) or _DATE_OR_TIME.match(cell))
 
 
 def _could_be_label(cell: str) -> bool:
@@ -151,6 +154,35 @@ def _column_names(header: list[str], width: int) -> list[str]:
     return names
 
 
+def _is_open(record: list[str], delimiter: str) -> bool:
+    """Whether a quoted cell in these lines does not end where a cell ends. A space after its closing quote is accepted."""
+    try:
+        list(csv.reader((ln.replace(f'" {delimiter}', f'"{delimiter}') for ln in record), delimiter=delimiter, strict=True))
+    except csv.Error:
+        return True
+    return False
+
+
+def _rows(lines: list[str], delimiter: str) -> Iterator[tuple[list[str], int, int]]:
+    """Every record: its cells, its first and its last line. When a quote was left open, its line is read with the quote as
+    text, and reading goes on with the next line."""
+    first, spare = 0, 10 * len(lines)  # lines that may be read again, so that no file takes the square of its length
+    while first < len(lines):
+        start = first
+        reader = csv.reader((lines[i] for i in range(start, len(lines))), delimiter=delimiter)
+        for row in reader:
+            last = start + reader.line_num - 1
+            if last > first and spare > 0 and _is_open(lines[first : last + 1], delimiter):
+                spare -= last - first
+                yield next(csv.reader([lines[first]], delimiter=delimiter, quoting=csv.QUOTE_NONE)), first, first
+                first += 1
+                break
+            yield row, first, last
+            first = last + 1
+        else:
+            return
+
+
 def parse_csv(data: bytes, *, name: str = "table") -> ParsedDocument:
     text, encoding = decode_with_encoding(data)
     if not text.strip():
@@ -158,20 +190,9 @@ def parse_csv(data: bytes, *, name: str = "table") -> ParsedDocument:
     delimiter = _sniff_delimiter(text)
 
     lines = list(io.StringIO(text, newline=""))
-    pos = [0]
-
-    def feed():
-        for i, ln in enumerate(lines):
-            pos[0] = i
-            yield ln
-
-    reader = csv.reader(feed(), delimiter=delimiter)
     records: list[tuple[list[str], dict[str, int | str]]] = []  # cells, and where they are in the file
-    prev_end = -1
     try:
-        for row in reader:
-            start, end = prev_end + 1, pos[0]
-            prev_end = end
+        for row, start, end in _rows(lines, delimiter):
             if not any(c.strip() for c in row) or (start == 0 and _EXCEL_HINT.match(lines[0].strip())):
                 continue
             raw = "".join(lines[start : end + 1]).rstrip("\r\n")

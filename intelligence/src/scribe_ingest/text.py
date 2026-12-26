@@ -9,11 +9,15 @@ checks against the source hold. Headings are detected conservatively:
 * a standalone short line (<= 8 words, <= 60 chars) ending with ``:`` that is
   followed by more text.
 
-Decoding: a byte-order mark, then UTF-16 recognised by its zero bytes, then UTF-8.
-Anything else was saved in an older encoding, which the file does not name: it is
-Windows-1252 (Excel and Notepad in western languages) unless so many bytes are not
-ASCII that no western text looks like that. Then charset-normalizer picks one and
-the document carries the warning ``ENCODING_GUESSED:<name>``.
+Decoding: a byte-order mark, then UTF-16 recognised by its zero bytes, then UTF-8,
+in which single bytes that are not UTF-8 are read as Windows-1252 (text pasted from
+an older program). Anything else was saved in an older encoding, which the file does
+not name: it is Windows-1252 (Excel and Notepad in western languages) unless so many
+bytes are not ASCII that no western text looks like that. Then charset-normalizer
+picks one and the document carries the warning ``ENCODING_GUESSED:<name>``. The
+viewer reads the stored file by the same rules (lib/files/stored-text.ts).
+
+Pictures that are written into the text as ``data:`` addresses are cut to ``…``.
 """
 
 from __future__ import annotations
@@ -29,6 +33,9 @@ _UNDERLINE = re.compile(r"^(=|-){3,}$")
 _ASCII = bytes(range(0x80))
 _CONTROLS = bytes(b for b in range(0x20) if b not in b"\t\n\r\f\v\x1b")
 _SAMPLE = 65_536
+_ESCAPED = re.compile("[\udc80-\udcff]")  # how "surrogateescape" keeps a byte that is not UTF-8
+_WINDOWS_1252 = {0xDC00 + b: bytes([b]).decode("cp1252", "replace") for b in range(0x80, 0x100)}
+_PICTURE = re.compile(r"(data:[\w.+/-]{0,80}(?:;[\w.=-]{1,40}){0,3};base64,)[\w+/=%-]{60,}", re.ASCII)
 
 
 def _utf16_without_mark(data: bytes) -> str | None:
@@ -41,6 +48,14 @@ def _utf16_without_mark(data: bytes) -> str | None:
     if max(first, second) * 5 < pairs * 2 or min(first, second) * 20 > pairs:
         return None
     return "utf-16-be" if first > second else "utf-16-le"
+
+
+def _utf8_with_stray_bytes(data: bytes) -> str | None:
+    """The text, or None when most characters beyond ASCII are not UTF-8: then the whole file has another encoding."""
+    text = data.decode("utf-8-sig", errors="surrogateescape")
+    stray = len(_ESCAPED.findall(text))
+    beyond_ascii = len(text) - len(text.encode("ascii", errors="ignore"))
+    return text.translate(_WINDOWS_1252) if beyond_ascii - stray > stray else None
 
 
 def _older_encoding(data: bytes) -> str:
@@ -68,8 +83,11 @@ def decode_with_encoding(data: bytes) -> tuple[str, str]:
             if (len(data) - len(data.translate(None, _CONTROLS))) * 20 > len(data):
                 raise IngestError("INVALID_DOCUMENT", "This file is not plain text. Upload the original document, "
                                   "for example the PDF or Word file.") from None
-            encoding = _older_encoding(data)
-            text = data.decode(encoding, errors="replace")
+            if mixed := _utf8_with_stray_bytes(data):
+                encoding, text = "utf-8", mixed
+            else:
+                encoding = _older_encoding(data)
+                text = data.decode(encoding, errors="replace")
     # NUL is dropped everywhere: Postgres text cannot store it, so one would fail every retry.
     return text.replace("\x00", ""), encoding
 
@@ -79,9 +97,9 @@ def encoding_warnings(encoding: str) -> list[str]:
 
 
 def normalize_lines(s: str) -> list[str]:
-    """Lines without trailing space. There is one for every line of the file, so that a block can name the line it starts on
-    (`meta["line"]`, from 1): that is how a citation finds its place in the original."""
-    s = s.replace("\r\n", "\n").replace("\r", "\n")
+    """Lines without trailing space and without the data of pictures. There is one for every line of the file, so that a
+    block can name the line it starts on (`meta["line"]`, from 1): that is how a citation finds its place in the original."""
+    s = _PICTURE.sub(r"\1…", s.replace("\r\n", "\n").replace("\r", "\n"))
     return [ln.rstrip(" \t\f\v") for ln in s.split("\n")]
 
 

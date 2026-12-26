@@ -136,34 +136,43 @@ def _lines(chars: list[Char], page: int, height: float, region: int, back: Calla
     return lines
 
 
-def _word_ends(lines: list[str]) -> list[tuple[str, str]]:
-    """Both parts of every word that is divided at the end of a line."""
-    return [(a[1], b[0]) for x, y in zip(lines, lines[1:]) if (a := _DIVIDED.search(x)) and (b := _WORD_REST.match(y))]
-
-
 _DIVIDED = re.compile(r"([^\W\d_]+)[-\u00ad\u2010]$")
 _WORD_REST = re.compile(r"[^\W\d_]+")
 _WORDS = re.compile(r"[^\W\d_]+(?:-[^\W\d_]+)*")
+# What follows a hyphen that stands for the end of a later word: "pre-" / "and post-closing", "one-" / "to three-year"
+_LATER_WORD = re.compile(r"(?:and|or|und|oder)(?:\s|$)|(?:to|bis)\s+[^\W\d_]+-")
+
+
+def _divided(line: str) -> re.Match[str] | None:
+    """The first part of a word at the end of the line. Looks at the last word only: from the start of the line it took the
+    square of the length of a line without spaces."""
+    return _DIVIDED.search(line, max(0, len(line) - 80))
 
 
 class _Joiner:
-    """Joins the lines of a paragraph. "ventila-" + "tion" is "ventilation", "third-" + "party" is "third-party": the other
-    words of the document decide, and then whether this document divides words at all."""
+    """Joins the lines of a paragraph. "ventila-" + "tion" is "ventilation", "third-" + "party" is "third-party", "pre-" + "and
+    post-closing" is "pre- and post-closing": the other words of the document decide, and then whether this document divides
+    words at all."""
 
     def __init__(self, lines: list[str]) -> None:
-        ends = _word_ends(lines)
-        self._words = {w.casefold() for line in lines for w in _WORDS.findall(_DIVIDED.sub("", line))} if ends else set()
-        whole = sum((a + b).casefold() in self._words and not a[0].isupper() for a, b in ends)
-        self._divides = whole > 0 or len(ends) >= 3 and len(ends) * 25 >= len(lines)
+        ends = [(a[1], b[0], y) for x, y in zip(lines, lines[1:]) if (a := _divided(x)) and (b := _WORD_REST.match(y))]
+        undivided = [line[: a.start()] if (a := _divided(line)) else line for line in lines]
+        self._words = {w.casefold() for line in undivided for w in _WORDS.findall(line)} if ends else set()
+        whole = sum((a + b).casefold() in self._words and not a[0].isupper() for a, b, _ in ends)
+        divided = sum(not _LATER_WORD.match(line) for _, _, line in ends)
+        self._divides = whole > 0 or divided >= 3 and divided * 25 >= len(lines)
 
     def __call__(self, lines: list[str]) -> str:
         out = lines[0] if lines else ""
         for line in lines[1:]:
-            left, right = _DIVIDED.search(out), _WORD_REST.match(line)
+            left, right = _divided(out), _WORD_REST.match(line)
             if not left or not right or not right[0][0].islower():
                 out += " " + line
                 continue
             whole, compound = (left[1] + right[0]).casefold(), f"{left[1]}-{right[0]}".casefold()
+            if whole not in self._words and _LATER_WORD.match(line):
+                out += " " + line
+                continue
             one_word = out[-1] == "\u00ad" or whole in self._words or compound not in self._words and self._divides
             out = (out[:-1] if one_word else out) + line
         return out.replace("\u00ad", "")

@@ -35,7 +35,7 @@ describe("GET /api/files/[id]/view?version=", () => {
     expect(res.status).toBe(200);
     expect(mocks.resolveVersionBlob).toHaveBeenCalledWith("w-1", "user_1", 7, 3);
     expect(mocks.openBlob).toHaveBeenCalledWith("https://blob.example/v2.md");
-    expect(res.headers.get("Content-Type")).toBe("text/markdown");
+    expect(res.headers.get("Content-Type")).toBe("text/markdown; charset=utf-8");
     expect(res.headers.get("Content-Security-Policy")).toContain("sandbox");
     expect(res.headers.get("Cache-Control")).toBe("private, max-age=3600");
     expect(await res.text()).toBe("hi");
@@ -44,7 +44,35 @@ describe("GET /api/files/[id]/view?version=", () => {
   it("does not sandbox PDFs: the browser's viewer would not open", async () => {
     mocks.resolveVersionBlob.mockResolvedValue({ url: "https://blob.example/a.pdf", mimeType: "application/pdf", fileName: "a.pdf" });
     mocks.openBlob.mockResolvedValue(stored("%PDF"));
-    expect((await get("?version=1")).headers.get("Content-Security-Policy")).toBeNull();
+    const res = await get("?version=1");
+    expect(res.headers.get("Content-Security-Policy")).toBeNull();
+    expect(res.headers.get("Content-Type")).toBe("application/pdf");
+  });
+
+  it.each([
+    ["Windows-1252", Uint8Array.from([0x63, 0x61, 0x66, 0xe9, 0x20, 0x35]), [], "windows-1252"],
+    ["the encoding that the parser recognised", Uint8Array.from([0xd1, 0xf0, 0xee, 0xea]), ["ENCODING_GUESSED:cp1251"], "cp1251"],
+  ])("tells the browser that a text file is %s", async (_name, bytes, warnings, charset) => {
+    mocks.resolveVersionBlob.mockResolvedValue({ url: "https://blob.example/a.txt", mimeType: "text/plain", fileName: "a.txt", warnings });
+    mocks.openBlob.mockResolvedValue(new Response(bytes).body!);
+    const res = await get("?version=1");
+    expect(res.headers.get("Content-Type")).toBe(`text/plain; charset=${charset}`);
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(bytes);
+  });
+
+  it("passes on every part of a file that arrives in parts", async () => {
+    const parts = ["one, ", "two, ", "three"].map((part) => new TextEncoder().encode(part));
+    mocks.resolveVersionBlob.mockResolvedValue({ url: "https://blob.example/a.txt", mimeType: "text/plain", fileName: "a.txt", warnings: [] });
+    mocks.openBlob.mockResolvedValue(new ReadableStream({ pull: (c) => (parts.length ? c.enqueue(parts.shift()) : c.close()) }));
+    expect(await (await get("?version=1")).text()).toBe("one, two, three");
+  });
+
+  it("serves an empty text file", async () => {
+    mocks.resolveVersionBlob.mockResolvedValue({ url: "https://blob.example/a.txt", mimeType: "text/plain", fileName: "a.txt", warnings: [] });
+    mocks.openBlob.mockResolvedValue(new ReadableStream({ start: (c) => c.close() }));
+    const res = await get("?version=1");
+    expect(res.headers.get("Content-Type")).toBe("text/plain; charset=utf-8");
+    expect(await res.text()).toBe("");
   });
 
   it("is 404 when the version cannot be resolved (foreign, deleted or unknown)", async () => {
@@ -91,7 +119,7 @@ describe("GET /api/files/[id]/view", () => {
     mocks.getSourceHeader.mockResolvedValue({ activeVersionNumber: 1 });
     mocks.row = { storageUrl: null, type: "text/plain", name: "a.txt", fileData: `data:text/plain;base64,${btoa("legacy")}` };
     const res = await get("");
-    expect(res.headers.get("Content-Type")).toBe("text/plain");
+    expect(res.headers.get("Content-Type")).toBe("text/plain; charset=utf-8");
     expect(await res.text()).toBe("legacy");
   });
 
