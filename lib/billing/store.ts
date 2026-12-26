@@ -53,16 +53,23 @@ export async function latestSubscription(userId: string, gateway: BillingGateway
   });
 }
 
-export async function setUserSubscription(input: {
-  userId: string;
-  planCode: PlanCode;
-  gateway: BillingGateway;
-  providerSubscriptionId?: string;
-  status: string;
-  currentPeriodStart?: Date;
-  currentPeriodEnd?: Date;
-  cancelAtPeriodEnd?: boolean;
-}) {
+/**
+ * With `paymentEventId`, that event is marked processed in the same transaction. Written one after the other, a payment that broke off
+ * between the two would add its month a second time when Razorpay reports it again.
+ */
+export async function setUserSubscription(
+  input: {
+    userId: string;
+    planCode: PlanCode;
+    gateway: BillingGateway;
+    providerSubscriptionId?: string;
+    status: string;
+    currentPeriodStart?: Date;
+    currentPeriodEnd?: Date;
+    cancelAtPeriodEnd?: boolean;
+  },
+  paymentEventId?: number,
+) {
   const existing = await latestSubscription(input.userId, input.gateway);
 
   const payload: InsertSubscription = {
@@ -77,12 +84,11 @@ export async function setUserSubscription(input: {
     updatedAt: new Date(),
   };
 
-  if (!existing) {
-    await db.insert(subscriptions).values(payload);
-    return;
-  }
-
-  await db.update(subscriptions).set(payload).where(eq(subscriptions.id, existing.id));
+  const write = existing
+    ? db.update(subscriptions).set(payload).where(eq(subscriptions.id, existing.id))
+    : db.insert(subscriptions).values(payload);
+  if (paymentEventId === undefined) await write;
+  else await db.batch([write, processed(paymentEventId)]);
 }
 
 // How long one delivery owns an unprocessed event. Longer than any webhook function can run (Vercel caps a function at
@@ -163,9 +169,9 @@ export async function isSupersededSubscriptionEvent(input: { subscriptionId: str
   return newer !== undefined;
 }
 
+const processed = (eventDbId: number) =>
+  db.update(paymentEvents).set({ processed: true, processedAt: new Date() }).where(eq(paymentEvents.id, eventDbId));
+
 export async function markPaymentEventProcessed(eventDbId: number) {
-  await db
-    .update(paymentEvents)
-    .set({ processed: true, processedAt: new Date() })
-    .where(eq(paymentEvents.id, eventDbId));
+  await processed(eventDbId);
 }

@@ -45,7 +45,9 @@ describe("Razorpay webhook: a paid order", () => {
     expect(plan).toMatchObject({ userId: "user_1", planCode: "pro", status: "active", providerSubscriptionId: "pay_XYZ789ghi012" });
     const days = (plan.currentPeriodEnd.getTime() - plan.currentPeriodStart.getTime()) / 86_400_000;
     expect(days).toBeGreaterThanOrEqual(28);
-    expect(h.markPaymentEventProcessed.mock.calls.map(([id]) => id)).toEqual([2, 1]);
+    // The write of the plan marks the payment (event 2) too. The delivery (event 1) follows.
+    expect(h.setUserSubscription.mock.calls[0][1]).toBe(2);
+    expect(h.markPaymentEventProcessed.mock.calls).toEqual([[1]]);
   });
 
   const DAY = 86_400_000;
@@ -71,11 +73,29 @@ describe("Razorpay webhook: a paid order", () => {
     expect(daysPaid()).toBeLessThan(31.1);
   });
 
-  it("does not count a payment twice when the first attempt broke off after the plan was set", async () => {
-    running({ providerSubscriptionId: "pay_XYZ789ghi012" });
-    expect((await deliver(paidOrder())).status).toBe(200);
-    expect(h.setUserSubscription).not.toHaveBeenCalled();
-    expect(h.markPaymentEventProcessed.mock.calls.map(([id]) => id)).toEqual([2, 1]);
+  it("gives two months for two payments when the first report broke off after the plan was set and comes again after the second", async () => {
+    const processed = new Set<string>();
+    h.claimPaymentEvent.mockReset().mockImplementation(async ({ eventId }: { eventId: string }) =>
+      processed.has(eventId) ? { state: "duplicate" } : { state: "claimed", id: eventId },
+    );
+    h.latestSubscription.mockImplementation(async () => h.setUserSubscription.mock.lastCall?.[0]);
+    h.setUserSubscription.mockImplementation(async (_plan: unknown, eventId?: string) => void (eventId && processed.add(eventId)));
+    h.markPaymentEventProcessed
+      .mockRejectedValueOnce(new Error("connection lost"))
+      .mockImplementation(async (eventId: string) => void processed.add(eventId));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const report = (paymentId: string) => {
+      const event = paidOrder();
+      event.payload.payment.entity.id = paymentId;
+      return deliver(event);
+    };
+
+    expect((await report("pay_FIRST")).status).toBe(500);
+    expect((await report("pay_SECOND")).status).toBe(200);
+    expect((await report("pay_FIRST")).status).toBe(200);
+    expect(h.setUserSubscription).toHaveBeenCalledTimes(2);
+    const paidUntil: Date = h.setUserSubscription.mock.lastCall![0].currentPeriodEnd;
+    expect(Math.round((paidUntil.getTime() - Date.now()) / (30.4 * DAY))).toBe(2);
   });
 
   it("does nothing more when the browser already reported the payment", async () => {

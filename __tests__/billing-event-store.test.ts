@@ -10,22 +10,30 @@ const h = vi.hoisted(() => ({
   onConflict: vi.fn(),
   insertValues: vi.fn(),
   updateSet: vi.fn(),
+  findSubscription: vi.fn(),
+  runAlone: vi.fn(),
+  batch: vi.fn(),
 }));
 
-vi.mock("@/lib/db-config", () => ({
-  db: {
-    query: { paymentEvents: { findFirst: h.findFirst } },
-    insert: () => ({
-      values: (v: unknown) => {
-        h.insertValues(v);
-        return { onConflictDoNothing: (o: unknown) => (h.onConflict(o), { returning: h.insertReturning }) };
-      },
-    }),
-    update: () => ({ set: (v: unknown) => (h.updateSet(v), { where: () => ({ returning: h.updateReturning }) }) }),
-  },
-}));
+vi.mock("@/lib/db-config", () => {
+  // Like a statement of Drizzle: it runs by itself when it is awaited, or as a part of a batch.
+  const statement = (written: unknown) => ({ written, then: (done: () => void) => (h.runAlone(written), done()) });
+  return {
+    db: {
+      query: { paymentEvents: { findFirst: h.findFirst }, subscriptions: { findFirst: h.findSubscription } },
+      batch: async (statements: { written: unknown }[]) => h.batch(statements.map(({ written }) => written)),
+      insert: () => ({
+        values: (v: unknown) => {
+          h.insertValues(v);
+          return { ...statement(v), onConflictDoNothing: (o: unknown) => (h.onConflict(o), { returning: h.insertReturning }) };
+        },
+      }),
+      update: () => ({ set: (v: unknown) => (h.updateSet(v), { where: () => ({ ...statement(v), returning: h.updateReturning }) }) }),
+    },
+  };
+});
 
-import { claimPaymentEvent, PAYMENT_EVENT_LEASE_MS } from "@/lib/billing/store";
+import { claimPaymentEvent, PAYMENT_EVENT_LEASE_MS, setUserSubscription } from "@/lib/billing/store";
 
 const event = { gateway: "razorpay" as const, eventId: "abc", eventType: "subscription.charged", payload: {} };
 const now = new Date("2026-12-15T10:00:00Z");
@@ -67,6 +75,29 @@ describe("claimPaymentEvent", () => {
 
   it("uses a lease longer than any webhook function may run", () => {
     expect(PAYMENT_EVENT_LEASE_MS).toBeGreaterThan(300_000);
+  });
+});
+
+describe("setUserSubscription", () => {
+  const plan = { userId: "u1", planCode: "pro" as const, gateway: "razorpay" as const, status: "active" };
+  beforeEach(() => {
+    for (const f of Object.values(h)) f.mockReset();
+  });
+
+  it.each([
+    ["the first plan", undefined],
+    ["a plan that is running", { id: 3 }],
+  ])("writes a paid month and the mark on its payment in one transaction: %s", async (_case, running) => {
+    h.findSubscription.mockResolvedValue(running);
+    await setUserSubscription(plan, 7);
+    expect(h.batch.mock.calls).toEqual([[[expect.objectContaining(plan), expect.objectContaining({ processed: true })]]]);
+    expect(h.runAlone).not.toHaveBeenCalled();
+  });
+
+  it("writes the plan alone when no payment belongs to it", async () => {
+    await setUserSubscription(plan);
+    expect(h.runAlone.mock.calls).toEqual([[expect.objectContaining(plan)]]);
+    expect(h.batch).not.toHaveBeenCalled();
   });
 });
 
