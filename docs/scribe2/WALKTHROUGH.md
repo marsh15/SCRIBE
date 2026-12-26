@@ -53,7 +53,7 @@ The page learns about all this from `components/sources-provider.tsx`, which pol
    - The question is embedded while the full-text search runs. Then the 40 closest passages are read (`dense_search`).
    - `rrf_fuse` merges both lists by rank. The transaction ends here: nothing waits for a provider while it holds a connection.
    - Voyage reranks the best 20 (`rerank_candidates`). If that fails, the merged order is used and the answer is marked as degraded.
-   - `dedup` keeps one copy of identical texts. `expand_sections` adds the rest of each section that was found, and `pack` stops at 6,000 tokens.
+   - `dedup` keeps one copy of a paragraph that a document repeats. A clause that two contracts share is read twice, once under each name. `expand_sections` adds the rest of each section that was found, and `pack` stops at 6,000 tokens.
    - `evaluate_gate` compares the best reranker score with a calibrated threshold. Below it, no text is given to the model at all, and Scribe says that the documents do not contain the answer.
    - `persist_bundle` stores every passage in the context as an evidence item with a label: `E1`, `E2`, and so on.
 4. **What the model reads** is built by `formatEvidenceContext`:

@@ -16,7 +16,7 @@ def corpus():
              cand(3, 3, "dense", content="cherry red tart", doc="b.pdf"),
              cand(4, 4, "dense", content="unrelated filler words")]
     lexical = [cand(3, 1, "lexical", content="cherry red tart", doc="b.pdf"),
-               cand(5, 2, "lexical", content="cherry red tart", doc="c.pdf"),  # same text, other doc
+               cand(5, 2, "lexical", content="cherry red tart", doc="b.pdf"),  # repeated in the document
                cand(1, 3, "lexical", content="apples are red fruit", parent=1)]
     return {"dense": dense, "lexical": lexical}
 
@@ -40,14 +40,14 @@ async def test_profile_a_dense_only():
     assert all(not e.item.expanded_from_parent for e in r.packed.entries)
 
 
-async def test_profile_b_lexical_only_dedups_hash_dup():
+async def test_profile_b_lexical_only_reads_a_repetition_once():
     r = await run(P.PROFILE_B)
     ids = [e.item.chunk_id for e in r.packed.entries]
-    assert ids == [cid(3), cid(1)]  # chunk 5 is a content duplicate of 3
-    assert r.packed.entries[0].duplicates == [cid(5)] and r.packed.entries[0].also_in[0].doc_name == "c.pdf"
+    assert ids == [cid(3), cid(1)]  # chunk 5 repeats 3
+    assert r.packed.entries[0].duplicates == [cid(5)]
 
 
-async def test_hash_duplicate_of_a_packed_chunk_is_marked_selected():
+async def test_a_repetition_of_a_packed_chunk_is_marked_selected():
     r = await run(P.PROFILE_B)
     assert r.packed.entries[0].duplicates == [cid(5)]
     sel = {x.chunk_id: x.selected for x in r.ranked}

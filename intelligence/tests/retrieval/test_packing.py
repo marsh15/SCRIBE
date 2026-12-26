@@ -82,18 +82,18 @@ async def test_every_passage_the_search_found_keeps_its_own_score():
     assert [e.item.expanded_from_parent for e in entries] == [False, False, True]
 
 
-async def test_the_same_document_added_twice_is_read_once():
-    first = [cand(n, n, parent=1, content=text, doc="handbook.pdf", source_id=1)
-             for n, text in ((1, "intro"), (2, "rule"), (3, "exception"))]
-    copy = [cand(n + 10, n, parent=2, content=text, doc="handbook copy.pdf", source_id=2, spans=[span(n + 10)])
-            for n, text in ((1, "intro"), (2, "rule"), (3, "exception"))]
-    # the search found the rule in the first file and the exception in the copy
-    entries = await expand_sections(D(first[1], copy[2]), sections(*first, *copy), budget_tokens=100, count_tokens=wc)
-    assert ids(entries) == [cid(1), cid(2), cid(3)]
-    exception = entries[2]
-    assert exception.duplicates == [cid(13)]
-    assert [(p.doc_name, p.source_id, p.spans) for p in exception.also_in] == [("handbook copy.pdf", 2, (span(13),))]
-    assert exception.item.expanded_from_parent is False  # the search did find this text, in the copy
+async def test_a_clause_that_two_documents_share_is_read_in_both():
+    """Two contracts from one template. Read in one of them only, the other seems to have no such clause."""
+    def lease(source, name, rent):
+        return [cand(source * 10 + n, n, parent=source, content=text, doc=name, source_id=source, spans=[span(source * 10 + n)])
+                for n, text in enumerate((rent, "six months of notice", "no subletting"), 1)]
+
+    mill, harbour = lease(1, "Mill Road.pdf", "rent 2,400"), lease(2, "Harbour Way.pdf", "rent 3,100")
+    # The search found the rent in one lease and the notice in the other.
+    entries = await expand_sections(D(mill[0], harbour[1]), sections(*mill, *harbour), budget_tokens=100, count_tokens=wc)
+    assert ids(entries) == [c.chunk_id for c in (*mill, *harbour)]
+    assert [(e.item.doc_name, e.item.spans) for e in entries] == [(c.doc_name, c.spans) for c in (*mill, *harbour)]
+    assert all(e.duplicates == [] for e in entries)
 
 
 async def test_a_repeated_paragraph_inside_one_section_is_read_once():
@@ -128,10 +128,10 @@ async def test_expansion_respects_running_budget():
     assert pack(entries, 100, wc).used_tokens <= 100
 
 
-async def test_duplicates_found_by_the_search_are_carried_without_sections():
-    a, b = cand(1, 1, content="same", doc="a"), cand(2, 2, content="same", doc="b")
+async def test_repetitions_found_by_the_search_are_carried_without_sections():
+    a, b = cand(1, 1, content="same"), cand(2, 2, content="same")
     [e] = await expand_sections(D(a, b), sections(), count_tokens=wc)
-    assert e.duplicates == [cid(2)] and e.also_in[0].doc_name == "b"
+    assert e.item.chunk_id == cid(1) and e.duplicates == [cid(2)]
 
 
 @given(st.data())
@@ -141,20 +141,21 @@ def test_expansion_loses_nothing_that_was_found_and_repeats_nothing(data):
     import asyncio
 
     words = st.integers(0, 9)
-    layout = data.draw(st.lists(st.lists(st.tuples(words, st.integers(1, 30)), min_size=1, max_size=5), min_size=1, max_size=5))
+    section = st.tuples(st.integers(1, 2), st.lists(st.tuples(words, st.integers(1, 30)), min_size=1, max_size=5))
+    layout = data.draw(st.lists(section, min_size=1, max_size=5))
     passages, n = [], 0
-    for parent, section in enumerate(layout, 1):
-        for word, size in section:
+    for parent, (document, texts) in enumerate(layout, 1):
+        for word, size in texts:
             n += 1
-            passages.append(cand(n, n, parent=parent, content=" ".join([f"w{word}"] * size), spans=[span(n)]))
+            passages.append(cand(n, n, parent=parent, source_id=document, content=" ".join([f"w{word}"] * size), spans=[span(n)]))
     hits = data.draw(st.lists(st.sampled_from(passages), min_size=1, max_size=8, unique_by=lambda c: c.chunk_id))
     budget = data.draw(st.integers(1, 200))
     found = D(*(cand_with_rank(c, rank) for rank, c in enumerate(hits, 1)))
     entries = asyncio.run(expand_sections(found, sections(*passages), budget_tokens=budget, count_tokens=wc))
 
-    texts = [e.item.text for e in entries]
-    assert len(texts) == len(set(texts))  # no text is under two labels
-    assert {c.content for c in hits} <= set(texts)  # everything the search found is there
+    statements = [(e.item.source_id, e.item.text) for e in entries]
+    assert len(statements) == len(set(statements))  # nothing a document says is under two labels
+    assert {(c.source_id, c.content) for c in hits} <= set(statements)  # everything the search found is there
     known = {c.chunk_id: c for c in passages}
     for e in entries:  # each label holds exactly the passage it names
         assert e.item.text == e.passage == known[e.item.chunk_id].content and e.item.spans == known[e.item.chunk_id].spans

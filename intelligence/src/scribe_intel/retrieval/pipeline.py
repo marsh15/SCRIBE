@@ -122,7 +122,7 @@ async def run_pipeline(
 
     in_context = {e.item.chunk_id for e in packed.entries}
     for e in packed.entries:
-        in_context.update(e.duplicates)  # the same text, found elsewhere, is represented by this entry
+        in_context.update(e.duplicates)  # repeated in the document: this entry stands for them
     for r in ranked:
         r.selected = r.chunk_id in in_context
 

@@ -210,7 +210,8 @@ HANDBOOK = ("# Leave\n\nPermanent employees may take leave after three months.\n
 @needs_db
 async def test_what_the_model_reads_under_a_label_is_exactly_what_its_citation_opens(client, conn):
     """The model reads the whole section around a hit. Every part of it must be citable: the text under a label is the
-    stored quote, the quote is found in the document, and one text never sits under two labels (the file is there twice)."""
+    stored quote, the quote is found in the document, and nothing a document says sits under two labels. (The file is there
+    twice, under two names. Each of them speaks for itself.)"""
     from scribe_intel.verification import DeclaredItem, _load_items, check_item
 
     wid = await new_workspace(conn)
@@ -219,8 +220,8 @@ async def test_what_the_model_reads_under_a_label_is_exactly_what_its_citation_o
         await ingest(conn, wid, name, HANDBOOK, emb, profile)
     j = (await post(client, wid, query="annual leave carried over to the next year")).json()
     entries, bundle = j["context"]["entries"], uuid.UUID(j["evidence"]["bundle_id"])
-    texts = [e["text"] for e in entries]
-    assert len(texts) == len(set(texts)) == 5  # the five passages of the handbook, each once
+    read = [(e["doc_name"], e["text"]) for e in entries]
+    assert len(read) == len(set(read)) == 10  # the five passages of the handbook, once for each file
     assert any(e["expanded_from_parent"] for e in entries) or all(e["rerank_score"] is not None for e in entries)
     views = {v.label: v for v in await read_evidence_bundle(conn, wid, bundle)}
     assert {e["label"]: e["text"] for e in entries} == {label: v.quote for label, v in views.items()}

@@ -8,8 +8,9 @@ expand_sections policy
   * A passage is easier to understand with the text around it, so the other passages of its section are read too: in
     document order, each as its own entry. They carry `expanded_from_parent=True` and no rerank score, because the search
     did not find them.
-  * A text that is already in the context is never added again (the same document stored twice, a repeated paragraph). The
-    entry that holds it records the other places in `duplicates` / `also_in`.
+  * What a document says is added once (dedup.statement): a paragraph that it repeats under one heading is not read again.
+    The entry that holds it records the other chunks that the search found in `duplicates`. The same words in another
+    document are added, under that document's name.
   * A section is added only if what it adds costs <= budget * max_section_fraction (default 0.5, so one section can never
     crowd out the whole context) AND still fits next to everything before it. Otherwise only the passage that was found
     is added; its neighbours that were found too follow at their own rank, so nothing the search found is lost here.
@@ -19,8 +20,7 @@ would reorder evidence by size and hide the rank cut-off). Everything from that 
 reason. `used_tokens <= budget` always holds; a first item larger than the budget yields an empty context.
 
 Tokens of an item = count_tokens(text) + count_tokens(heading_text) (heading is shown with it).
-`PackedItem` (lead-owned) has no provenance fields, so `PackedEntry` wraps it with the dedup information and
-`PackedContext` carries entries + budget accounting.
+`PackedEntry` wraps a `PackedItem` with the dedup information, `PackedContext` carries entries + budget accounting.
 """
 
 from __future__ import annotations
@@ -32,8 +32,8 @@ from uuid import UUID
 from scribe_ingest.tokens import count_tokens as default_count_tokens
 
 from .context import CharacterSpan, CompressedText, compress_text
-from .dedup import DedupedItem, Provenance, provenance
-from .types import Candidate, PackedItem, SpanRef
+from .dedup import DedupedItem, statement
+from .types import Candidate, PackedItem
 
 DEFAULT_BUDGET = 6000
 
@@ -45,7 +45,6 @@ class PackedEntry:
     item: PackedItem
     passage: str  # the chunk's whole text: what a citation of this entry quotes, however much of it the model read
     duplicates: list[UUID] = field(default_factory=list)
-    also_in: list[Provenance] = field(default_factory=list)
     kept_spans: list[CharacterSpan] = field(default_factory=list)
     dropped_spans: list[CharacterSpan] = field(default_factory=list)
 
@@ -88,14 +87,11 @@ def _entry(c: Candidate, count_tokens: Callable[[str], int], *, added: bool = Fa
 
 
 def _found(entry: PackedEntry, item: DedupedItem) -> None:
-    """Record on `entry` that the search found its text, as `item` (best rank first)."""
+    """Record on `entry` that the search found what it says, as `item` (best rank first)."""
     entry.item.expanded_from_parent = False
     if entry.item.rerank_score is None:
         entry.item.rerank_score = item.ranked.rerank_score
-    for place in (provenance(item.ranked), *item.also_in):
-        if place.chunk_id != entry.item.chunk_id:
-            entry.duplicates.append(place.chunk_id)
-            entry.also_in.append(place)
+    entry.duplicates.extend(c for c in (item.chunk_id, *item.duplicates) if c != entry.item.chunk_id)
 
 
 def to_entries(items: Sequence[DedupedItem], count_tokens: Callable[[str], int] = default_count_tokens) -> list[PackedEntry]:
@@ -150,23 +146,24 @@ async def expand_sections(
 ) -> list[PackedEntry]:
     parent_ids = list(dict.fromkeys(d.ranked.candidate.parent_id for d in items if d.ranked.candidate.parent_id is not None))
     sections = await section_loader(parent_ids) if parent_ids else {}
-    by_text: dict[str, PackedEntry] = {}  # content_hash -> the one entry that holds this text, in context order
+    entries: dict[tuple, PackedEntry] = {}  # statement -> the one entry that holds it, in context order
     used = 0
     for d in items:
         hit = d.ranked.candidate
-        if hit.content_hash not in by_text:
-            section = sections.get(hit.parent_id, ()) if hit.parent_id is not None else ()
-            new: dict[str, PackedEntry] = {}
-            for passage in section:
-                if passage.content_hash not in by_text and passage.content_hash not in new:
-                    new[passage.content_hash] = _entry(passage, count_tokens, added=True)
+        found = statement(hit)
+        if found not in entries:
+            new: dict[tuple, PackedEntry] = {}
+            for passage in sections.get(hit.parent_id, ()) if hit.parent_id is not None else ():
+                key = statement(passage)
+                if key not in entries and key not in new:
+                    new[key] = _entry(passage, count_tokens, added=True)
             cost = sum(e.item.token_count for e in new.values())
-            if hit.content_hash not in new or cost > budget_tokens * max_section_fraction or used + cost > budget_tokens:
-                new = {hit.content_hash: _entry(hit, count_tokens)}
-            by_text.update(new)
+            if found not in new or cost > budget_tokens * max_section_fraction or used + cost > budget_tokens:
+                new = {found: _entry(hit, count_tokens)}
+            entries.update(new)
             used += sum(e.item.token_count for e in new.values())
-        _found(by_text[hit.content_hash], d)
-    return list(by_text.values())
+        _found(entries[found], d)
+    return list(entries.values())
 
 
 def pack(
