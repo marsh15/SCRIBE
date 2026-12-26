@@ -436,6 +436,27 @@ async def test_persistence_is_replaced_on_reverify_and_cascades_with_the_message
     assert (await (await conn.execute("select count(*) from claim_verifications where workspace_id=%s", (wid,))).fetchone())[0] == 0
 
 
+async def test_a_check_that_ends_late_does_not_judge_the_answer_that_replaced_its_own(client, env, monkeypatch):
+    """A question that is asked again after a lost connection is answered twice, under one message id."""
+    conn, wid = env
+    b = await build(conn, wid)
+    use_verifier(monkeypatch, FakeVerifier())
+
+    async def check(answer):
+        r = await post(client, wid, body(b, [answer]) | {"answer": answer})
+        assert (r.status_code, statuses(r)) == (200, ["VERIFIED"])  # the reader who waits for it still gets the result
+        cur = await conn.execute(
+            "select m.parts, (select array_agg(claim_text) from claim_verifications where message_id = m.id) from chat_messages m where id=%s",
+            (b["message_id"],))
+        parts, stored = await cur.fetchone()
+        return len(parts), stored
+
+    await conn.execute("update chat_messages set content='Second [E1].' where id=%s", (b["message_id"],))
+    assert await check("First [E1].") == (0, None)
+    assert await check("Second [E1].") == (1, ["Second [E1]."])
+    assert await check("First [E1].") == (1, ["Second [E1]."])
+
+
 async def test_conflicts_survive_reverification_without_promoting_claims(client, env, monkeypatch):
     conn, wid = env
     b = await build(conn, wid)

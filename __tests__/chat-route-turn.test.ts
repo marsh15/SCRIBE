@@ -7,7 +7,8 @@ const S = vi.hoisted(() => ({
   model: undefined as unknown,
   engine: "legacy",
   searches: [] as Array<Record<string, unknown> | null>, // what the Python service answers, in order; null = it is down
-  cleared: 0,
+  written: [] as string[], // what the batches change, in their order
+  checked: [] as unknown[], // the answers that the Python service is asked to check
   inserted: [] as Array<Record<string, unknown>>,
   usage: [] as Array<{ metric: string; quantity: number }>,
   background: [] as Promise<unknown>[],
@@ -24,7 +25,8 @@ vi.mock("@/lib/env", () => ({ env: { GOOGLE_GENERATIVE_AI_API_KEY: "test-key", g
 vi.mock("@/lib/intelligence-client", () => ({
   callIntelligence: async (path: string, _token: unknown, init: { body: string }) => {
     if (path === "/verify") {
-      const { claims } = JSON.parse(init.body) as { claims: Array<{ text: string }> };
+      const { claims, answer } = JSON.parse(init.body) as { claims: Array<{ text: string }>; answer?: string };
+      S.checked.push(answer);
       return Response.json({ claims: claims.map(({ text }) => ({ text, status: "VERIFIED", labels: ["E1"] })) });
     }
     const found = S.searches.shift();
@@ -67,8 +69,9 @@ vi.mock("@/lib/scoped", () => ({
     // chat lookup returns the chat.
     batch: async (queries: Array<{ insert?: Record<string, unknown>; set?: object; rows?: boolean; cleared?: boolean }>) =>
       queries.map((q) => {
-        if (q.cleared) return void (S.cleared += 1);
+        if (q.cleared) return void S.written.push("no verdicts");
         if (q.insert) {
+          S.written.push(String(q.insert.role));
           const existing = S.rows.find((row) => row.id === q.insert!.id);
           if (existing) return void Object.assign(existing, q.set);
           S.inserted.push(q.insert);
@@ -154,8 +157,7 @@ const evidence = (label = "E1") => ({
 beforeEach(() => {
   S.engine = "legacy";
   S.searches.length = 0;
-  S.cleared = 0;
-  S.inserted.length = S.usage.length = S.background.length = S.rows.length = 0;
+  S.written.length = S.checked.length = S.inserted.length = S.usage.length = S.background.length = S.rows.length = 0;
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -243,7 +245,9 @@ it("keeps one answer per question when the same question is sent again", async (
   const answers = S.rows.filter((r) => r.role === "assistant");
   expect(answers).toHaveLength(1);
   expect(answers[0].content).toContain("Second.");
-  expect(S.cleared).toBe(2); // the first answer's claim verdicts do not survive it
+  // The verdicts of the first answer do not survive it. They go after the message is locked: a check that is storing them
+  // at this moment is finished by then.
+  expect(S.written).toEqual(["user", "assistant", "no verdicts", "user", "assistant", "no verdicts"]);
   const keys = S.usage.map((u) => (u as unknown as { idempotencyKey: string }).idempotencyKey);
   expect(new Set(keys).size).toBe(4); // both requests were paid for, and each of their rows counts once
 });
@@ -264,6 +268,15 @@ it.each(["python", "legacy"])("%s engine: a saved answer still has its evidence 
   }
   // The chat keeps references and short previews, never a second full copy of the document text.
   expect(JSON.stringify(parts)).not.toContain("FULL PASSAGE");
+});
+
+it("tells the check which stored answer it judges", async () => {
+  S.engine = "python";
+  S.searches.push(evidence());
+  script(() => search(1), () => answer("Notice is 30 days [E1].\n\n"));
+  await (await send()).text();
+  await settle();
+  expect(S.checked).toEqual([saved()[0].content]);
 });
 
 it("keeps a cited answer when one of its two searches failed, and stores what the reader saw", async () => {

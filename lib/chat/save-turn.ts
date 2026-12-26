@@ -68,8 +68,6 @@ export async function saveAnswer(input: {
   const id = `${input.userMessageId}:answer`;
   const message = { content: input.content, parts: input.parts as never };
   await scoped(workspaceId).batch([
-    // Verdicts on a replaced answer must not be shown for the new one.
-    db.delete(claimVerifications).where(and(eq(claimVerifications.workspaceId, workspaceId), eq(claimVerifications.messageId, id))),
     db
       .insert(chatMessages)
       .values({ id, chatId, role: "assistant", ...message })
@@ -79,6 +77,9 @@ export async function saveAnswer(input: {
         // Message ids come from the client: never write to a row of another chat.
         setWhere: and(eq(chatMessages.chatId, chatId), eq(chatMessages.role, "assistant")),
       }),
+    // Verdicts on a replaced answer must not be shown for the new one. The message is locked by now, so a check of the old
+    // answer has either stored its verdicts already or finds the new answer and stores none.
+    db.delete(claimVerifications).where(and(eq(claimVerifications.workspaceId, workspaceId), eq(claimVerifications.messageId, id))),
   ]);
   return id;
 }

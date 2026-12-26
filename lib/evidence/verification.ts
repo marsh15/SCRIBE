@@ -75,7 +75,10 @@ function completed(claims: VerifiedClaim[], duration: unknown): VerificationData
     : { state: "done", claims };
 }
 
-/** Verify the finished answer of a Python-engine turn. Never throws; every failure is `unavailable`. */
+/**
+ * Verify the finished answer of a Python-engine turn. Never throws; every failure is `unavailable`. The service stores the
+ * verdicts only while the message still holds this answer, which is stored without the space around it.
+ */
 export async function requestVerification(
   input: { userId: string; workspaceId: string; messageId?: string; text: string; results: readonly RagToolResult[] },
   call: typeof callIntelligence = callIntelligence,
@@ -90,7 +93,7 @@ export async function requestVerification(
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          ...(input.messageId ? { message_id: input.messageId } : {}),
+          ...(input.messageId ? { message_id: input.messageId, answer: input.text.trim() } : {}),
           bundles: bundlesFromResults(input.results),
           claims: claims.map((c) => ({ index: c.index, text: c.text })),
         }),
