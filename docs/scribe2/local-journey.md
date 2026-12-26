@@ -6,7 +6,7 @@ docker compose up -d db
 npm run local            # http://localhost:3100, sign in as Asha Rao or Ben Okoye with one click
 ```
 
-No account, no API key and no other setup. You can add documents, ask questions, open citations, upload new versions and delete sources, as two different people, and see what a second person cannot see. `npm run local -- --prod` runs the production build instead of the development server, and `npm run local -- --reset` starts with an empty database.
+No account, no API key and no other setup. You can add documents, ask questions, open citations, upload new versions and delete sources, as two different people, and see what a second person cannot see. `npm run local -- --prod` runs the production build instead of the development server, and `npm run local -- --reset` starts with an empty database. Two copies can run side by side when each has its own port and database: `PORT=3200 LOCAL_STACK_DATABASE_URL=postgresql://scribe:scribe@localhost:54329/scribe_second_test npm run local`.
 
 Needs Node 22, [uv](https://docs.astral.sh/uv/), `psql` and a Postgres with pgvector on `localhost:54329` (that is what `docker compose up -d db` starts). Another local Postgres works too: `LOCAL_STACK_DATABASE_URL=postgresql://user:password@localhost:5432/scribe_local_test npm run local`. The script refuses a database that is not on localhost or whose name contains neither `local` nor `test`, because it rebuilds that database when the schema changes.
 

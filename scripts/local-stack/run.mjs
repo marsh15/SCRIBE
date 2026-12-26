@@ -81,7 +81,8 @@ function prepareDatabase() {
     psql(databaseUrl, `comment on database "${databaseName}" is '${wanted}'`);
   }
   // The app connects as a login that is subject to row-level security, which is the target production setup.
-  const login = "scribe_local_app";
+  // Named after the database: its password changes on every start, and another copy may be running on the same server.
+  const login = `app_of_${databaseName}`.slice(0, 63);
   const password = secret();
   if (!psql(databaseUrl, `select 1 from pg_roles where rolname = '${login}'`)) {
     psql(databaseUrl, `create role ${login} login nosuperuser nocreatedb nocreaterole nobypassrls`);
