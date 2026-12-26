@@ -107,6 +107,8 @@ Every table with user data has a `workspace_id` and a policy that compares it wi
 | The embedding of a question | The search fails openly. The answer says that search is unavailable instead of guessing |
 | The chat model | The question is already stored. The reader sees a plain message and "Try again" |
 | The verifier | The answer stays. Its sentences show no verdict, or `Unverified`, never `Verified` |
+| The connection, and the question is sent again | One question keeps one answer, the one that was stored last, and only the verdicts made for its text (`save-turn.ts`, `persist` in `verification.py`) |
+| The session | Every request of the open page gets a 401 and one sentence instead of a page of HTML (`proxy.ts`). The question stays and can be sent again after signing in |
 | An ingestion step | Problems that can pass (rate limits, network) are retried up to 5 times with growing delays. Problems that cannot (a damaged file) fail at once, with a sentence that says what to do |
 | A step is killed halfway | Its lease expires after 330 seconds. The next step or the daily sweep takes over from the last saved batch |
 | The upload report is lost | An open page notices after 30 seconds, the daily cron after a day |

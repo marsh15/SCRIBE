@@ -67,7 +67,7 @@ The path through `POST /api/py/retrieve` is:
 3. Dense top 40, either exact or `ann`. `auto` switches at 20,000 chunks (`AUTO_ANN_THRESHOLD`). `ann` can use an HNSW index, but was measured not to in any of 15 cases (see benchmarks/performance.md), and the index is gone (ADR-0013). Lexical search is Postgres FTS (`fts_en`, `fts_simple`).
 4. RRF (k=60, ranks only, INV-10).
 5. Voyage rerank of the top 20. On failure the fused order is used and the result is `degraded: rerank_unavailable`.
-6. Dedup by content hash.
+6. A text that the same document repeats under the same heading is dropped. The same words in another document stay.
 7. Section expansion and a 6,000-token packer: the other passages of a section that was found are read too, each as an entry of its own (`retrieval/packing.py`).
 8. Answerability gate.
 9. Trace, candidates and evidence bundle are persisted.
