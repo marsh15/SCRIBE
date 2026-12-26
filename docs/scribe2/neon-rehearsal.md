@@ -53,7 +53,7 @@ Found while preparing: **if roles `scribe_app` / `scribe_definer` already exist 
 ## Phase 0: local preparation (no Neon, no Vercel)
 
 ```bash
-cd SCRIBE && git switch main && git pull --ff-only     # rehearse exactly what will ship; until PR #55 (0021) is merged, use scribe2/rate-limits
+cd SCRIBE && git switch main && git pull --ff-only     # rehearse exactly what will ship; until 0021 to 0026 are on main, use the branch that has them (scribe2/local-stack)
 npm ci
 export OUT=~/scribe-rehearsal-$(date +%Y%m%d) && mkdir -p "$OUT"   # outside the repo: outputs describe production data
 ```
@@ -126,7 +126,7 @@ CONFIRM_HOST="$host" scripts/neon-rehearsal/apply.sh "$BRANCH_URL" | tee "$OUT/a
 CONFIRM_HOST="$host" scripts/neon-rehearsal/apply.sh "$BRANCH_URL" | tee "$OUT/apply-2.txt"   # idempotency
 ```
 
-Pass: both runs end with `all 15 files applied`. Record per-file seconds: their sum is roughly the production write-lock window.
+Pass: both runs end with `all 19 files applied`. Record per-file seconds: their sum is roughly the production write-lock window.
 
 On failure: the failing file rolled back as a whole (one transaction per file), earlier files stay applied. Save the error, then either fix and re-run (the files are idempotent) or start over from production's state:
 

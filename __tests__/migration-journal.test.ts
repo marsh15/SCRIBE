@@ -37,6 +37,15 @@ describe("migration rehearsal manifest", () => {
     }
   });
 
+  it.each(["runbook-promote-rollback.md", "neon-rehearsal.md"])("%s tells the owner to wait for the number of files that apply.sh prints", (name) => {
+    const manifest = migrationManifest(process.cwd());
+    const text = readFileSync(resolve("docs/scribe2", name), "utf8");
+    const numbers = [...text.matchAll(/all (\d+) files applied/g)].map((m) => Number(m[1]));
+    expect(numbers.length).toBeGreaterThan(0);
+    expect(new Set(numbers)).toEqual(new Set([manifest.length]));
+    for (const [, when] of text.matchAll(/the last journal row has `created_at` (\d+)/g)) expect(Number(when)).toBe(manifest.at(-1)?.when);
+  });
+
   it("refuses missing SQL and extra unjournaled SQL", () => {
     const { root } = history();
     writeFileSync(resolve(root, "drizzle/0010_unjournaled.sql"), "select 1;");

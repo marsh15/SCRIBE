@@ -38,7 +38,7 @@ host=$(printf '%s' "$PREVIEW_URL" | sed -E 's#^[a-z]+://([^@]*@)?([^/:?]+).*#\2#
 CONFIRM_HOST="$host" scripts/neon-rehearsal/apply.sh "$PREVIEW_URL"
 ```
 
-Go on only if it printed `all 15 files applied`. `--register-journal` does not check that the migrations ran, so running it after a failure would record them as applied.
+Go on only if it printed `all 19 files applied`. `--register-journal` does not check that the migrations ran, so running it after a failure would record them as applied.
 
 ```bash
 psql "$PREVIEW_URL" -X -f scripts/neon-rehearsal/postcheck.sql      # sections 1-6b meet their EXPECT lines; user counts are 0
@@ -113,7 +113,7 @@ The window between migration 0008 committing and 0020 committing is the only tim
 node scripts/neon-rehearsal/check-journal.mjs .                           # offline; must report no problems
 psql "$PROD_URL" -X -f scripts/neon-rehearsal/precheck.sql | tee precheck-prod.txt   # compare with the branch rehearsal
 PROD_HOST="<prod ep- host>" ALLOW_PROD=1 CONFIRM_HOST="<prod ep- host>" scripts/neon-rehearsal/apply.sh "$PROD_URL"   # PROD_URL = the DIRECT (non -pooler) URL
-vercel promote <2.0 deployment url>                                       # immediately after apply.sh prints "all 17 files applied"
+vercel promote <2.0 deployment url>                                       # immediately after apply.sh prints "all 19 files applied"
 ```
 
 If `apply.sh` fails on a file, do **not** debug live. Files 0008-0013 failing leaves 1.0 broken: go straight to Rollback (code-only is not enough, see below). If 0013 committed and the failure is in 0014-0019, applying 0020 alone revives 1.0 (command in neon-rehearsal.md phase 12 step 3); still roll back or fix on a branch. If 0021 or 0024 failed, do **not** promote 2.0 (chat, compare and uploads need the `rate_limits` table of 0021; indexing and the source list need the column of 0024): use Rollback A, which keeps the data. If only 0022, 0023, 0025 or 0026 failed, 2.0 can still be promoted: 0022 adds two indexes that make reads faster, without 0023 a new version whose upload finishes late can replace a newer one, without 0025 indexing a large file is slow in a workspace that the table statistics do not know yet, and without 0026 storing embeddings is slower than it has to be. Fix it on a branch and apply it later.
