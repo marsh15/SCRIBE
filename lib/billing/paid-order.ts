@@ -1,4 +1,4 @@
-import { claimPaymentEvent, latestSubscription, markPaymentEventProcessed, setUserSubscription } from "@/lib/billing/store";
+import { claimPaymentEvent, latestSubscription, setUserSubscription } from "@/lib/billing/store";
 import { planAmountMinorUnit, type CurrencyCode, type PlanCode } from "@/lib/billing/plans";
 
 /** An order as Razorpay stores it. /api/billing/checkout wrote `notes` with the server key, so the browser cannot change them. */
@@ -40,10 +40,9 @@ export async function activatePurchase(
   if (claim.state !== "claimed") return claim.state;
   const now = new Date();
   const running = await latestSubscription(purchase.userId, "razorpay");
-  // The same payment is there already when an earlier attempt broke off right before it could mark the event.
-  if (running?.providerSubscriptionId !== payment.paymentId) {
-    const paidUntil = running?.status === "active" && running.planCode === purchase.planCode ? running.currentPeriodEnd : null;
-    await setUserSubscription({
+  const paidUntil = running?.status === "active" && running.planCode === purchase.planCode ? running.currentPeriodEnd : null;
+  await setUserSubscription(
+    {
       ...purchase,
       gateway: "razorpay",
       providerSubscriptionId: payment.paymentId,
@@ -51,8 +50,8 @@ export async function activatePurchase(
       currentPeriodStart: now,
       currentPeriodEnd: addOneMonth(paidUntil && paidUntil > now ? paidUntil : now),
       cancelAtPeriodEnd: false,
-    });
-  }
-  await markPaymentEventProcessed(claim.id);
+    },
+    claim.id,
+  );
   return "activated";
 }

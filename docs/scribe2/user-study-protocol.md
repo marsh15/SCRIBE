@@ -25,7 +25,7 @@ Do not collect names, employers or any personal information beyond a one-line ro
 | 3 | "What does error ERR_AUTH_403 mean?" | identifier query | correct meaning and a citation |
 | 4 | "Who manages the Austin depot, and what is its address?" | table or CSV row | correct row, citation shows the row |
 | 5 | "Open the source for your answer to task 1 and show me the exact passage." | citation opening | reaches the highlighted passage unaided |
-| 6 | "Is every statement in that answer supported? How can you tell?" | reading verification statuses | explains at least one status correctly (Verified, Partial, Unsupported, Uncited, Invalid citation, Unverified) |
+| 6 | "Is every statement in that answer supported? How can you tell?" | reading verification statuses | explains at least one status correctly (Verified, Partly supported, Unsupported, Uncited, Invalid citation, Unverified) |
 | 7 | "Ask something the documents do not contain (for example the CEO's phone number)." | abstention | notices the system says it lacks evidence, and does not accept an invented answer |
 | 8 | "Upload this changed copy of the policy, then ask task 1 again. Then delete the old document and ask once more." | update and delete | sees version 2 cited after the update; sees the deleted source withheld |
 

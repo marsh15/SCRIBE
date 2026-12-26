@@ -208,9 +208,17 @@ function ChatInterface({
     }
   };
 
-  // A failed answer is not stored, so after a reload its question stands alone. A model can also end without a word.
+  // An answer is stored when it is finished. So a question that stands alone after a reload has failed, or its answer is still being
+  // written. A model can also end without a word.
   const last = messages.at(-1);
-  const unanswered = status === "ready" && last !== undefined && (last.role === "user" || !answerText(last));
+  const unanswered =
+    status !== "ready" || !last
+      ? null
+      : last.role === "user"
+        ? "There is no answer to this question yet. Reload the page in a moment, or try again."
+        : answerText(last)
+          ? null
+          : "This question has not been answered.";
 
   const firstQuestion = messages.find((m) => m.role === "user");
   const [questionInView, setQuestionInView] = useState(false);
@@ -238,7 +246,7 @@ function ChatInterface({
         }}
         busy={isLoading}
         placeholder={messages.length ? "Ask a follow-up" : undefined}
-        error={submitError || (error ? chatErrorText(error) : unanswered ? "This question has not been answered." : null)}
+        error={submitError || (error ? chatErrorText(error) : unanswered)}
         // Resends the last question with its own message id, which the server treats as a retry.
         onRetry={(error || unanswered) && !isLoading ? () => void regenerate() : undefined}
         hint={isLoading ? "Answering…" : "Answers cite only your sources."}

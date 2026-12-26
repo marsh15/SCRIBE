@@ -6,7 +6,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const h = vi.hoisted(() => ({
   setUserSubscription: vi.fn(),
   claimPaymentEvent: vi.fn(),
-  markPaymentEventProcessed: vi.fn(),
   fetchRazorpayOrder: vi.fn(),
   latestSubscription: vi.fn(),
 }));
@@ -17,7 +16,6 @@ vi.mock("@/lib/auth", () => ({ getUserId: vi.fn().mockResolvedValue("user_1"), i
 vi.mock("@/lib/billing/store", () => ({
   setUserSubscription: h.setUserSubscription,
   claimPaymentEvent: h.claimPaymentEvent,
-  markPaymentEventProcessed: h.markPaymentEventProcessed,
   latestSubscription: h.latestSubscription,
 }));
 vi.mock("@/lib/billing/gateways/razorpay", async (orig) => ({
@@ -45,12 +43,11 @@ describe("POST /api/billing/verify", () => {
     h.claimPaymentEvent.mockResolvedValue({ state: "claimed", id: 5 });
   });
 
-  it("activates the plan stored on the order, once, and marks the payment processed", async () => {
+  it("activates the plan stored on the order, once, together with the mark on the payment", async () => {
     const res = await post(body());
     expect(res.status).toBe(200);
     expect(h.claimPaymentEvent).toHaveBeenCalledWith(expect.objectContaining({ gateway: "razorpay", eventId: `verify:${PAYMENT}` }));
-    expect(h.setUserSubscription).toHaveBeenCalledWith(expect.objectContaining({ userId: "user_1", planCode: "pro", status: "active" }));
-    expect(h.markPaymentEventProcessed).toHaveBeenCalledWith(5);
+    expect(h.setUserSubscription.mock.calls).toEqual([[expect.objectContaining({ userId: "user_1", planCode: "pro", status: "active" }), 5]]);
   });
 
   it("refuses a request claiming a dearer plan than the order was paid for", async () => {

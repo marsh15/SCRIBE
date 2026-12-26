@@ -10,7 +10,7 @@ Counts (re-run to confirm before quoting; the commands are in the README):
 - 98 commits between the pre-2.0 build `0edddb1` and the `main` commit this work started from (`git rev-list --count 0edddb1..655e157`; includes merge commits).
 
 Built (literal repo facts):
-- Python FastAPI retrieval and ingestion service with 11 endpoints, authenticated by audience-bound HS256 tokens that Next.js mints with a 60-second lifetime.
+- Python FastAPI retrieval and ingestion service with 10 endpoints, authenticated by audience-bound HS256 tokens that Next.js mints with a 60-second lifetime.
 - Hybrid retrieval: dense search (an exact scan; an HNSW index was built, measured and removed, because no query used it and it made indexing 2 to 3 times slower, ADR-0013) plus Postgres full-text search, reciprocal rank fusion (k=60), a Voyage rerank adapter with a fake for tests, dedup, 6,000-token context packing, and five seeded retrieval profiles plus the `*-v2` variants. The default (and the profile the chat and the CI gate use) is `hybrid-rrf-rerank`, chosen on the dev and validation splits (`docs/scribe2/benchmarks/m1-decision.md`; small n, not held-out, and about half of the reranked rows in those runs had the reranker unavailable).
 - Versioned sources with index generations and a single-transaction activation; leased, resumable ingestion steps with a retry taxonomy; soft delete that removes a source from search in the same transaction.
 - Parsers for PDF, Markdown, TXT, DOCX and CSV with exact page, bounding box and row provenance; OCR path for scanned pages; parent/child chunker with source spans.

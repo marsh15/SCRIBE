@@ -32,6 +32,7 @@ export const ROUTE_TABLE: Record<string, { category: RouteCategory; note: string
   "app/api/billing/portal/route.ts": { category: "session", note: "no resource id; user-scoped" },
   "app/api/billing/usage/route.ts": { category: "session", note: "no resource id; user-scoped" },
   "app/api/billing/verify/route.ts": { category: "session", note: "payment ids verified by HMAC signature; user-scoped" },
+  "app/api/chats/route.ts": { category: "session", note: "opens a new conversation for the caller; no existing id" },
   "app/api/sources/reserve/route.ts": { category: "session", note: "creates a new Source for the caller; no existing id" },
   "app/api/ingest/batch/route.ts": { category: "gone", note: "removed in T04" },
   "app/api/ingest/batch/init/route.ts": { category: "gone", note: "removed in T04" },

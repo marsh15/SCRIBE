@@ -9,6 +9,9 @@ import { STATUS_META, type VerificationData } from "@/lib/evidence/verification"
 import type { RagToolResult } from "@/lib/rag-types";
 import { AnswerRetrievalDiagnostics } from "@/components/answer-retrieval-diagnostics";
 
+/** A claim is stored in the Markdown of its answer. Here it stands as the answer shows it: without the marks for bold and code, and on one line. */
+const shown = (claim: string) => claim.replace(/<br\s*\/?>/gi, " ").replace(/\*\*([^*]+)\*\*/g, "$1").replace(/`([^`]+)`/g, "$1");
+
 /** Evidence and claim results belong to this answer, not the latest search in the chat. */
 export function AnswerEvidenceInspector({
   evidence,
@@ -49,7 +52,7 @@ export function AnswerEvidenceInspector({
               <ul className="mt-1.5 space-y-2">
                 {verification.claims.map((claim, index) => (
                   <li key={index} className="rounded-md border border-border bg-background p-3" data-testid="claim-row">
-                    <p className="break-words">{claim.text}</p>
+                    <p className="break-words">{shown(claim.text)}</p>
                     <p className="mt-1.5 flex flex-wrap items-center gap-x-1 text-muted-foreground">
                       <span>{STATUS_META[claim.status].label}</span>
                       {claim.labels.length > 0 && <span aria-hidden="true">{" · "}</span>}

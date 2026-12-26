@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { CitedMarkdown } from "@/components/cited-markdown";
 import { collectEvidenceByLabel, type CitationEvidence } from "@/lib/evidence/citations";
+import { splitClaims } from "@/lib/evidence/claims";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root | undefined;
@@ -52,6 +53,17 @@ describe("answer evidence inspector", () => {
     expect([...list.querySelectorAll("button:not(.tag-plain)")].map((b) => b.textContent)).toEqual(["[E2]"]);
     // The bullets, indents and heading sizes of the answer's text are not for the inspector.
     expect([...el.querySelectorAll(".answer-prose")].map((prose) => prose.textContent)).toEqual(["The rent is due monthly [E2]."]);
+  });
+
+  it.each([
+    ["a row with bold text and a line break", "| Plan | Included |\n|---|---|\n| **Basic** | 25 days<br>Phone support [E1] |", "Basic | 25 days Phone support [E1]"],
+    ["code", "Set `LEAVE_DAYS` to **25** [E1].", "Set LEAVE_DAYS to 25 [E1]."],
+    ["characters that only look like marks", "Leave above 5 * 3 days is > 10 % of #1 [E1].", "Leave above 5 * 3 days is > 10 % of #1 [E1]."],
+  ])("lists a claim as the answer shows it: %s", (_case, text, listed) => {
+    const claims = splitClaims(text).map((claim) => ({ text: claim.text, status: "VERIFIED" as const, labels: claim.labels }));
+    const el = render(<CitedMarkdown text={text} evidence={new Map()} verification={{ state: "done", claims }} />);
+    expand(el.querySelector("details")!);
+    expect(el.querySelector("[data-testid=claim-row] p")?.textContent).toBe(listed);
   });
 
   it("does not call the page of a Markdown file unavailable: it has none", () => {
