@@ -116,6 +116,7 @@ async function record() {
     await expect(main(page).getByText(/Unsupported/).first()).toBeVisible();
     await pointAt(page, citations(page).last());
     const wrong = await openCitation(page, 3);
+    await expect(wrong.getByRole("heading")).toHaveText("hr-leave-policy-2026.pdf, Page 2");
     await expect(wrong.getByRole("img", { name: /cited passage highlighted/ })).toBeVisible();
     await pause(3400);
     await page.keyboard.press("Escape");
