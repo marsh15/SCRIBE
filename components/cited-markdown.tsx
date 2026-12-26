@@ -54,7 +54,7 @@ const AnswerLink: Components["a"] = ({ href, children }) => {
     const item = cite.kind === "valid" ? evidence.get(cite.label) : undefined;
     const claim = cite.kind === "valid" && cite.claim !== null ? claims[cite.claim]?.text : undefined;
     return item ? (
-      <CitationLink itemId={item.itemId} label={item.label} sourceName={item.sourceName} page={item.page} claim={claim} />
+      <CitationLink itemId={item.itemId} label={item.label} sourceName={item.sourceName} page={item.page} pageEnd={item.pageEnd} claim={claim} />
     ) : (
       <InvalidCitation label={cite.label} />
     );

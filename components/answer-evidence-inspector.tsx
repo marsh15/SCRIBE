@@ -56,7 +56,7 @@ export function AnswerEvidenceInspector({
                       {claim.labels.map((label) => {
                         const cited = evidence.get(label);
                         return cited ? (
-                          <CitationLink key={label} itemId={cited.itemId} label={cited.label} sourceName={cited.sourceName} page={cited.page} />
+                          <CitationLink key={label} itemId={cited.itemId} label={cited.label} sourceName={cited.sourceName} page={cited.page} pageEnd={cited.pageEnd} />
                         ) : (
                           <span key={label} className="px-1">[{label}] · no stored evidence</span>
                         );

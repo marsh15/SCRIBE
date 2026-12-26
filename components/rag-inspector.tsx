@@ -387,7 +387,7 @@ function ExhibitList({ label, items }: { label: string; items: CitationEvidence[
           style={{ animationDelay: `${Math.min(i, 6) * 40}ms` }}
         >
           <div className="flex items-start gap-2.5">
-            <CitationLink itemId={item.itemId} label={item.label} sourceName={item.sourceName} page={item.page} className="exhibit-tag ml-0 mt-0.5 shrink-0" />
+            <CitationLink itemId={item.itemId} label={item.label} sourceName={item.sourceName} page={item.page} pageEnd={item.pageEnd} className="exhibit-tag ml-0 mt-0.5 shrink-0" />
             <div className="min-w-0 flex-1">
               <p className="truncate text-[13px] font-medium leading-5" title={item.sourceName}>
                 {item.sourceName}

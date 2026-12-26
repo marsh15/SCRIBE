@@ -61,20 +61,21 @@ type Props = {
   /** Known before opening (from the answer): used for the screen-reader name only. */
   sourceName?: string;
   page?: number | null;
+  pageEnd?: number | null;
   /** The sentence of the answer it stands in. The viewer marks what backs that sentence. */
   claim?: string;
   className?: string;
 };
 
 /** Keyboard-operable citation link. Every open re-fetches /api/evidence/[id], so access is re-checked each time. */
-export function CitationLink({ itemId, label, sourceName, page, claim, className }: Props) {
+export function CitationLink({ itemId, label, sourceName, page, pageEnd, claim, className }: Props) {
   const open = useContext(EvidenceViewerContext);
   if (!open) throw new Error("CitationLink must be inside an EvidenceViewer");
   return (
     <button
       type="button"
       data-evidence-item={itemId}
-      aria-label={sourceName ? citationAccessibleName(sourceName, page, label) : `Open citation ${label}`}
+      aria-label={sourceName ? citationAccessibleName(sourceName, page, label, pageEnd) : `Open citation ${label}`}
       aria-haspopup="dialog"
       className={className ?? "exhibit-tag"}
       onClick={(event) => open(itemId, event.currentTarget, claim)}

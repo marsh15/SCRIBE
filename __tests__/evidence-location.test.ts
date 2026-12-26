@@ -192,5 +192,7 @@ describe("planOpen", () => {
   });
   it("names the citation for screen readers with source and page", () => {
     expect(citationAccessibleName("Handbook.pdf", 3)).toBe("Open citation: Handbook.pdf, page 3");
+    expect(citationAccessibleName("Handbook.pdf", 3, "E1", 4)).toBe("Citation E1: Handbook.pdf, pages 3 to 4");
+    expect(citationAccessibleName("Handbook.pdf", 3, "E1", 3)).toBe("Citation E1: Handbook.pdf, page 3");
   });
 });

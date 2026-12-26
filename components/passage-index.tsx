@@ -8,9 +8,9 @@ function group(passages: CitationEvidence[], by: (passage: CitationEvidence) => 
   return [...groups];
 }
 
-/** The page a passage is on, or its section when the file has no pages. Empty when it has neither, like a CSV file. */
-const placeOf = ({ sourceName, page, headingPath }: CitationEvidence) =>
-  (hasPages(sourceName) ? pageLabel(page) : headingPath?.at(-1)) ?? "";
+/** The pages a passage is on, or its section when the file has no pages. Empty when it has neither, like a CSV file. */
+const placeOf = ({ sourceName, page, pageEnd, headingPath }: CitationEvidence) =>
+  (hasPages(sourceName) ? pageLabel(page, true, pageEnd) : headingPath?.at(-1)) ?? "";
 
 /**
  * Passages like the index of a book: each file once, and under it its pages or sections with a tag for each passage there. A
@@ -27,13 +27,14 @@ export function PassageIndex({ label, passages, cited }: { label: string; passag
             {group(inFile, placeOf).map(([place, there]) => (
               <li key={place} className="flex flex-wrap items-baseline gap-x-2.5 gap-y-2 border-t border-border py-2">
                 {place && <span className="min-w-0 break-words text-muted-foreground">{place}</span>}
-                {there.map(({ itemId, label, page }) => (
+                {there.map(({ itemId, label, page, pageEnd }) => (
                   <CitationLink
                     key={label}
                     itemId={itemId}
                     label={label}
                     sourceName={file}
                     page={page}
+                    pageEnd={pageEnd}
                     className={cited?.has(label) ? "exhibit-tag" : "exhibit-tag exhibit-tag-quiet"}
                   />
                 ))}

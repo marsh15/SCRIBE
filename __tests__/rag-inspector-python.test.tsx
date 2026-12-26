@@ -168,10 +168,10 @@ it("asks for the stored trace of a legacy answer, and never for one of the Pytho
 it("counts and lists as cited only what the answer cites, and keeps the rest apart", async () => {
   const fetched = vi.fn(async (_url: string) => new Response(JSON.stringify({ trace: null, sourceDeleted: true })));
   vi.stubGlobal("fetch", fetched);
-  const item = (label: string, sourceName: string, pageStart: number | null = null, headingPath: string[] = []) => ({ id: `item-${label}`, label, sourceName, pageStart, pageEnd: pageStart, headingPath });
+  const item = (label: string, sourceName: string, pageStart: number | null = null, headingPath: string[] = [], pageEnd = pageStart) => ({ id: `item-${label}`, label, sourceName, pageStart, pageEnd, headingPath });
   const items = [
     item("E1", "handbook.md"), item("E2", "notes.txt"), item("E3", "prices.csv"),
-    item("E4", "lease.pdf", 2), item("E5", "lease.pdf", 2), item("E6", "lease.pdf", 3), item("E7", "notes.txt"),
+    item("E4", "lease.pdf", 2), item("E5", "lease.pdf", 2), item("E6", "lease.pdf", 3, [], 4), item("E7", "notes.txt"),
     item("E8", "handbook.md", null, ["Handbook", "Notice period"]), item("E9", "handbook.md", null, ["Handbook", "Leave"]),
   ];
   const messages = (text: string) => [
@@ -202,12 +202,13 @@ it("counts and lists as cited only what the answer cites, and keeps the rest apa
   // and because a search can read 80 passages, none of them is loaded before it is opened.
   expect(others()).toEqual([
     { "notes.txt": ["[E2][E7]"] },
-    { "lease.pdf": ["Page 2[E4][E5]", "Page 3[E6]"] },
+    { "lease.pdf": ["Page 2[E4][E5]", "Pages 3 to 4[E6]"] },
     { "handbook.md": ["Notice period[E8]", "Leave[E9]"] },
   ]);
   expect([...el.querySelectorAll("summary")].map((s) => s.textContent)).toContain("Read but not cited7 passages");
   expect(el.querySelector<HTMLDetailsElement>("details:has(ul)")?.open).toBe(false);
   expect(passagesLoaded()).toEqual(["/api/evidence/item-E1", "/api/evidence/item-E3"]);
+  expect(el.querySelector('[data-evidence-item="item-E6"]')?.getAttribute("aria-label")).toBe("Citation E6: lease.pdf, pages 3 to 4");
 
   await act(async () => root!.render(<RAGInspector messages={messages("Your sources do not say.")} status="ready" />));
   expect(el.querySelector('[role="status"]')?.textContent).toBe("");
@@ -216,7 +217,7 @@ it("counts and lists as cited only what the answer cites, and keeps the rest apa
     { "handbook.md": ["[E1]", "Notice period[E8]", "Leave[E9]"] },
     { "notes.txt": ["[E2][E7]"] },
     { "prices.csv": ["[E3]"] },
-    { "lease.pdf": ["Page 2[E4][E5]", "Page 3[E6]"] },
+    { "lease.pdf": ["Page 2[E4][E5]", "Pages 3 to 4[E6]"] },
   ]);
   expect(passagesLoaded()).toHaveLength(2);
 });

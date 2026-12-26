@@ -45,13 +45,14 @@ export function hasPages(sourceName: string, mimeType: string | null = null): bo
   return ["pdf", "other"].includes(detectFormat(mimeType, sourceName));
 }
 
-export function pageLabel(page: number | null | undefined, paged = true): string | null {
-  if (typeof page === "number" && Number.isInteger(page) && page > 0) return `Page ${page}`;
+/** `pageEnd`: the page on which the passage ends, when it is known. */
+export function pageLabel(page: number | null | undefined, paged = true, pageEnd?: number | null): string | null {
+  if (typeof page === "number" && Number.isInteger(page) && page > 0) return pageEnd && pageEnd > page ? `Pages ${page} to ${pageEnd}` : `Page ${page}`;
   return paged ? PAGE_UNAVAILABLE : null;
 }
 
-export function citationAccessibleName(sourceName: string, page: number | null | undefined, label?: string): string {
-  const where = pageLabel(page, hasPages(sourceName))?.toLowerCase();
+export function citationAccessibleName(sourceName: string, page: number | null | undefined, label?: string, pageEnd?: number | null): string {
+  const where = pageLabel(page, hasPages(sourceName), pageEnd)?.toLowerCase();
   return `${label ? `Citation ${label}: ` : "Open citation: "}${sourceName}${where ? `, ${where}` : ""}`;
 }
 
@@ -93,7 +94,7 @@ export function planOpen(ev: EvidenceAvailable, claim?: string): OpenPlan {
     format,
     page: spans.find((s) => pages.some((p) => p.page === s.page))?.page ?? begins,
     pages,
-    pageLabel: pages.length > 1 ? `Pages ${pages[0].page} to ${pages[pages.length - 1].page}` : pageLabel(begins, format === "pdf" || format === "other"),
+    pageLabel: pageLabel(pages[0]?.page ?? begins, format === "pdf" || format === "other", pages.at(-1)?.page),
     lines,
     placeLabel: place && (place.first === place.last ? `${unit} ${place.first}` : `${unit}s ${place.first} to ${place.last}`),
     supporting,
