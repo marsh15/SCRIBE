@@ -122,6 +122,25 @@ it("reports a verified payment as success even when the usage refresh afterwards
   expect(text()).toContain("Payment successful");
 });
 
+it("does not call a payment failed that Razorpay reported to the server first", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) =>
+      url.includes("usage") ? json(usageBody("free")) : url.includes("verify") ? json({ error: "Payment is already being verified" }, 409) : json(order),
+    ),
+  );
+  await act(async () => root.render(<BillingPage />));
+  await flush();
+  await act(async () => choose("Pro").click());
+  await flush();
+  await act(async () => {
+    await razorpayOptions!.handler({ razorpay_payment_id: "p", razorpay_order_id: "o1", razorpay_signature: "s" });
+  });
+  expect(text()).toContain("Payment received. Your plan is being activated; reload the page in a moment to see it.");
+  expect(text()).not.toContain("failed");
+  expect(choose("Pro").disabled).toBe(true); // paying again would buy a second month
+});
+
 it("reports a refused verification as a verification failure", async () => {
   vi.stubGlobal(
     "fetch",

@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
   claimPaymentEvent: vi.fn(),
   markPaymentEventProcessed: vi.fn(),
   isSupersededSubscriptionEvent: vi.fn(async () => false),
+  latestSubscription: vi.fn(),
 }));
 vi.mock("@/lib/env", () => ({ env: { RAZORPAY_WEBHOOK_SECRET: SECRET }, requireEnv: () => SECRET }));
 vi.mock("@/lib/billing/store", () => h);
@@ -44,6 +45,36 @@ describe("Razorpay webhook: a paid order", () => {
     expect(plan).toMatchObject({ userId: "user_1", planCode: "pro", status: "active", providerSubscriptionId: "pay_XYZ789ghi012" });
     const days = (plan.currentPeriodEnd.getTime() - plan.currentPeriodStart.getTime()) / 86_400_000;
     expect(days).toBeGreaterThanOrEqual(28);
+    expect(h.markPaymentEventProcessed.mock.calls.map(([id]) => id)).toEqual([2, 1]);
+  });
+
+  const DAY = 86_400_000;
+  const running = (over: Record<string, unknown> = {}) =>
+    h.latestSubscription.mockResolvedValue({
+      planCode: "pro", status: "active", providerSubscriptionId: "pay_EARLIER", currentPeriodEnd: new Date(Date.now() + 10 * DAY), ...over,
+    });
+  const daysPaid = () => (h.setUserSubscription.mock.calls[0][0].currentPeriodEnd.getTime() - Date.now()) / DAY;
+
+  it("adds the month to what is left when the same plan is paid again before it ends", async () => {
+    running();
+    await deliver(paidOrder());
+    expect(daysPaid()).toBeGreaterThan(37.9);
+  });
+
+  it.each([
+    ["another plan", { planCode: "team" }],
+    ["a period that has ended", { currentPeriodEnd: new Date(Date.now() - DAY) }],
+    ["a cancelled subscription", { status: "cancelled" }],
+  ])("starts today after %s", async (_case, earlier) => {
+    running(earlier);
+    await deliver(paidOrder());
+    expect(daysPaid()).toBeLessThan(31.1);
+  });
+
+  it("does not count a payment twice when the first attempt broke off after the plan was set", async () => {
+    running({ providerSubscriptionId: "pay_XYZ789ghi012" });
+    expect((await deliver(paidOrder())).status).toBe(200);
+    expect(h.setUserSubscription).not.toHaveBeenCalled();
     expect(h.markPaymentEventProcessed.mock.calls.map(([id]) => id)).toEqual([2, 1]);
   });
 

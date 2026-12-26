@@ -8,6 +8,7 @@ const h = vi.hoisted(() => ({
   claimPaymentEvent: vi.fn(),
   markPaymentEventProcessed: vi.fn(),
   fetchRazorpayOrder: vi.fn(),
+  latestSubscription: vi.fn(),
 }));
 const SECRET = vi.hoisted(() => "rzp_test_secret_not_real");
 vi.mock("@/lib/env", () => ({ env: { RAZORPAY_KEY_SECRET: SECRET }, requireEnv: () => SECRET }));
@@ -17,6 +18,7 @@ vi.mock("@/lib/billing/store", () => ({
   setUserSubscription: h.setUserSubscription,
   claimPaymentEvent: h.claimPaymentEvent,
   markPaymentEventProcessed: h.markPaymentEventProcessed,
+  latestSubscription: h.latestSubscription,
 }));
 vi.mock("@/lib/billing/gateways/razorpay", async (orig) => ({
   ...(await orig<typeof import("@/lib/billing/gateways/razorpay")>()),

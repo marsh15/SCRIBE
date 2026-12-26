@@ -45,6 +45,14 @@ export async function upsertGatewayCustomerId(input: {
     .where(eq(billingCustomers.id, current.id));
 }
 
+/** The row that setUserSubscription replaces. */
+export async function latestSubscription(userId: string, gateway: BillingGateway) {
+  return db.query.subscriptions.findFirst({
+    where: and(eq(subscriptions.userId, userId), eq(subscriptions.gateway, gateway)),
+    orderBy: (table, { desc }) => [desc(table.updatedAt)],
+  });
+}
+
 export async function setUserSubscription(input: {
   userId: string;
   planCode: PlanCode;
@@ -55,10 +63,7 @@ export async function setUserSubscription(input: {
   currentPeriodEnd?: Date;
   cancelAtPeriodEnd?: boolean;
 }) {
-  const existing = await db.query.subscriptions.findFirst({
-    where: and(eq(subscriptions.userId, input.userId), eq(subscriptions.gateway, input.gateway)),
-    orderBy: (table, { desc }) => [desc(table.updatedAt)],
-  });
+  const existing = await latestSubscription(input.userId, input.gateway);
 
   const payload: InsertSubscription = {
     userId: input.userId,

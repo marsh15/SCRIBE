@@ -1,4 +1,4 @@
-import { claimPaymentEvent, markPaymentEventProcessed, setUserSubscription } from "@/lib/billing/store";
+import { claimPaymentEvent, latestSubscription, markPaymentEventProcessed, setUserSubscription } from "@/lib/billing/store";
 import { planAmountMinorUnit, type CurrencyCode, type PlanCode } from "@/lib/billing/plans";
 
 /** An order as Razorpay stores it. /api/billing/checkout wrote `notes` with the server key, so the browser cannot change them. */
@@ -24,7 +24,8 @@ function addOneMonth(date: Date): Date {
 
 /**
  * Gives the buyer one period of the plan, once for each payment. The browser reports a payment to /api/billing/verify and
- * Razorpay reports the same one to the webhook, in any order; both come here and claim the same event.
+ * Razorpay reports the same one to the webhook, in any order; both come here and claim the same event. Paying for the same
+ * plan again before its period ends adds a month to it. Another plan starts at once, and replaces the running one.
  */
 export async function activatePurchase(
   purchase: { userId: string; planCode: PlanCode },
@@ -37,16 +38,21 @@ export async function activatePurchase(
     payload: { ...payment, ...purchase },
   });
   if (claim.state !== "claimed") return claim.state;
-  const start = new Date();
-  await setUserSubscription({
-    ...purchase,
-    gateway: "razorpay",
-    providerSubscriptionId: payment.paymentId,
-    status: "active",
-    currentPeriodStart: start,
-    currentPeriodEnd: addOneMonth(start),
-    cancelAtPeriodEnd: false,
-  });
+  const now = new Date();
+  const running = await latestSubscription(purchase.userId, "razorpay");
+  // The same payment is there already when an earlier attempt broke off right before it could mark the event.
+  if (running?.providerSubscriptionId !== payment.paymentId) {
+    const paidUntil = running?.status === "active" && running.planCode === purchase.planCode ? running.currentPeriodEnd : null;
+    await setUserSubscription({
+      ...purchase,
+      gateway: "razorpay",
+      providerSubscriptionId: payment.paymentId,
+      status: "active",
+      currentPeriodStart: now,
+      currentPeriodEnd: addOneMonth(paidUntil && paidUntil > now ? paidUntil : now),
+      cancelAtPeriodEnd: false,
+    });
+  }
   await markPaymentEventProcessed(claim.id);
   return "activated";
 }

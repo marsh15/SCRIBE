@@ -59,6 +59,8 @@ type CheckoutState =
   | { status: "opening" }
   | { status: "verifying" }
   | { status: "verified"; plan: PlanCode; usageRefreshFailed: boolean }
+  /** Razorpay reported the payment to the server before the browser did, and the server is working on that report. */
+  | { status: "activating" }
   | { status: "verify-failed" };
 
 async function loadUsage(): Promise<UsageState> {
@@ -107,7 +109,7 @@ export function BillingPage() {
   const [usage, setUsage] = useState<UsageState>({ status: "loading" });
   const [checkout, setCheckout] = useState<CheckoutState>({ status: "idle" });
   const usageRequest = useRef(0);
-  const checkoutBusy = checkout.status === "opening" || checkout.status === "verifying";
+  const checkoutBusy = ["opening", "verifying", "activating"].includes(checkout.status);
 
   // Newest request wins: a slow first load must not overwrite a retry or the post-payment refresh.
   const refreshUsage = useCallback(async () => {
@@ -197,6 +199,10 @@ export function BillingPage() {
               }),
             });
 
+            if (verifyRes.status === 409) {
+              setCheckout({ status: "activating" });
+              return;
+            }
             const verifyJson = (await verifyRes.json()) as { ok: boolean; verified?: boolean; error?: string };
 
             if (!(verifyRes.ok && verifyJson.verified)) {
@@ -271,6 +277,11 @@ export function BillingPage() {
           <div role="status" className="mt-4 rounded-sm border border-ok/50 bg-ok/10 p-4 text-sm text-ok">
             Payment successful. Your plan has been upgraded.
             {checkout.usageRefreshFailed ? " Usage figures could not be refreshed; reload the page to update them." : ""}
+          </div>
+        )}
+        {checkout.status === "activating" && (
+          <div role="status" className="mt-4 rounded-sm border border-ok/50 bg-ok/10 p-4 text-sm text-ok">
+            Payment received. Your plan is being activated; reload the page in a moment to see it.
           </div>
         )}
         {checkout.status === "verify-failed" && (
