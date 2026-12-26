@@ -1,123 +1,227 @@
 ---
-name: Scribe — Exhibit Record
-description: A document workspace that files every answer like a court exhibit. Copier-white pages, a docket-navy rail, near-black ink, and one reserved yellow for citations.
+name: Scribe, the flagged page
+description: A document workspace that looks like a page somebody has checked. Print is black on white, what you write is in blue pen, and a coloured flag on the edge says which document a sentence comes from.
 colors:
-  background: "#f3f4f1"
-  foreground: "#16191f"
-  paper: "#fbfbf9"
-  muted: "#e9eae5"
-  muted-foreground: "#565d67"
-  border: "#d6d8d1"
-  rule: "#c6c9c0"
-  exhibit: "#f2cf3a"
-  exhibit-ink: "#16191f"
-  exhibit-wash: "#fbf0bd"
-  ok: "#2b6a4c"
-  warn: "#8a5d0b"
-  bad: "#b4432f"
-  sheet: "#ffffff"
-  sheet-ink: "#2b2f36"
-  rail: "#1d2b3a"
-  rail-raised: "#263a4e"
-  rail-foreground: "#eef1f4"
-  rail-muted: "#9eabb9"
-  rail-rule: "#2f4256"
+  desk: "#d8dfe3"
+  desk-ink: "#171b1f"
+  desk-quiet: "#47535c"
+  paper: "#ffffff"
+  print: "#16181a"
+  quiet: "#59626a"
+  line: "#dde2e5"
+  edge: "#84919a"
+  pen: "#1b3fb5"
+  on-pen: "#ffffff"
+  red: "#b8141f"
+  press: "rgb(23 40 54 / 0.08)"
+  press-more: "rgb(23 40 54 / 0.14)"
+  flag-1: "#ffd233"
+  flag-2: "#ff9cc2"
+  flag-3: "#86dc7c"
+  flag-4: "#ffa552"
+  flag-5: "#74d3dc"
+  flag-6: "#c9a4f5"
+  flag-7: "#d3e04a"
+  flag-8: "#e2b48c"
+  flag-none: "#b3bfc6"
+  on-flag: "#16181a"
+  desk-dark: "#14181c"
+  desk-ink-dark: "#e8ebed"
+  desk-quiet-dark: "#9aa6af"
+  paper-dark: "#22282e"
+  print-dark: "#e9ebec"
+  quiet-dark: "#a4aeb6"
+  line-dark: "#39424a"
+  edge-dark: "#74818b"
+  pen-dark: "#a3bbff"
+  on-pen-dark: "#14181c"
+  red-dark: "#ff8d86"
 typography:
-  sans: "Public Sans (next/font, --font-public-sans)"
-  mono: "JetBrains Mono 400/500/600, tabular figures (--font-jetbrains-mono)"
-  display: "clamp(2.5rem, 4.6vw, 3.9rem) / 1.03, weight 600, tracking -0.035em"
-  heading: "clamp(1.75rem, 3.2vw, 2.5rem) / 1.15, weight 600, tracking -0.025em"
-  body: "15–17px / 1.75"
-  label: "12–13px, weight 500, sentence case"
-  stamp: "mono 10–11px uppercase in a 1px frame"
+  display:
+    fontFamily: "Literata, Georgia, serif"
+    fontSize: "3.125rem"
+    fontWeight: 400
+    lineHeight: "3.5rem"
+  headline:
+    fontFamily: "Literata, Georgia, serif"
+    fontSize: "1.75rem"
+    fontWeight: 400
+    lineHeight: "2.125rem"
+  question:
+    fontFamily: "Literata, Georgia, serif"
+    fontSize: "1.4375rem"
+    fontWeight: 400
+    lineHeight: 1.3
+  answer:
+    fontFamily: "Literata, Georgia, serif"
+    fontSize: "1.0625rem"
+    fontWeight: 400
+    lineHeight: 1.62
+  body:
+    fontFamily: "Schibsted Grotesk, system-ui, sans-serif"
+    fontSize: "1rem"
+    fontWeight: 400
+    lineHeight: "1.5rem"
+  interface:
+    fontFamily: "Schibsted Grotesk, system-ui, sans-serif"
+    fontSize: "0.875rem"
+    fontWeight: 400
+    lineHeight: "1.25rem"
+  note:
+    fontFamily: "Schibsted Grotesk, system-ui, sans-serif"
+    fontSize: "0.8125rem"
+    fontWeight: 400
+    lineHeight: "1.125rem"
 rounded:
-  sm: 2px
-  md: 4px
-  lg: 6px
-  xl: 8px
+  flag: "1.5px"
+  sheet: "2px"
+  control: "5px"
 spacing:
-  base: 4px
-  gutter: "20px mobile, 32px from sm"
-  section: "80px mobile, 96px from sm"
+  base: "4px"
+  gutter-phone: "18px"
+  gutter: "32px"
+  flag-out-phone: "20px"
+  flag-out: "30px"
+  verdict-margin: "164px"
 components:
-  - exhibit-tag
-  - stamp
-  - passage-mark
-  - rail (sources, questions, tools)
-  - composer
-  - exhibit card
-  - evidence dialog
+  button-default:
+    backgroundColor: "{colors.pen}"
+    textColor: "{colors.on-pen}"
+    rounded: "{rounded.control}"
+    padding: "0 16px"
+    height: "44px"
+  button-secondary:
+    backgroundColor: "{colors.press}"
+    rounded: "{rounded.control}"
+    padding: "0 16px"
+    height: "44px"
+  button-link:
+    textColor: "{colors.pen}"
+    padding: "0 16px"
+    height: "44px"
+  button-destructive:
+    textColor: "{colors.red}"
+    padding: "0 16px"
+    height: "44px"
+  sheet:
+    backgroundColor: "{colors.paper}"
+    textColor: "{colors.print}"
+    rounded: "{rounded.sheet}"
+  tag:
+    backgroundColor: "{colors.flag-1}"
+    textColor: "{colors.on-flag}"
+    rounded: "{rounded.flag}"
+    padding: "0 4px"
+    height: "15px"
+  flag:
+    backgroundColor: "{colors.flag-1}"
+    textColor: "{colors.on-flag}"
+    rounded: "{rounded.flag}"
+    height: "21px"
+    width: "42px"
+  field:
+    backgroundColor: "{colors.paper}"
+    textColor: "{colors.pen}"
+    rounded: "{rounded.sheet}"
+    padding: "0 12px"
+    height: "44px"
 ---
 
 # Scribe design system
 
 ## Overview
 
-**North Star: "The Exhibit Record."** Scribe answers questions about documents, so it looks like the paperwork of someone who has to defend an answer: a ruled page, a docket rail down the side, and yellow exhibit stickers on the statements that cite a source. It should feel precise, quiet and inspectable. It should never feel like a chat toy or a dashboard.
+**Creative North Star: "The flagged page."** Somebody who has to rely on a document reads it with a pen and a pack of page flags. They write their question in blue, mark the words that decide, and stick a flag at that height, so that anyone can find the place again. Scribe does this for an answer, and its interface is made of nothing else.
 
-The workspace reveals Sources, Conversation and Exhibits progressively. All three stay visible on wide screens (1024px and up). Below that, mobile shows one region at a time, switched with bottom tabs (Sources / Ask / Exhibits). Only one layout tree is mounted at a time.
+There are four things on a page, and each says one thing:
+
+| | says | where |
+|---|---|---|
+| **Print** | what a document or an answer says | black on white, in Literata |
+| **Pen** | what comes from the person, or waits for them | questions, links, the caret, the selection, focus, the main button |
+| **Flag** | which document | on the edge of a sheet, on the tag in the text, under the marker, in the list of sources |
+| **Red** | what failed | an unsupported sentence, an error, the second step of a deletion |
+
+The person learns the colours without being told, because they never mean anything else. Do not explain them in the interface.
+
+The main reference is Things 3: a calm sheet, one accent for what can be pressed, no lines that are not needed, and details that show only when they are asked for.
 
 ## Colors
 
-Use semantic tokens (`bg-paper`, `text-muted-foreground`, `border-rail-rule`, `text-ok`) and never hard-coded hex in components. Every token has a light and dark value in `app/globals.css`.
+Use the tokens of `app/globals.css` (`bg-desk`, `text-quiet`, `text-pen`), never a colour in a component.
 
-- **Ground and ink.** Copier white `background`, `paper` for raised surfaces, and near-black `foreground`. Rules (`border`, `rule`) do the work that shadows do elsewhere.
-- **Docket rail.** `rail` navy in both themes, with `rail-raised`, `rail-muted`, `rail-rule`, and `rail-ok` / `rail-bad` for status on navy. Used for the workspace sidebar, the landing hero, the closing band and the auth aside.
-- **Sheet.** `sheet`, `sheet-ink` and `sheet-muted` render a source page. It stays paper-white in dark mode, because it is a printed page.
-- **Status.** `ok` (verified, ready), `warn` (partial, OCR), `bad` (unsupported, failed, destructive). Status colours carry meaning only and are never decoration.
-- **The Reserved Yellow rule.** `exhibit` yellow belongs to citations (`exhibit-tag`), the cited passage (`passage-mark`) and text selection. Nothing else: not CTAs, not progress, not "indexing", not highlights for emphasis.
+- **Desk and paper.** The desk is a grey-blue, the sheets on it are white. Text on the desk uses `desk-ink` and `desk-quiet`; on a sheet it uses `print` and `quiet`. `edge` is for the few outlines that carry information (a form field, a tag without a colour), `line` for the rows of a table.
+- **Pen.** One blue. If it is blue, the person wrote it or can press it.
+- **Flags.** Eight colours, given to a source by `lib/source-colour.ts` from its id, never from its name or its position in a list. Up to eight sources never share one. `data-flag="3"` on an element sets `--f` (the flag) and `--wash` (the marker over text) for everything inside it. `data-flag="0"` is a flag without a colour: the source is still loading, was deleted, or cannot be searched yet.
+- **Red.** Only for what failed. A warning that is not a failure is written in words.
+- **There is no green.** A sentence that was checked and holds is the normal case. It gets a small tick on its flag and no colour.
+
+**The flag rule.** The colour of a flag is never the only sign. A number or the name of the file always stands with it.
+
+**Dark mode** is a dark desk with dark sheets, a lighter pen and slightly deeper flags. The original page of a document (`.original`) stays white in it, and so does the marker on that page.
 
 ## Typography
 
-Public Sans for everything readable. JetBrains Mono, with tabular figures, for things that are *filed*: exhibit labels, stamps, page locators, counts and IDs. There is no display serif; legacy `font-serif` resolves to the sans.
+- **Literata** (`font-serif`) for everything that is said or asked: questions, answers, passages, headlines, the titles of pages.
+- **Schibsted Grotesk** (`font-sans`) for the interface around it: buttons, lists, notes, tables.
+- The monospaced font of the system for code, and only there. File sizes, dates and page numbers are ordinary text, with tabular figures in tables.
 
-Labels are concise and sentence case. Do not use letter-spaced uppercase eyebrows, except inside a stamp. Text never goes below 11px.
+Two families, both through `next/font/google`. The italic of Literata loads only when an answer uses it. Headlines are set in regular weight; a heading inside an answer is semibold. Everything is in sentence case, without letter-spacing. Nothing is smaller than 13 px, except for the numbers on flags and tags.
+
+An answer has a line of about 66 characters at 17 px and 1.62. That is the text that people read for a long time; do not make it smaller to fit more around it.
 
 ## Layout
 
-- Content columns are capped at about 46–60ch for prose.
-- Landing sections use ruled lists and definition lists, not card grids.
-- The answer column reads as an ordered record: each question is an `h2` heading, and follow-ups are separated by a rule. The thread header shows "Questions", and reveals the chat title only once the first question has scrolled away.
-- Pane splitters are 1px rules with a wider invisible hit area and a screen-reader label. "Reset panes" lives in the rail's Tools section, not in a floating button.
+- **The workspace** has three parts: the sources and questions on the desk, the sheets in the middle, the exhibits at the right. Below 1024 px one part is shown at a time, with tabs at the bottom.
+- **A sheet** holds one question and its answer. Its right margin belongs to the flags, and from a width of 660 px to the verdicts as well. The width of the column decides that (`@container thread`), not the width of the window. On a narrow sheet the verdict stands in the text after its sentence.
+- **The desk separates.** Groups are kept apart by space and by the change from desk to paper. There is no line around a group and no line between a heading and its text.
+- **Public pages** have one width (`PAGE` in `components/site-chrome.tsx`). A section has its heading in the margin and its text beside it, below 1024 px above it.
+- **Pages beside the workspace** (usage, compare, evaluation, administration) use `SidePage`, `PageTitle` and `TableSheet` from `components/workspace/side-page.tsx`. A table that is too wide scrolls inside its sheet; the page never does.
+- Nothing scrolls sideways from 320 px on.
 
 ## Elevation & Depth
 
-**Flat by default.** Surfaces separate by tone (`background` → `paper` → `sheet`) and by 1px rules. Shadows appear only on dialogs and popovers. No glows, no glass, no gradient fills.
+A sheet lies on the desk: `--sheet-shadow` is one short shadow, as a sheet of paper has it. Nothing lies higher, except for a dialog, which is a second desk over the first. There is no glow, no glass and no gradient. The two gradients in the code are the clear film of a flag and the fade at the end of a passage that goes on.
+
+A place that lies deeper than the desk (`.tray`) is where files are put down.
 
 ## Shapes
 
-Radii are small and deliberate: 2px for tags and stamps, 4px for controls, 6–8px for panels and dialogs. Never pill-shaped buttons.
+Paper has corners: 2 px on sheets, 1.5 px on flags and tags. Controls have 5 px, so that a button is not taken for a sheet. No pills and no circles.
 
 ## Components
 
-- **Exhibit tag** (`.exhibit-tag`): a yellow mono sticker reading `E1`, never smaller than 11px, with a `::before` hit area that extends past the visible sticker. An active ring shows when its dialog is open (`[data-state=open]`) or in the demo (`[data-active=true]`). Its screen-reader text is `[E1]`, using bracketed sr-only spans. A passage that was read but is not cited gets the same sticker without the yellow (`.exhibit-tag-quiet`).
-- **Stamp** (`.stamp`): mono 10–11px uppercase inside a 1px `currentColor` frame. Used for source status (Ready, Indexing 42%, Failed), claim verdicts (✓ Verified, Partial, Unsupported, ○ Uncited) and plan labels. Muted states use dashed or dotted frames. **The Stamp rule:** a stamp states a fact the system recorded. Never use one for marketing.
-- **Passage mark** (`.passage-mark`): exhibit yellow with a 2px ink underline on the cited text, inside a `sheet`. In page images the cited region is a translucent yellow box with an ink outline. Opened from a sentence of an answer, only the part that backs that sentence is marked and the rest of the passage stays plain (a faint yellow box in page images); when no part stands out, all of it is marked.
-- **Rail**: brand row, then "New question", then Sources, Questions, Tools and the account. Each source row shows its type and a status stamp. A source whose status changed since the user last looked keeps a dashed "Updated" stamp until it is seen. While any source is processing, the rail polls: every 1.5s at first, then every 5s.
-- **Destructive actions** are isolated and confirmed in place. The first press arms the action, the second confirms it, and it disarms after 3s or on blur. "Remove all" is a separate two-step control. Both live in `components/confirm-delete.tsx`.
-- **Composer**: an auto-growing textarea. Enter sends, Shift+Enter adds a new line. The icon send button has an `aria-label`. Errors appear on a `role=alert` line.
-- **Answer text** (`.answer-prose`): bullets, indents, headings and code as in a document. It wraps the rendered Markdown only; the verification line and the evidence inspector below it are interface, not prose.
-- **Exhibits pane**: the cards cited in the latest answer, sorted by label. Each card shows the tag, the source name, a page locator (`p.` / `pp.`, or "page unavailable" for a PDF whose page is unknown; formats without pages show none), a clamped quote taken from the evidence API, and the heading path. Passages that were read but not cited are folded away below the cards as a **passage index**, like the index of a book: each file once, and under it its pages (or sections, in a file without pages) with a tag for each passage there, because a search reads whole sections and can put 80 passages in front of the model. Nothing in the index is loaded before a tag is opened. The evidence inspector of an answer lists its passages the same way, with the cited ones in yellow. The header line says what is happening, read from the answer as it streams. Metrics, latency and judge output stay in a closed "Retrieval record" disclosure.
-- **Evidence dialog**: a sticky header with the title and Close, a meta row with the tag, an OCR notice in warn colours, and a Retry button on load failure.
-- **Empty states** teach the mechanism. Ask offers starting prompts plus an "Add a source" link. Exhibits shows the anatomy of a tag.
-
-Citation anatomy everywhere: reference tag, file name, page or section, excerpt, and an optional retrieval score in expert mode.
+- **Sheet** (`.sheet`, `.sheet-page`): white, 2 px corners, one short shadow. `.sheet-page` adds the margin for the flags.
+- **Flag** (`.flag`, `.flag-left`): stands at the height of the words it was written behind, on the right edge of an answer and on the left edge of a passage or an original page. It repeats what the tag says, so it is hidden from screen readers. `useSpacedMargin` moves flags and verdicts apart when they would lie on top of each other.
+- **Tag** (`.tag` in `.cite`): the number of the passage in the text, in the colour of its document. It is a button with the name "Citation E3: …", and its hit area is larger than the chip. Word joiners keep it on one line with the last word and the full stop. A passage that was read but is not cited has a tag without colour (`.tag-plain`).
+- **Marker** (`.marked`): over the words that decide, not over the whole passage. In the picture of a page it is a rectangle in the same colour.
+- **Claim** (`.claim`, `data-status`): a sentence and its verdict. Verified: nothing but the tick on the flag. Partly supported: a dotted line. Unsupported or an invalid citation: a wavy red line and the word in red. Uncited or not verified: quieter text and the word. The words come from `STATUS_META`, and "Verified" is only shown when the check returned it.
+- **Pointing at one thing lights it everywhere** (`useLitPassages`, `data-lit`): the tag, its flag, the passage in the exhibits and the source in the list.
+- **Source in a list** (`.source-flag`): its flag hangs on the edge. It stands out further when the latest answer cites the source. A source that is ready says nothing; what is under way or failed is written out.
+- **Evidence dialog**: the original page with the marker on the left, the stored passage at the right, on a phone one below the other. A long passage opens as a window onto the deciding words, with a button for the rest.
+- **Check details** (evidence inspector): a parallel text. The sentence on the left, the words of the document that decide on the right.
+- **Table row as evidence** (`components/passage-text.tsx`): the name of the column and its value, one pair in each line, and not the stored string.
+- **Buttons**: `default` is the one thing to do on a page, `secondary` everything else that needs a surface, `link` for actions in a line of text, `destructive` for the second step of a deletion. A button says what it does; it has no arrow and no icon in front of the words.
+- **Deleting** takes two presses in the same place (`components/confirm-delete.tsx`). The first arms, the second deletes, and after three seconds or on blur it is disarmed.
+- **Field** (`.field`): what is typed into it is in pen.
+- **Empty states** name the next step and offer it. **Errors** say what happened, what was not affected, and what to do. **Loading** keeps the place and says so in words; there are no grey placeholder bars that shimmer.
+- **Mark** (`components/scribe-mark.tsx`, `app/favicon.ico`): a page with two flags. The sign-in form lies on the same page.
 
 ## Motion
 
-One motion moment, **file-in**: a 420ms rise plus unblur on `cubic-bezier(0.22, 1, 0.36, 1)` (`--ease-out-quint`), used when content is filed into place. State feedback is limited to colour and transform transitions of 200ms or less, the scan bar while searching, and the streaming caret. Everything respects `prefers-reduced-motion`; the landing demo does not auto-advance under reduced motion. No bounce, glow, ambient pulsing or decorative choreography.
+Only as the answer to an action, 200 ms at most, with `--ease-out-quint`. A sheet that was just asked for is laid down. While an answer is written, its flags come out from under the sheet, and a caret stands where the next word will be. Nothing moves on scroll and nothing moves by itself. With `prefers-reduced-motion` nothing moves at all.
 
 ## Accessibility
 
-Core workflows meet WCAG 2.2 AA: touch targets of at least 44px (40px for icon buttons inside the dense rail, with an extended hit area), visible focus that never relies on colour alone, keyboard paths through every flow, and usable layout at 200% zoom. Focus moved programmatically onto `tabindex="-1"` containers shows no outline. Status changes are announced through live regions.
+WCAG 2.2 AA in both themes. Targets are 44 px; in dense lists the row is 40 px and the hit area larger. Focus is a 2 px ring in pen. Every state that has a colour has a word as well, and in forced colours sheets and tags get an outline. The layout holds at 200 % zoom. Changes are announced through live regions.
 
 ## Do's and Don'ts
 
-- **Do** reserve yellow for exhibits. **Don't** use it for buttons, progress or emphasis.
-- **Do** separate with rules and tone. **Don't** add shadows outside dialogs.
-- **Do** state missing evidence plainly ("Your sources may not answer this"). **Don't** show "Verified" unless the check returned it.
-- **Do** keep status visible until the user has seen it. **Don't** rely on toasts for source state.
-- **Do** use mono for filed facts. **Don't** use mono for body copy.
-- **Don't** use card grids, gradient text, glassmorphism, or letter-spaced uppercase eyebrows.
-
-_Not canonized:_ the ✓ / ○ glyphs inside claim stamps are kept because tests pin their text, not because glyph icons are a rule. Replace them with real icons when those tests are revised.
+- **Do** ask which of the four things something is (print, pen, flag, red) before giving it a colour.
+- **Do** let a verdict be quieter than the sentence it stands beside.
+- **Do** say plainly when a sentence has no source and when the sources are silent.
+- **Don't** use a flag colour for a button, a chart, a badge or decoration. The one exception is the mark.
+- **Don't** put a box or a line around things that space keeps apart.
+- **Don't** set capitals, letter-spaced labels, monospaced facts, or facts joined with dots.
+- **Don't** imitate paper: no texture, no torn edge, no tape, no handwriting. The page is an idea about order, not a costume.
+- **Don't** promise in the interface what the product does not do. Not every sentence has a source, and then Scribe says so.
