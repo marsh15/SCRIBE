@@ -409,6 +409,10 @@ def _is_table_rule(line: str) -> bool:
     return re.fullmatch(r"[\s|:-]+", line) is not None and "|" in line and "-" in line
 
 
+# A heading, a quote, a list item or a dividing line begins. That ends a table, also without an empty line before it.
+_STARTS_BLOCK = re.compile(r"\s{0,3}(?:#{1,6}(?:\s|$)|>|(?:[-*+]|\d{1,9}[.)])\s|(?:[-*_]\s*){3,}$)")
+
+
 def split_claims(text: str) -> list[str]:
     claims: list[str] = []
     lines = text.split("\n")
@@ -416,11 +420,13 @@ def split_claims(text: str) -> list[str]:
     for line, below in zip(lines, [*lines[1:], ""]):
         if re.match(r"^\s*(```|~~~)", line):
             in_fence = not in_fence
+            in_table = False
             continue
         if in_fence:
             continue
-        if not line.strip() or re.match(r"^\s{0,3}#{1,6}(\s|$)", line):
+        if not line.strip() or _STARTS_BLOCK.match(line):
             in_table = False
+        if not line.strip() or re.match(r"^\s{0,3}#{1,6}(\s|$)", line):
             continue
         if not in_table and "|" in line and _is_table_rule(below):
             in_table = True  # this is the header

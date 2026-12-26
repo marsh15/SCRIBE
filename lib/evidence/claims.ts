@@ -73,6 +73,9 @@ function sentences(text: string, from: number, to: number): Array<[number, numbe
   return out;
 }
 
+/** A heading, a quote, a list item or a dividing line begins. That ends a table, also without an empty line before it. */
+const STARTS_BLOCK = /^\s{0,3}(?:#{1,6}(?:\s|$)|>|(?:[-*+]|\d{1,9}[.)])\s|(?:[-*_]\s*){3,}$)/;
+
 /** The line between the header and the rows of a table: "|:--|--:|". */
 const isTableRule = (line = "") => /^[\s|:-]+$/.test(line) && line.includes("|") && line.includes("-");
 
@@ -87,13 +90,12 @@ export function splitClaims(text: string): Claim[] {
     pos += line.length + 1;
     if (/^\s*(```|~~~)/.test(line)) {
       inFence = !inFence;
-      continue;
-    }
-    if (inFence) continue;
-    if (line.trim() === "" || /^\s{0,3}#{1,6}(\s|$)/.test(line)) {
       inTable = false;
       continue;
     }
+    if (inFence) continue;
+    if (line.trim() === "" || STARTS_BLOCK.test(line)) inTable = false;
+    if (line.trim() === "" || /^\s{0,3}#{1,6}(\s|$)/.test(line)) continue;
     if (!inTable && line.includes("|") && isTableRule(lines[i + 1])) {
       inTable = true; // this is the header
       continue;

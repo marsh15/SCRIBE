@@ -235,6 +235,18 @@ describe("badges in CitedMarkdown", () => {
     expect(el.querySelector("td button")?.getAttribute("aria-label")).toContain("H.pdf");
   });
 
+  it("breaks the line where the model writes <br>, and shows any other HTML as text", () => {
+    const table = "| Plan | Included |\n|---|---|\n| Basic | 25 days<br>Phone support<BR/> Parking [E1] |";
+    const el = render(<CitedMarkdown text={`${table}\n\nOne line<br />and the next, not <b>bold</b>.`} evidence={EVIDENCE} />);
+    const cell = el.querySelectorAll("td")[1];
+    expect(cell.querySelectorAll("br").length).toBe(2);
+    expect(cell.textContent?.replace(/\s+/g, " ")).toBe("25 days Phone support Parking [E1]");
+    const paragraph = el.querySelector(".answer-prose > p")!;
+    expect(paragraph.querySelectorAll("br").length).toBe(1);
+    expect(paragraph.querySelector("b")).toBeNull();
+    expect(paragraph.textContent?.replace(/\s+/g, " ")).toBe("One line and the next, not <b>bold</b>.");
+  });
+
   it("does not make a link of a bare address, which would swallow the tag behind it", () => {
     const el = render(<CitedMarkdown text="The policy is at https://acme.test/policy[E1]." evidence={EVIDENCE} />);
     expect(el.querySelector(".answer-prose a")).toBeNull();

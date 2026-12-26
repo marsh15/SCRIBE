@@ -61,6 +61,24 @@
    ]
   },
   {
+   "name": "a list, a quote, code or a line right behind a table is not a row of it",
+   "answer": "| Plan | Price |\n|---|---|\n| Basic | 10 € [E1] |\n- Tax is included [E1]. Support costs extra [E2].\n\n| Plan | Price |\n|---|---|\n| Team | 25 € [E1] |\n> Prices are fixed until June [E2]. They may rise afterwards.\n\n| Plan | Price |\n|---|---|\n| Large | 90 € [E1] |\n```\nprice = 90\n```\nThe price is monthly [E1]. It is due in advance.\n\n| Plan | Price |\n|---|---|\n| Small | 5 € [E1] |\n---\nPrices exclude tax [E1]. They may change.",
+   "claims": [
+    "Basic | 10 € [E1]",
+    "Tax is included [E1].",
+    "Support costs extra [E2].",
+    "Team | 25 € [E1]",
+    "Prices are fixed until June [E2].",
+    "They may rise afterwards.",
+    "Large | 90 € [E1]",
+    "The price is monthly [E1].",
+    "It is due in advance.",
+    "Small | 5 € [E1]",
+    "Prices exclude tax [E1].",
+    "They may change."
+   ]
+  },
+  {
    "name": "a line under a sentence makes no table",
    "answer": "The office opens at nine\n---\nCall 1 | 2 | 3 for the desk you need. It is on the first floor.",
    "claims": [
