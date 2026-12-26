@@ -123,7 +123,7 @@ function ProfileRecord({ p, isBaseline }: { p: CompareProfileResult; isBaseline:
           ))}
         </ul>
       ) : null}
-      <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-0.5 tabular-nums">
+      <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-0.5">
         {facts.map(([name, value]) => (
           <div key={name} className="contents">
             <dt className="text-quiet">{name}</dt>
@@ -325,7 +325,7 @@ export function CompareLab() {
                       <th scope="row" className="w-80 min-w-64 max-w-80">
                         <span className="block font-semibold [overflow-wrap:anywhere]">{row.doc_name}</span>
                         {row.heading_text ? <span className="block text-xs text-quiet">{row.heading_text}</span> : null}
-                        <span className="mt-1 block font-serif text-quiet [overflow-wrap:anywhere]">{row.snippet}</span>
+                        <span className="mt-1 line-clamp-3 font-serif text-quiet [overflow-wrap:anywhere]">{row.snippet}</span>
                       </th>
                       {columns.map((n) => (
                         <Cell

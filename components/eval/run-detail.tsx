@@ -82,7 +82,7 @@ export function CategoryTable({ run }: { run: EvalRun }) {
             <th scope="row">Overall</th>
             <td>{run.overall[metrics[0]]?.n ?? "n/a"}</td>
             {metrics.map((m) => (
-              <td key={m}>{formatInterval(run.overall[m])}</td>
+              <td key={m} className="num">{formatInterval(run.overall[m])}</td>
             ))}
           </tr>
           {cats.map((c) => (
@@ -90,7 +90,7 @@ export function CategoryTable({ run }: { run: EvalRun }) {
               <th scope="row">{c}</th>
               <td>{run.perCategory[c][metrics[0]]?.n ?? "n/a"}</td>
               {metrics.map((m) => (
-                <td key={m}>{formatInterval(run.perCategory[c][m])}</td>
+                <td key={m} className="num">{formatInterval(run.perCategory[c][m])}</td>
               ))}
             </tr>
           ))}
@@ -201,7 +201,7 @@ function CandidateTable({ result }: { result: EvalCaseResult }) {
                 {c.doc ?? "unknown"}
                 {c.method ? <span className="block text-quiet">{c.method}</span> : null}
               </td>
-              <td>{formatMetric(c.score)}</td>
+              <td className="num">{formatMetric(c.score)}</td>
               <td>{c.gold === null ? "n/a" : c.gold ? <span className="font-semibold">Match</span> : <span className="text-quiet">No match</span>}</td>
               <td className="max-w-md font-serif text-quiet">{c.text}</td>
             </tr>

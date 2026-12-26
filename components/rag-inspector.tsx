@@ -460,7 +460,7 @@ export function RetrievalDetails({
           return (
             <li key={stage.key} data-testid={`stage-${stage.key}`} className="flex items-baseline justify-between py-0.5">
               <span className="text-desk-quiet">{stage.label}</span>
-              <span className="tabular-nums">
+              <span>
                 {count !== undefined ? `${count} / ` : ""}
                 {ms === null ? "-" : formatMs(ms)}
               </span>
@@ -526,7 +526,7 @@ function Fact({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-baseline justify-between gap-4 py-0.5">
       <dt className="text-desk-quiet">{label}</dt>
-      <dd className="tabular-nums">{value}</dd>
+      <dd>{value}</dd>
     </div>
   );
 }

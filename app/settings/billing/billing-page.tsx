@@ -92,7 +92,7 @@ function Meter({ label, used, limit }: { label: string; used: number; limit: num
     <div>
       <p className="flex flex-wrap items-baseline justify-between gap-x-6">
         <span>{label}</span>
-        <span className="tabular-nums text-quiet">
+        <span className="text-quiet">
           <span className={percent > 90 ? "font-semibold text-red" : "text-print"}>{used.toLocaleString()}</span> of {limit.toLocaleString()}
         </span>
       </p>
@@ -353,7 +353,7 @@ export function BillingPage() {
                   return (
                     <li key={code} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-1 py-4 sm:grid-cols-[6rem_minmax(0,1fr)_auto]">
                       <span className="font-serif text-lg">{plan.name}</span>
-                      <span className="tabular-nums max-sm:order-last">
+                      <span className="max-sm:order-last">
                         {currency === "INR" ? "₹" : "$"}
                         {plan.monthlyPrice[currency]} a month
                       </span>

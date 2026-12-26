@@ -66,7 +66,7 @@ export function RunList({ runs, compareA }: { runs: EvalRun[]; compareA?: string
                 <ul>
                   {metricNames(r.kind).map((m) => (
                     <li key={m} className="flex justify-between gap-5 whitespace-nowrap">
-                      <span className="text-quiet">{m}</span> <span>{formatInterval(r.overall[m])}</span>
+                      <span className="text-quiet">{m}</span> <span className="num">{formatInterval(r.overall[m])}</span>
                     </li>
                   ))}
                 </ul>

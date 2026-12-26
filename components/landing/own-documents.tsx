@@ -14,12 +14,12 @@ const OWN = {
   readme: { file: "README.md", about: "What exists, and how it was measured" },
   evidence: { file: "docs/adr/0008-evidence-labels-and-verification.md", about: "Evidence labels and claim verification" },
   versions: { file: "docs/adr/0011-source-versions-and-generations.md", about: "Source versions and index generations" },
-  workspaces: { file: "docs/adr/0007-workspaces-and-rls.md", about: "Personal workspaces enforced with Postgres" },
+  threats: { file: "docs/scribe2/threat-model.md", about: "What is protected, and what is still open" },
 } as const;
 type OwnId = keyof typeof OWN;
 /** The number of a document is also its colour. On the landing page they go on where the example ends. */
 type Numbers = Partial<Record<OwnId, number>>;
-const LANDING: Numbers = { readme: 5, evidence: 6, versions: 7, workspaces: 8 };
+const LANDING: Numbers = { readme: 5, evidence: 6, versions: 7, threats: 8 };
 const linkTo = (id: OwnId) => ({ href: `${REPO_URL}/blob/main/${OWN[id].file}`, target: "_blank", rel: "noreferrer" });
 
 type Paragraph = [says: string, doc: OwnId][];
@@ -33,6 +33,7 @@ const HOW_IT_WORKS: Paragraph[] = [
     ["Every passage that comes back has a number, and the answer cites these numbers", "evidence"],
     ["When the answer is finished, its sentences are checked against the passages they cite", "evidence"],
     ["One is called verified only when the stored passage is unchanged and a model that compares the two finds that it supports the sentence", "evidence"],
+    ["The check runs in the Python service, so a deployment that has this service switched off gives answers without it", "readme"],
   ],
   [
     ["A new version of a file replaces the old one in the search only when it is ready", "versions"],
@@ -45,8 +46,14 @@ const HOW_IT_IS_BUILT: Paragraph[] = [
     ["Next.js and React show it, Postgres with pgvector stores and searches it, and a Python service reads the files, finds the passages and checks the answers", "readme"],
     ["Files are indexed in small steps that save their progress, so work that was interrupted goes on where it stopped", "readme"],
   ],
-  [["Files, questions and answers belong to one workspace, and policies in Postgres keep one workspace from reading another, also when a query forgets to ask", "workspaces"]],
-  [["The search is measured with 198 labeled questions, and a gate in the automatic checks stops a change that makes it worse", "readme"]],
+  [
+    ["Files, questions and answers belong to one workspace, and every query is limited to it", "threats"],
+    ["Rules in Postgres that hold even when a query forgets this are written and tested, but not switched on in the public demo yet", "threats"],
+  ],
+  [
+    ["A set of 198 labeled questions measures the search, and a gate in the automatic checks stops a change that makes it worse", "readme"],
+    ["The questions that were held back for the final measurement have not been scored yet", "readme"],
+  ],
 ];
 
 /** A question in pen and its answer in print, with the flags of the documents on the edge. */

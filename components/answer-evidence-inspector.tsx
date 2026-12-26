@@ -5,7 +5,7 @@ import { AnswerRetrievalDiagnostics } from "@/components/answer-retrieval-diagno
 import { CitationLink } from "@/components/evidence-viewer";
 import { PassageIndex } from "@/components/passage-index";
 import { decidingParts, Excerpt, usePassages } from "@/components/passage-text";
-import { useFlag } from "@/components/source-flag";
+import { passageNumber, useFlag } from "@/components/source-flag";
 import type { CitationEvidence, EvidenceByLabel } from "@/lib/evidence/citations";
 import { hasPages, pageLabel } from "@/lib/evidence/open-plan";
 import type { EvidenceAvailable } from "@/lib/evidence/types";
@@ -95,7 +95,7 @@ function ParallelText({ claims, evidence }: { claims: VerifiedClaim[]; evidence:
         return (
           <li key={index} data-testid="claim-row" className="grid gap-x-10 gap-y-4 @min-[560px]/thread:grid-cols-2">
             <div>
-              <p className="font-serif text-[0.9375rem] leading-[1.55] [overflow-wrap:anywhere]">{shown(claim.text)}</p>
+              <p className="font-serif text-[0.9375rem] leading-[1.55] [overflow-wrap:anywhere]"><Sentence text={shown(claim.text)} /></p>
               <p className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-2">
                 <span className={cn("font-semibold", (claim.status === "UNSUPPORTED" || claim.status === "INVALID_CITATION") && "text-red")}>{label}</span>
                 {claim.labels.length > 0 && <span className="sr-only">{" · "}</span>}
@@ -105,7 +105,12 @@ function ParallelText({ claims, evidence }: { claims: VerifiedClaim[]; evidence:
                     <CitedTag key={name} item={item} claim={claim.text} />
                   ) : (
                     <span key={name} className="text-red">
-                      [{name}]: no stored evidence
+                      <span className="tag tag-broken">
+                        <span className="sr-only">[E</span>
+                        {passageNumber(name)}
+                        <span className="sr-only">]</span>
+                      </span>
+                      <span className="sr-only">: </span> no stored evidence
                     </span>
                   );
                 })}
@@ -125,6 +130,10 @@ function ParallelText({ claims, evidence }: { claims: VerifiedClaim[]; evidence:
     </ul>
   );
 }
+
+/** The labels are written in the sentence. To the eye they stand below it, as the numbered tags that open the passage. */
+const Sentence = ({ text }: { text: string }) =>
+  text.split(/(\s*\[E\d+\])/).map((part, i) => (i % 2 ? <span key={i} className="sr-only">{part}</span> : part));
 
 function CitedTag({ item, claim }: { item: CitationEvidence; claim: string }) {
   return (

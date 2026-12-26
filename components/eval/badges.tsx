@@ -1,10 +1,10 @@
 import type { EvalRun } from "@/lib/eval/model";
 
-/** Whether the numbers of a run mean anything, in words. A run that is not a measurement is written in red; a measurement is quiet. */
+/** Whether the numbers of a run mean anything, in words. The stamp is stored in capitals; on the page it is a sentence like any other. */
 export function RunStamp({ run }: { run: Pick<EvalRun, "measurement" | "seeded" | "stamp"> }) {
   if (run.measurement) return <span className="text-quiet">Measurement</span>;
   return (
-    <span className="font-semibold text-red" data-testid="run-stamp">
+    <span className="inline-block font-semibold lowercase first-letter:uppercase" data-testid="run-stamp">
       {run.seeded ? "SEEDED TEST DATA - NOT A MEASUREMENT" : (run.stamp ?? "FAKE - NOT A MEASUREMENT")}
     </span>
   );

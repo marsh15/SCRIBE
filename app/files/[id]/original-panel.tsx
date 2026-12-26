@@ -1,6 +1,7 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
+import { PdfDocument } from "@/components/pdf-document";
 import { detectFormat } from "@/lib/evidence/open-plan";
 import { useStoredText } from "@/lib/files/stored-text";
 import { cn } from "@/lib/utils";
@@ -20,7 +21,7 @@ type Props = {
 export function OriginalPanel({ name, type, url, extractedText }: Props) {
   const format = detectFormat(type, name);
   if (url && format === "pdf") {
-    return <iframe src={url} title={`Preview of ${name}`} className="block h-full w-full bg-white" />;
+    return <Pdf url={url} name={name} />;
   }
   if (url && (format === "md" || format === "txt" || format === "csv")) {
     return (
@@ -43,6 +44,16 @@ export function OriginalPanel({ name, type, url, extractedText }: Props) {
       {!url && extractedText && <Text text={extractedText} />}
     </Page>
   );
+}
+
+const nothingChanges = () => () => {};
+/** A phone shows no PDF inside a page, or only its first page as a picture. A desktop browser has a viewer with search and print. */
+const showsPdf = () => navigator.pdfViewerEnabled !== false && !(window.matchMedia?.("(hover: none) and (pointer: coarse)").matches ?? false);
+
+function Pdf({ url, name }: { url: string; name: string }) {
+  const inPage = useSyncExternalStore(nothingChanges, showsPdf, () => null);
+  if (inPage === null) return null; // the server cannot know it
+  return inPage ? <iframe src={url} title={`Preview of ${name}`} className="block h-full w-full bg-white" /> : <PdfDocument url={url} name={name} />;
 }
 
 function Page({ children }: { children: ReactNode }) {
@@ -77,7 +88,7 @@ function StoredFile({ url, table }: { url: string; table: boolean }) {
 
 function Text({ text, table }: { text: string; table?: boolean }) {
   return (
-    <pre className={cn("whitespace-pre-wrap leading-[1.65] [overflow-wrap:anywhere]", table ? "font-sans text-sm tabular-nums" : "max-w-[72ch] font-serif text-[0.9375rem]")}>
+    <pre className={cn("whitespace-pre-wrap leading-[1.65] [overflow-wrap:anywhere]", table ? "font-sans text-sm" : "max-w-[72ch] font-serif text-[0.9375rem]")}>
       {text}
     </pre>
   );

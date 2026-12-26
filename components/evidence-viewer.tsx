@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { PassageText } from "@/components/passage-text";
+import { drawPage, openPdf } from "@/components/pdf-document";
 import { passageNumber, useFlag } from "@/components/source-flag";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { bboxToViewportRect, type ViewportRect } from "@/lib/evidence/geometry";
@@ -332,25 +333,13 @@ function PdfPassage({ evidence, part }: { evidence: EvidenceAvailable; part: Pag
   const [pdf, setPdf] = useState<PdfState>({ state: "loading" });
 
   const draw = useCallback(async () => {
-    const pdfjs = await import("pdfjs-dist");
-    pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
-    const task = pdfjs.getDocument({ url });
-    const doc = await task.promise;
+    const doc = await openPdf(url);
     try {
       if (page > doc.numPages) return setPdf({ state: "error" });
       const pg = await doc.getPage(page);
-      const base = pg.getViewport({ scale: 1 });
-      const avail = Math.min(wrapRef.current?.clientWidth ?? 700, 900);
-      const scale = avail / base.width;
-      const viewport = pg.getViewport({ scale });
       const canvas = canvasRef.current;
       if (!canvas) return;
-      // More pixels than points on a high-density screen, where the page would be blurred otherwise.
-      const density = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.floor(viewport.width * density);
-      canvas.height = Math.floor(viewport.height * density);
-      canvas.style.width = `${Math.floor(viewport.width)}px`;
-      await pg.render({ canvasContext: canvas.getContext("2d")!, canvas, viewport, transform: [density, 0, 0, density, 0, 0] }).promise;
+      const { base, scale, viewport } = await drawPage(pg, canvas, Math.min(wrapRef.current?.clientWidth ?? 700, 900));
 
       let rects: Located[] = [];
       if (part.boxes.length > 0) {

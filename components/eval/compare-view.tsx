@@ -18,7 +18,7 @@ export function CompareForm({ runs, a, b }: { runs: EvalRun[]; a?: string; b?: s
             <option value="">Choose a run</option>
             {runs.map((r) => (
               <option key={r.id} value={r.id}>
-                {[r.profileName, r.split, shortId(r.id), ...(r.measurement ? [] : ["NOT A MEASUREMENT"])].join(", ")}
+                {[r.profileName, r.split, shortId(r.id), ...(r.measurement ? [] : ["not a measurement"])].join(", ")}
               </option>
             ))}
           </select>
@@ -78,7 +78,7 @@ export function CompareResult({ a, b, cmp }: { a: EvalRun; b: EvalRun; cmp: RunC
       ) : (
         <>
           {cmp.includesNonMeasurement ? (
-            <p role="note" className="max-w-[68ch] text-pretty text-base font-medium text-red">
+            <p role="note" className="max-w-[68ch] text-pretty text-base font-medium">
               At least one of these runs is not a measurement. The deltas below check the page and the pipeline plumbing; they say nothing about quality.
             </p>
           ) : null}
@@ -93,10 +93,10 @@ export function CompareResult({ a, b, cmp }: { a: EvalRun; b: EvalRun; cmp: RunC
                 {cmp.overall.map((o) => (
                   <tr key={o.metric}>
                     <th scope="row">{o.metric}</th>
-                    <td>{formatMetric(o.a)}</td>
-                    <td>{formatMetric(o.b)}</td>
+                    <td className="num">{formatMetric(o.a)}</td>
+                    <td className="num">{formatMetric(o.b)}</td>
                     <td>{o.paired.n}</td>
-                    <td>
+                    <td className="num">
                       {formatDelta(o.paired.meanDiff)} [{formatDelta(o.paired.lo)}, {formatDelta(o.paired.hi)}]
                     </td>
                     <td>{o.paired.n === 0 ? "n/a" : o.paired.significant ? <span className="font-semibold">Yes</span> : "No"}</td>
@@ -122,9 +122,9 @@ export function CompareResult({ a, b, cmp }: { a: EvalRun; b: EvalRun; cmp: RunC
                   <tr key={c.category}>
                     <th scope="row">{c.category}</th>
                     <td>{c.n}</td>
-                    <td>{formatMetric(c.a)}</td>
-                    <td>{formatMetric(c.b)}</td>
-                    <td>{formatDelta(c.delta)}</td>
+                    <td className="num">{formatMetric(c.a)}</td>
+                    <td className="num">{formatMetric(c.b)}</td>
+                    <td className="num">{formatDelta(c.delta)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -150,9 +150,9 @@ export function CompareResult({ a, b, cmp }: { a: EvalRun; b: EvalRun; cmp: RunC
                           {q.category}, {q.caseId}
                         </span>
                       </th>
-                      <td>{formatMetric(q.a)}</td>
-                      <td>{formatMetric(q.b)}</td>
-                      <td>{formatDelta(q.delta)}</td>
+                      <td className="num">{formatMetric(q.a)}</td>
+                      <td className="num">{formatMetric(q.b)}</td>
+                      <td className="num">{formatDelta(q.delta)}</td>
                       <td>
                         {q.failureA ?? "passes"} to {q.failureB ?? "passes"}
                       </td>

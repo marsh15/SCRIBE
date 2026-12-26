@@ -374,7 +374,7 @@
   }
   .claim:hover .flag,
   .cite:is(:hover, :focus-within, [data-lit]) .flag {
-    translate: 8px var(--down, 0);
+    translate: var(--flag-pull, 8px) var(--down, 0);
   }
   /* While an answer is written, each flag comes out from under its sheet. */
   @starting-style {
@@ -508,9 +508,8 @@
   .answer-prose table {
     width: 100%;
     border-collapse: collapse;
-    font-family: var(--font-sans);
-    font-size: 14px;
-    line-height: 1.45;
+    font-size: 15px;
+    line-height: 1.5;
     font-variant-numeric: tabular-nums;
   }
   .answer-prose :is(th, td) {
@@ -527,6 +526,10 @@
     width: 100%;
     border-collapse: collapse;
     text-align: left;
+  }
+  /* Figures under one another are print. Schibsted Grotesk would also give the full stop and the comma the width of a digit. */
+  .num {
+    font-family: var(--font-serif);
     font-variant-numeric: tabular-nums;
   }
   .figures :is(th, td) {
@@ -625,6 +628,7 @@
   /* A question and its answer. The flags need the space at its right. */
   .sheet-page {
     --flag-out: 20px;
+    --flag-pull: 5px; /* the edge of the screen is near */
     position: relative;
     margin-right: calc(var(--flag-out) + 6px);
     padding: 20px 18px 10px;
@@ -633,6 +637,7 @@
   @container thread (min-width: 480px) {
     .sheet-page {
       --flag-out: 30px;
+      --flag-pull: 8px;
       margin-right: calc(var(--flag-out) + 10px);
       padding: 30px 40px 14px 36px;
       border-radius: 2px;
