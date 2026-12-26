@@ -7,13 +7,10 @@ import { STATUS_META, type ClaimStatus, type VerificationData, type VerifyPhase 
 export function ClaimBadge({ status }: { status: ClaimStatus }) {
   const meta = STATUS_META[status];
   return (
-    <>
-      {status !== "VERIFIED" && <span className="verdict-space"> </span>}
-      <span data-testid="claim-badge" data-status={status} title={meta.description} className={status === "VERIFIED" ? "sr-only" : "verdict"}>
-        <span className="sr-only">{meta.icon}</span>
-        {meta.label}
-      </span>
-    </>
+    <span data-testid="claim-badge" data-status={status} title={meta.description} className={status === "VERIFIED" ? "sr-only" : "verdict"}>
+      <span className="sr-only">{meta.icon}</span>
+      {meta.label}
+    </span>
   );
 }
 

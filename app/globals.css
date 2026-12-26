@@ -617,9 +617,6 @@
     color: var(--quiet);
     white-space: nowrap;
   }
-  .verdict-space {
-    word-spacing: 0.22em;
-  }
   .verdict[data-status="UNSUPPORTED"],
   .verdict[data-status="INVALID_CITATION"] {
     color: var(--red);
@@ -683,9 +680,6 @@
     }
     td .verdict {
       margin-top: 0;
-    }
-    .verdict-space {
-      display: none;
     }
   }
 }

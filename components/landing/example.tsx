@@ -97,8 +97,7 @@ export function Example({ grid, verdicts }: { grid: string; verdicts: Record<Cla
                             )}
                             .
                           </span>
-                        </span>
-                        {status !== "VERIFIED" && <span className="verdict-space"> </span>}
+                        </span>{" "}
                         <span className={status === "VERIFIED" ? "sr-only" : "verdict"} data-status={status}>
                           {verdicts[status]}
                         </span>{" "}
