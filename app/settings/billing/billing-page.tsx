@@ -59,7 +59,7 @@ type CheckoutState =
   | { status: "opening" }
   | { status: "verifying" }
   | { status: "verified"; plan: PlanCode; usageRefreshFailed: boolean }
-  /** Razorpay reported the payment to the server before the browser did, and the server is working on that report. */
+  /** Paid, but the server has not confirmed it to this page: it is still working on the payment, or the report did not reach it. */
   | { status: "activating" }
   | { status: "verify-failed" };
 
@@ -184,39 +184,35 @@ export function BillingPage() {
           razorpay_order_id: string;
           razorpay_signature: string;
         }) => {
-          // Verify payment server-side
+          // Razorpay calls this only after a payment. So only our own "this payment is not valid" is a failure. When the report
+          // did not get through (the session ended, the server or the connection failed), the webhook activates the plan, and
+          // whoever is told to pay again buys a second month.
           setCheckout({ status: "verifying" });
-          try {
-            const verifyRes = await fetch("/api/billing/verify", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                razorpay_order_id: response.razorpay_order_id,
-                razorpay_payment_id: response.razorpay_payment_id,
-                razorpay_signature: response.razorpay_signature,
-                planCode: nextPlan,
-                gateway: "razorpay",
-              }),
-            });
-
-            if (verifyRes.status === 409) {
-              setCheckout({ status: "activating" });
-              return;
-            }
-            const verifyJson = (await verifyRes.json()) as { ok: boolean; verified?: boolean; error?: string };
-
-            if (!(verifyRes.ok && verifyJson.verified)) {
-              setCheckout({ status: "verify-failed" });
-              return;
-            }
-            // The payment is verified. Whether the usage refresh works is reported separately.
-            setCheckout({ status: "verified", plan: nextPlan, usageRefreshFailed: false });
-            const refreshed = await refreshUsage();
-            if (refreshed.status === "error") {
-              setCheckout({ status: "verified", plan: nextPlan, usageRefreshFailed: true });
-            }
-          } catch {
-            setCheckout((current) => (current.status === "verified" ? current : { status: "verify-failed" }));
+          const verifyRes = await fetch("/api/billing/verify", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature,
+              planCode: nextPlan,
+              gateway: "razorpay",
+            }),
+          }).catch(() => null);
+          if (verifyRes?.status === 400) {
+            setCheckout({ status: "verify-failed" });
+            return;
+          }
+          const verified = verifyRes?.ok ? ((await verifyRes.json().catch(() => null)) as { verified?: boolean } | null)?.verified : false;
+          if (!verified) {
+            setCheckout({ status: "activating" });
+            return;
+          }
+          // Whether the usage refresh works is reported separately.
+          setCheckout({ status: "verified", plan: nextPlan, usageRefreshFailed: false });
+          const refreshed = await refreshUsage();
+          if (refreshed.status === "error") {
+            setCheckout({ status: "verified", plan: nextPlan, usageRefreshFailed: true });
           }
         },
         modal: {

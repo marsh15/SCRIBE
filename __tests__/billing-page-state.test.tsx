@@ -122,12 +122,16 @@ it("reports a verified payment as success even when the usage refresh afterwards
   expect(text()).toContain("Payment successful");
 });
 
-it("does not call a payment failed that Razorpay reported to the server first", async () => {
+it.each([
+  ["Razorpay reported it to the server first", () => json({ error: "Payment is already being verified" }, 409)],
+  ["the session has ended", () => json({ error: "Your session has ended. Try again, or reload the page and sign in." }, 401)],
+  ["the server could not look up the order", () => json({ error: "Verification failed" }, 500)],
+  ["the host answered with a page of its own", () => new Response("<!DOCTYPE html>", { status: 200 })],
+  ["the connection was lost", () => Promise.reject(new TypeError("Failed to fetch"))],
+])("does not call a payment failed when %s", async (_case, verify) => {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (url: string) =>
-      url.includes("usage") ? json(usageBody("free")) : url.includes("verify") ? json({ error: "Payment is already being verified" }, 409) : json(order),
-    ),
+    vi.fn(async (url: string) => (url.includes("usage") ? json(usageBody("free")) : url.includes("verify") ? verify() : json(order))),
   );
   await act(async () => root.render(<BillingPage />));
   await flush();
