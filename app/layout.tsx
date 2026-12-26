@@ -15,24 +15,24 @@ const literataItalic = Literata({ subsets: ["latin"], style: "italic", variable:
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL ?? "https://scribe-marsh.vercel.app"),
   title: {
-    default: "Scribe | Evidence-first document intelligence",
+    default: "Scribe, answers you can check against your documents",
     template: "%s | Scribe",
   },
   description:
-    "Upload private documents, ask questions, and inspect cited evidence behind every answer. Built with Next.js, PostgreSQL, pgvector, and Gemini.",
-  keywords: ["RAG", "document search", "knowledge base", "citations", "pgvector", "Next.js"],
+    "Ask your own PDF, Word, Markdown, text and CSV files. Each sentence of the answer shows the passage it cites, or that it cites none.",
+  keywords: ["document search", "citations", "questions about documents", "RAG", "pgvector", "Next.js"],
   authors: [{ name: "Santosh Kumar", url: "https://github.com/marsh15" }],
   creator: "Santosh Kumar",
   openGraph: {
-    title: "Scribe | Evidence-first document intelligence",
-    description: "Ask private documents questions and inspect the evidence behind every answer.",
+    title: "Scribe, answers you can check against your documents",
+    description: "Ask your own documents, and check the answer sentence by sentence.",
     type: "website",
     siteName: "Scribe",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Scribe | Evidence-first document intelligence",
-    description: "Ask private documents questions and inspect the evidence behind every answer.",
+    title: "Scribe, answers you can check against your documents",
+    description: "Ask your own documents, and check the answer sentence by sentence.",
   },
   robots: { index: true, follow: true },
 };
