@@ -89,11 +89,12 @@ it.each([
 });
 
 it.each([
-  ["after a reload, the failed answer is not there", null],
-  ["the model ended without a word", ""],
-])("a question without an answer can be asked again: %s", async (_case, answer) => {
+  // It failed, or the server is still writing it. The page cannot know, so it must not say that it failed.
+  ["after a reload, the answer is not there", null, "There is no answer to this question yet. Reload the page in a moment, or try again."],
+  ["the model ended without a word", "", "This question has not been answered."],
+])("a question without an answer can be asked again: %s", async (_case, answer, expected) => {
   const { alert, retry, root } = await open(null, answer);
-  expect(alert).toBe("This question has not been answered.");
+  expect(alert).toBe(expected);
   await act(async () => retry!.click());
   expect(chat.regenerate).toHaveBeenCalledTimes(1);
   await act(async () => root.unmount());
