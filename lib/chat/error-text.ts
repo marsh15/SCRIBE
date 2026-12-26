@@ -1,18 +1,21 @@
 const FALLBACK = "The AI response failed. Please try again.";
 
-/** What to tell the user about a failed chat request. The AI SDK throws the raw response body, which may be JSON. */
+/**
+ * What to tell the user about a failed chat request. The AI SDK throws the raw response body: a sentence of ours, plain or
+ * in JSON, or whatever a proxy or the host answered in our place. Ours stand on one line and end with a full stop.
+ */
 export function chatErrorText(error: unknown): string {
-  const text = error instanceof Error ? error.message : typeof error === "string" ? error : "";
-  if (!text.trim()) return FALLBACK;
-  if (!text.trimStart().startsWith("{")) return text;
+  // How fetch reports a broken connection. Each browser words it differently.
+  if (error instanceof TypeError) return "The connection to Scribe was lost. Check your network and try again.";
+  const body = error instanceof Error ? error.message : "";
+  let text: unknown = body;
   try {
-    const body = JSON.parse(text) as { message?: unknown; error?: unknown };
-    if (typeof body.message === "string") return body.message;
-    if (typeof body.error === "string") return body.error;
+    const json = JSON.parse(body) as { message?: unknown; error?: unknown };
+    text = json.message ?? json.error;
   } catch {
-    // Not JSON after all.
+    // Not JSON, so it is plain text.
   }
-  return FALLBACK;
+  return typeof text === "string" && /^[^<\n]+\.$/.test(text) ? text : FALLBACK;
 }
 
 /**

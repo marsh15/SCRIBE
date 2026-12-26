@@ -183,7 +183,7 @@ describe("CompareLab", () => {
     fetchMock.mockResolvedValueOnce(new Response("{}", { status: 401 }));
     await submit(el);
     await flush();
-    expect(el.textContent).toContain("Sign in to compare profiles.");
+    expect(el.textContent).toContain("Your session has ended.");
   });
 
   it("says so when no profile returned anything", async () => {

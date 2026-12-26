@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { CitedMarkdown } from "@/components/cited-markdown";
 import type { VerificationData } from "@/lib/evidence/verification";
+import { SIGNED_OUT } from "@/lib/signed-out";
 
 // An answer re-renders on every streamed token and again when its verdicts arrive. None of that may take the citation the
 // reader has open, or their keyboard focus, away from them.
@@ -82,6 +83,14 @@ it("keeps an open citation open through new tokens and the arrival of the verdic
   await flush();
   expect(dialog()).toBeNull();
   expect(document.activeElement).toBe(tag("E2"));
+});
+
+it("says that the session has ended, and not that the citation does not exist", async () => {
+  vi.mocked(fetch).mockImplementationOnce(async () => Response.json({ error: SIGNED_OUT }, { status: 401 }));
+  await render({});
+  await act(async () => tag("E2").click());
+  await flush();
+  expect(dialog()?.querySelector('[role="alert"]')?.textContent).toBe(SIGNED_OUT);
 });
 
 it("keeps keyboard focus on a tag when the answer renders again", async () => {

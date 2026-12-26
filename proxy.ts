@@ -1,4 +1,5 @@
 import { noncePolicy, previewNonceEnabled } from "./lib/csp";
+import { SIGNED_OUT } from "./lib/signed-out";
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 
@@ -16,6 +17,10 @@ const isPublicRoute = createRouteMatcher([
     "/api/py/(.*)",
     "/api/health",
 ]);
+
+/** Opened in a tab or a frame, like "Open original", and not fetched by the app. Clerk makes the same distinction. */
+const opensPage = ({ headers }: Request) =>
+    ["document", "iframe"].includes(headers.get("sec-fetch-dest") ?? "") || !!headers.get("accept")?.includes("text/html");
 
 export default clerkMiddleware(async (auth, req) => {
     const pathname = req.nextUrl.pathname;
@@ -37,7 +42,14 @@ export default clerkMiddleware(async (auth, req) => {
         pathname.startsWith("/changelog");
 
     if (!isServerAction && !isPublicRoute(req) && !isMarketingRoute) {
-        await auth.protect();
+        try {
+            await auth.protect();
+        } catch (refusal) {
+            // Clerk leads a page to the sign-in page. A request of the app would get the HTML of our not-found page instead,
+            // and could neither read it nor tell it from a real 404.
+            if (!pathname.startsWith("/api/") || opensPage(req)) throw refusal;
+            return NextResponse.json({ error: SIGNED_OUT }, { status: 401 });
+        }
     }
 
     if (previewNonceEnabled() && !pathname.startsWith("/api/") && !pathname.startsWith("/trpc")) {

@@ -138,7 +138,7 @@ describe("removing", () => {
     await act(async () => respond.forEach((answer) => answer(new Response("{}"))));
   });
 
-  it("reports only what is still there: a 404 can mean that it is gone, or that the session has ended", async () => {
+  it("reports only what is still there: a refusal can mean that it is gone already", async () => {
     list({ id: 1 }, { id: 2 });
     await openPage();
     fetchMock.mockImplementation(async () => new Response("", { status: 404 }));

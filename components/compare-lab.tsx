@@ -16,6 +16,7 @@ import {
   type CompareResponse,
   type Movement,
 } from "@/lib/compare";
+import { SIGNED_OUT } from "@/lib/signed-out";
 
 const DEFAULT_SELECTION = ["dense-only", "hybrid-rrf", "hybrid-rrf-rerank"];
 const label = (name: string) => COMPARE_PROFILES.find((p) => p.name === name)?.label ?? name;
@@ -31,7 +32,7 @@ type RunState =
 
 async function readFailure(res: Response): Promise<Failure> {
   const j = (await res.json().catch(() => null)) as { error?: { code?: string; message?: string } } | null;
-  if (res.status === 401) return { message: "Sign in to compare profiles." };
+  if (res.status === 401) return { message: SIGNED_OUT };
   return { message: j?.error?.message ?? "The comparison could not be completed. Please retry." };
 }
 

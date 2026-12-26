@@ -9,7 +9,7 @@ const LIMIT_MS = 20_000;
  * Not a server action: the browser sends those one after the other, so a deletion would wait behind a list that is loading,
  * and would be lost if the page were left meanwhile. With `keepalive` this request finishes even when the page is gone.
  *
- * Any other answer is a refusal. A 404 too: it is also what an API request gets when the session has ended.
+ * Any other answer is a refusal. A 404 too: whether the thing is really gone shows in the list that is loaded next.
  */
 export function deleteRequest(url: string): Promise<boolean> {
   const request = fetch(url, { method: "DELETE", keepalive: true, signal: AbortSignal.timeout(LIMIT_MS) }).then(

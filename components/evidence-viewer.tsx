@@ -8,6 +8,7 @@ import { citationAccessibleName, citedFileUrl, planOpen, type OpenPlan, type Pag
 import { findQuoteInTextItems, splitAtPassage, type TextRange } from "@/lib/evidence/quote-match";
 import type { EvidenceAvailable, EvidenceOpen } from "@/lib/evidence/types";
 import { useStoredText } from "@/lib/files/stored-text";
+import { SIGNED_OUT } from "@/lib/signed-out";
 
 /** Highlight: contrast >= 3:1 against the page in both themes, plus an outline so it is never colour-only. */
 const MARK = "passage-mark";
@@ -101,6 +102,7 @@ function EvidenceViewerBody({ itemId, claim, onCloseAutoFocus }: { itemId: strin
     fetch(`/api/evidence/${itemId}`, { cache: "no-store", signal: ctl.signal })
       .then(async (res) => {
         if (res.status === 404) return setLoad({ state: "notFound" });
+        if (res.status === 401) return setLoad({ state: "error", message: SIGNED_OUT });
         if (!res.ok) return setLoad({ state: "error", message: "The citation could not be opened right now. Please retry." });
         setLoad({ state: "ready", evidence: (await res.json()) as EvidenceOpen });
       })

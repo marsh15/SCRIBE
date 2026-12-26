@@ -23,6 +23,7 @@ import { requestVerification } from "@/lib/evidence/verification";
 import { getRetrievalEngine, shouldUseSupermemory } from "@/lib/python-retrieval";
 import { rateLimitMessage, takeRateLimit } from "@/lib/rate-limit";
 import { scoped } from "@/lib/scoped";
+import { SIGNED_OUT } from "@/lib/signed-out";
 import { resolveWorkspace } from "@/lib/workspace";
 
 const CHAT_MODEL_ID = env.GOOGLE_CHAT_MODEL ?? "gemini-2.5-flash";
@@ -146,7 +147,7 @@ export async function POST(req: Request) {
       }),
     });
   } catch (error) {
-    if (isNotAuthenticatedError(error)) return text("Not authenticated", 401);
+    if (isNotAuthenticatedError(error)) return text(SIGNED_OUT, 401);
     console.error("[Chat] The request failed:", error);
     return text("Scribe could not process this message. Please try again.", 500);
   }
