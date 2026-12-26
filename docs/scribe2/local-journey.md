@@ -40,7 +40,7 @@ They run the production build with its own database (`scribe_e2e_test`). To use 
 | File | What a user would lose if it broke |
 |---|---|
 | `e2e/journey.e2e.ts` | sign in, add a document, ask, open the citation on its page, find it all after a reload; a new version answers from then on and old citations still open the old one. In Chromium, Firefox and WebKit |
-| `e2e/documents.e2e.ts` | Word clause numbers and footnotes, two-column PDFs, text beside tables, scanned pages, CSV files without a header or over the row limit, files saved on Windows |
+| `e2e/documents.e2e.ts` | Word clause numbers and footnotes, two-column PDFs, text beside tables, passages over a page break, scanned pages, CSV files without a header or over the row limit, files saved on Windows |
 | `e2e/failures.e2e.ts` | a question the documents do not answer, a model or an embedding provider that is down, unreadable files |
 | `e2e/removal.e2e.ts` | a source or conversation that is deleted is really gone: on a slow database, when the reader leaves at once, for the Back button, and for the citations of old answers |
 | `e2e/isolation.e2e.ts` | a second person cannot find, open or guess the first one's documents, conversations and citations |
