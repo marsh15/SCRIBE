@@ -45,8 +45,6 @@ export function toPage<T>(rows: T[], window: PageWindow): Page<T> {
   return { items, limit: window.limit, offset: window.offset, nextOffset: hasMore ? window.offset + window.limit : null };
 }
 
-export const emptyPage = <T,>(window: PageWindow): Page<T> => ({ items: [], limit: window.limit, offset: window.offset, nextOffset: null });
-
 export function isValidSourceId(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value > 0;
 }

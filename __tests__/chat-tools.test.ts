@@ -4,7 +4,6 @@ import {
   countKnowledgeBaseInvocations,
   getLastKnowledgeBaseInvocation,
   getToolInvocations,
-  messageUsesKnowledgeBase,
 } from "@/lib/chat-tools";
 import { extractRagToolResult, RAG_TOOL_RESULT_TYPE } from "@/lib/rag-types";
 
@@ -31,7 +30,6 @@ describe("chat-tools", () => {
         result: "Chunk A",
       }),
     ]);
-    expect(messageUsesKnowledgeBase(message)).toBe(true);
   });
 
   it("reads typed AI SDK tool parts and outputs", () => {

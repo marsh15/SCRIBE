@@ -61,12 +61,6 @@ export function getToolInvocations(message: UIMessage): ToolInvocationLike[] {
   return [...legacyToolInvocations, ...partToolInvocations];
 }
 
-export function messageUsesKnowledgeBase(message: UIMessage) {
-  return getToolInvocations(message).some(
-    (invocation) => invocation.toolName === "searchKnowledgeBase",
-  );
-}
-
 /** Completed searches belonging to one message, in invocation order. */
 export function getMessageRagResults(message: UIMessage): RagToolResult[] {
   return getToolInvocations(message)

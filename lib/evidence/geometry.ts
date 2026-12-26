@@ -45,15 +45,3 @@ export function bboxToViewportRect(bbox: Bbox, geometry: PageGeometry): Viewport
   }
   return { left: l * scale, top: t * scale, width: (r - l) * scale, height: (b - t) * scale };
 }
-
-/** Union of boxes (same frame); null when none is valid. */
-export function unionBbox(boxes: ReadonlyArray<readonly number[] | null | undefined>): Bbox | null {
-  const valid = boxes.filter(isValidBbox);
-  if (!valid.length) return null;
-  return [
-    Math.min(...valid.map((b) => b[0])),
-    Math.min(...valid.map((b) => b[1])),
-    Math.max(...valid.map((b) => b[2])),
-    Math.max(...valid.map((b) => b[3])),
-  ];
-}

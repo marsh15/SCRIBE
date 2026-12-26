@@ -102,8 +102,6 @@ export type CompareResponse = {
   request_total_ms: number;
 };
 
-export type CompareRequest = { query: string; profiles: string[]; limit?: number; sourceIds?: number[] };
-
 /** Text for a movement relative to the baseline. Never colour alone: the arrow, the words and the number all say it. */
 export function describeMovement(m: Movement | undefined, isBaseline: boolean): { arrow: string; text: string } {
   if (isBaseline) return { arrow: "", text: "baseline" };

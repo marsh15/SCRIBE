@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bboxToViewportRect, normalizeRotation, unionBbox } from "@/lib/evidence/geometry";
+import { bboxToViewportRect, normalizeRotation } from "@/lib/evidence/geometry";
 import {
   findLineRange,
   findQuoteInTextItems,
@@ -28,10 +28,6 @@ describe("bboxToViewportRect", () => {
     expect(bboxToViewportRect([10, 20, 110, 40], { ...g, scale: 0 })).toBeNull();
     expect(bboxToViewportRect([10, 20, 110, NaN], g)).toBeNull();
     expect(bboxToViewportRect([10, 20, 110, 40], { ...g, pageWidth: 0 })).toBeNull();
-  });
-  it("unions only valid boxes", () => {
-    expect(unionBbox([[0, 0, 10, 10], null, [5, 5, 20, 30], [3, 3, 1, 1]])).toEqual([0, 0, 20, 30]);
-    expect(unionBbox([null])).toBeNull();
   });
 });
 

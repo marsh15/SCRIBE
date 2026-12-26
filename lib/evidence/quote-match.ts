@@ -28,10 +28,6 @@ function normalize(text: string): { norm: string; map: number[] } {
   return { norm, map };
 }
 
-export function normalizeForMatch(text: string): string {
-  return normalize(text).norm;
-}
-
 export type TextRange = { start: number; end: number }; // [start, end) in the ORIGINAL text
 
 /** First occurrence of `quote` in `text`, ignoring whitespace differences and letter case. Null if absent/blank. */
