@@ -170,7 +170,7 @@ export function RAGInspector({ messages, status, chatId }: RAGInspectorProps) {
             : cited.length
               ? `${cited.length} cited in the latest answer`
               : showPassages
-                ? `${displayChunks.length} passages retrieved`
+                ? `${displayChunks.length} ${displayChunks.length === 1 ? "passage" : "passages"} retrieved`
                 : ""}
         </p>
       </header>

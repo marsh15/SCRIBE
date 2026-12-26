@@ -127,7 +127,7 @@ function ProfileCard({ p, isBaseline }: { p: CompareProfileResult; isBaseline: b
       ) : null}
       <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
         <dt className="text-muted-foreground">Returned</dt>
-        <dd>{p.results.length} results</dd>
+        <dd>{p.results.length === 1 ? "1 result" : `${p.results.length} results`}</dd>
         {total !== undefined ? (
           <>
             <dt className="text-muted-foreground">Retrieval total</dt>
