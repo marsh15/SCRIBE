@@ -70,6 +70,19 @@ function mockFetch(impl: () => Promise<Response>) {
   return f;
 }
 
+it("searches with the beginning of a query that is longer than the service accepts, and says so", async () => {
+  // A pasted letter: the service would refuse it, and the reader would be told that the search is down.
+  const f = vi.fn(async (_url: string, _init: RequestInit) => new Response(JSON.stringify(okBody)));
+  vi.stubGlobal("fetch", f);
+  const letter = `${"What does this letter ask for? ".repeat(64)}${"x".repeat(15)}😀 and more`; // the cut falls into the emoji
+  const result = await retrieveViaPython({ query: letter, userId: "u", workspaceId: WID });
+  const { query } = JSON.parse(String(f.mock.calls[0][1].body));
+  expect(query).toHaveLength(2000);
+  expect(query.isWellFormed()).toBe(true);
+  expect(letter.startsWith(query.slice(0, 1999))).toBe(true);
+  expect(result).toMatchObject({ status: "retrieved", query });
+});
+
 describe("engine switch", () => {
   it("defaults to legacy and only python on exact value", () => {
     expect(getRetrievalEngine(undefined)).toBe("legacy");

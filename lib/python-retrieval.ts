@@ -15,6 +15,8 @@ export const SEARCH_UNAVAILABLE_MESSAGE =
   "Search unavailable. Your documents could not be searched right now, so no answer can be given. Please retry shortly.";
 
 const REQUEST_TIMEOUT_MS = 25_000;
+/** The longest query that the service takes. The model may pass on a pasted letter; its beginning is enough to search with. */
+const MAX_QUERY_CHARS = 2000;
 
 /** The profile that packs a context and stores an evidence bundle (T25): hybrid RRF + rerank + parent expansion. Chosen over the OR-ranked `hybrid-rrf-rerank-v2` on validation (docs/scribe2/benchmarks/m1-decision.md). */
 export const EVIDENCE_PROFILE = "hybrid-rrf-rerank";
@@ -357,6 +359,7 @@ export async function retrieveViaPython(input: {
   nextLabel?: number;
 }): Promise<RagToolResult> {
   const start = Date.now();
+  const query = input.query.slice(0, MAX_QUERY_CHARS).toWellFormed(); // the cut can fall into an emoji
   try {
     const response = await callIntelligence(
       "/retrieve",
@@ -365,7 +368,7 @@ export async function retrieveViaPython(input: {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          query: input.query,
+          query,
           profile: EVIDENCE_PROFILE,
           limit: input.limit ?? 10,
           next_label: input.nextLabel ?? 1,
@@ -374,16 +377,16 @@ export async function retrieveViaPython(input: {
       },
     );
     if (!response.ok) {
-      return unavailableResult(input.query, `http ${response.status}`);
+      return unavailableResult(query, `http ${response.status}`);
     }
     const data = (await response.json()) as PyRetrieveResponse;
     if (!data || typeof data !== "object" || !Array.isArray(data.candidates)) {
-      return unavailableResult(input.query, "malformed response");
+      return unavailableResult(query, "malformed response");
     }
-    return buildPythonToolResult(input.query, data, Date.now() - start);
+    return buildPythonToolResult(query, data, Date.now() - start);
   } catch (error) {
     console.error("[RAG] Python retrieval failed:", error instanceof Error ? error.name : "error");
-    return unavailableResult(input.query, "service error");
+    return unavailableResult(query, "service error");
   }
 }
 

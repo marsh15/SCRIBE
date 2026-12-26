@@ -119,6 +119,18 @@ describe("requestVerification", () => {
     expect(saved.m1).toEqual(live);
   });
 
+  it("reads the verdicts of a very long conversation in parts, because the service takes 200 messages at a time", async () => {
+    const messageIds = Array.from({ length: 450 }, (_, i) => `m${i}`);
+    const call = vi.fn(async (_path: string, _token: unknown, init?: RequestInit) => {
+      const ids: string[] = JSON.parse(String(init?.body)).message_ids;
+      if (ids.length > 200) return new Response("too many", { status: 422 });
+      return Response.json({ messages: Object.fromEntries(ids.map((id) => [id, [{ text: id, status: "VERIFIED", labels: ["E1"] }]])) });
+    });
+    const read = await readStoredVerifications({ userId: "u", workspaceId: "w", messageIds }, call as never);
+    expect(Object.keys(read).sort()).toEqual([...messageIds].sort());
+    expect(call).toHaveBeenCalledTimes(3);
+  });
+
   it("sends bundles with versions and the claims, scope verify, and maps statuses", async () => {
     const call = vi.fn(async (_p: string, _t: unknown, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body));

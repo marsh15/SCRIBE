@@ -108,12 +108,23 @@ export async function requestVerification(
   }
 }
 
+type StoredVerificationRequest = { userId: string; workspaceId: string; messageIds: string[] };
+/** The most messages that the service reads at a time. */
+const READ_AT_ONCE = 200;
+
 /** Read stored verifications for finished messages (best effort: absent on any failure). */
 export async function readStoredVerifications(
-  input: { userId: string; workspaceId: string; messageIds: string[] },
+  input: StoredVerificationRequest,
   call: typeof callIntelligence = callIntelligence,
 ): Promise<Record<string, VerificationData>> {
-  if (input.messageIds.length === 0) return {};
+  const parts: Promise<Record<string, VerificationData>>[] = [];
+  for (let i = 0; i < input.messageIds.length; i += READ_AT_ONCE) {
+    parts.push(readPart({ ...input, messageIds: input.messageIds.slice(i, i + READ_AT_ONCE) }, call));
+  }
+  return Object.assign({}, ...(await Promise.all(parts)));
+}
+
+async function readPart(input: StoredVerificationRequest, call: typeof callIntelligence): Promise<Record<string, VerificationData>> {
   try {
     const res = await call(
       "/verify/read",
