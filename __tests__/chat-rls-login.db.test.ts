@@ -141,6 +141,25 @@ describe.skipIf(!enabled)("chat lifecycle under RLS with a non-owner login", () 
     expect(await deleteChat(chat.id)).toBe(true);
   }, 60_000);
 
+  it("deletes the questions and quotes of a conversation's searches with it, and no others", async () => {
+    h.user = "user_a"; h.workspace = workspaceA;
+    const [goes, stays] = [await createChat("Goes"), await createChat("Stays")];
+    const record = (chatId: string | null, workspace: string) => run(`with t as (insert into retrieval_traces(workspace_id,chat_id,query) values ($1,$2,'asked') returning id),
+      b as (insert into evidence_bundles(workspace_id,trace_id,answerability) select $1,id,'ANSWERABLE' from t returning id)
+      insert into evidence_items(workspace_id,bundle_id,label,quote,quote_hash) select $1,id,'E1','quoted','hash' from b`, [workspace, chatId], true);
+    const recorded = () => run(`select coalesce(t.chat_id,'none'), count(*), count(i.quote) from retrieval_traces t left join evidence_bundles b on b.trace_id = t.id
+      left join evidence_items i on i.bundle_id = b.id group by 1`, [], true).toSorted();
+    record(goes.id, workspaceA); record(goes.id, workspaceA); record(stays.id, workspaceA); record(null, workspaceA); record("foreign-chat", workspaceB);
+    const others = [["foreign-chat", 1, 1], ["none", 1, 1], [stays.id, 1, 1]].toSorted();
+    expect(recorded()).toEqual([...others, [goes.id, 2, 2]].toSorted());
+    expect(await deleteChat("foreign-chat")).toBe(false);
+    expect(await deleteChat(goes.id)).toBe(true);
+    expect(recorded()).toEqual(others);
+    expect(run("select (select count(*) from evidence_bundles), (select count(*) from evidence_items)", [], true)).toEqual([[3, 3]]);
+    run("delete from retrieval_traces", [], true);
+    expect(await deleteChat(stays.id)).toBe(true);
+  }, 60_000);
+
   it("recognises a subscription event that arrives after a newer one", async () => {
     const payload = (created_at: number) => JSON.stringify({ created_at, payload: { subscription: { entity: { id: "sub_order" } } } });
     run("insert into payment_events(gateway,event_id,processed,payload) values ('razorpay','order-1',true,$1::text::jsonb)", [payload(200)], true);

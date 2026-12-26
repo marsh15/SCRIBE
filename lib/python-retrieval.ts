@@ -354,6 +354,8 @@ export async function retrieveViaPython(input: {
   query: string;
   userId: string;
   workspaceId: string;
+  /** The conversation that asks. The record of the search is deleted with it. */
+  chatId?: string;
   limit?: number;
   /** First E-label number for this search (see createTurnRetriever). */
   nextLabel?: number;
@@ -372,6 +374,7 @@ export async function retrieveViaPython(input: {
           profile: EVIDENCE_PROFILE,
           limit: input.limit ?? 10,
           next_label: input.nextLabel ?? 1,
+          chat_id: input.chatId,
         }),
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       },

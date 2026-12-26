@@ -95,7 +95,7 @@ The button calls `/api/evidence/[id]` every time, so access is checked again and
 - **Built once, then replaced as a whole:** `index_generations` with their `document_blocks`, `chunks`, `chunk_source_spans` and `chunk_embeddings_1536`.
 - **Pointers that move:** `files.desired_version_id` (what should be live), `files.active_version_id` and `active_indexes` (what is live).
 - **Queue:** `ingestion_jobs`, claimed only through functions in the database.
-- **Per answer:** `chat_messages` keeps the text and references to the evidence, not a second copy of the passages. `claim_verifications` keeps the verdicts, `retrieval_traces` and `retrieval_candidates` how the passages were found.
+- **Per answer:** `chat_messages` keeps the text and references to the evidence, not a second copy of the passages. `claim_verifications` keeps the verdicts, `retrieval_traces` and `retrieval_candidates` how the passages were found. All of it goes when the conversation is deleted.
 
 Every table with user data has a `workspace_id` and a policy that compares it with `app.workspace_id`, which `scoped()` (TypeScript) and `_begin()` (Python) set for one transaction only.
 

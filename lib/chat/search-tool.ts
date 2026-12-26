@@ -45,7 +45,7 @@ export function createSearchTool(engine: RetrievalEngine, turn: Turn) {
     }),
     execute: ({ query }) =>
       engine === "python"
-        ? retrieve({ query, userId: turn.userId, workspaceId: turn.workspaceId })
+        ? retrieve({ query, userId: turn.userId, workspaceId: turn.workspaceId, chatId: turn.chatId })
         : searchLegacy(query, turn),
     // INV-13: the model receives only the labelled, delimited context of a Python search, never raw chunks.
     toModelOutput: ({ output }) => modelOutputForSearch(output) ?? { type: "json", value: output as never },

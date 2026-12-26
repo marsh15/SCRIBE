@@ -21,11 +21,13 @@ const S = vi.hoisted(() => {
   const wheres: unknown[] = [];
   /** A chainable stand-in for the Drizzle query builder: records `where` clauses, resolves to `rows`. */
   const chain = (rows: unknown[]): unknown => {
+    let where: unknown;
     const c: unknown = new Proxy(function () {}, {
       get: (_t, prop) => {
         if (prop === "then") return (resolve: (v: unknown) => unknown) => resolve(rows);
+        if (prop === "getSQL") return () => where; // inside another query it stands for its own condition
         return (...args: unknown[]) => {
-          if (prop === "where") wheres.push(args[0]);
+          if (prop === "where") wheres.push((where = args[0]));
           return c;
         };
       },
@@ -320,8 +322,12 @@ const ROUTE_HANDLERS: Record<string, () => Promise<void>> = {
     expect(rendered()).toEqual([]);
     signedIn();
     expect((await del()).status).toBe(404);
-    expectWhereHas(FOREIGN_CHAT, USER_A, WS_A);
-    expect(rendered().every((r) => !r.params.includes("ws-B") && !r.params.includes("other"))).toBe(true);
+    expect(rendered().map((r) => r.sql).join("\n")).toContain('"retrieval_traces"."chat_id"'); // its searches too
+    for (const { params } of rendered()) {
+      expect(params).toEqual(expect.arrayContaining([FOREIGN_CHAT, USER_A, WS_A])); // every statement, not just one of them
+      expect(params).not.toContain("ws-B");
+      expect(params).not.toContain("other");
+    }
   },
 
   "app/api/sources/[id]/route.ts": async () => {

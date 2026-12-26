@@ -14,6 +14,7 @@ vi.mock("@/lib/env", () => ({
 }));
 
 import { decodeJwt } from "jose";
+import { createSearchTool } from "@/lib/chat/search-tool";
 import {
   SEARCH_UNAVAILABLE_MESSAGE,
   getRetrievalEngine,
@@ -126,6 +127,14 @@ describe("retrieveViaPython", () => {
     expect(result.retrieval?.stageMs).toMatchObject({ dense: 12, lexical_plus_embed_wait: 30, fusion: 1, rerank: 9, pack: 2 });
     expect(result.timings.retrievalMs).toBe(12);
     expect(result.timings.totalMs).toBe(40);
+  });
+
+  it("names the conversation, so that the record of the search goes when the conversation is deleted", async () => {
+    const f = mockFetch(async () => new Response(JSON.stringify(okBody)));
+    const search = createSearchTool("python", { chatId: "chat-1", userId: "u", workspaceId: WID, userMessageId: "m1" });
+    await search.execute!({ query: "leave?" }, { toolCallId: "t1", messages: [] });
+    const [, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toMatchObject({ query: "leave?", chat_id: "chat-1" });
   });
 
   it("reads config_hash only from the top-level response field", async () => {

@@ -145,6 +145,8 @@ class RetrieveBody(BaseModel):
     # First evidence label number for this call. The caller (one chat turn) passes the `evidence.next_label` of the
     # previous search so that E-labels are unique across all searches of the turn.
     next_label: int = Field(default=1, ge=1, le=eb.MAX_LABEL_START)
+    # The conversation that asks. Its trace is deleted with it; a chat that is gone or of another workspace is not traced.
+    chat_id: str | None = Field(default=None, max_length=200)
 
     @field_validator("query")
     @classmethod
@@ -289,10 +291,10 @@ async def persist_trace(pool, wid: str, body: RetrieveBody, status: str, *, resu
             await conn.execute("select set_config('app.workspace_id', %s, true)", (wid,))
             cur = await conn.execute(
                 "insert into retrieval_traces(workspace_id, query, config_hash, status, degraded, stage_ms, counts, cost, "
-                "profile_id) values (%s,%s,%s,%s,%s,%s,%s,%s, (select id from retrieval_profiles "
+                "chat_id, profile_id) values (%s,%s,%s,%s,%s,%s,%s,%s,%s, (select id from retrieval_profiles "
                 "where name = %s and config_hash = %s)) returning id",
                 (wid, body.query, cfg_hash, status, ",".join(degraded) or None,
-                 Jsonb(stage_ms), Jsonb(counts), Jsonb(cost) if cost is not None else None, profile_name, profile_hash))
+                 Jsonb(stage_ms), Jsonb(counts), Jsonb(cost) if cost is not None else None, body.chat_id, profile_name, profile_hash))
             trace_id = (await cur.fetchone())[0]
             outcome = None
             if drafts is not None and result is not None:
