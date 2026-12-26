@@ -7,7 +7,7 @@ import type { RagToolResult } from "@/lib/rag-types";
 import { ClaimBadge, VerificationStatus } from "@/components/claim-badge";
 import { CitationLink, EvidenceViewer } from "@/components/evidence-viewer";
 import { passageNumber, useFlag, useSpacedMargin } from "@/components/source-flag";
-import { markClaims, rehypeClaims, takeMarks } from "@/lib/claim-spans";
+import { markClaims, rehypeClaims, rehypeKeepTags, takeMarks, withoutMarks } from "@/lib/claim-spans";
 import {
   claimsOfLabels,
   linkCitations,
@@ -104,10 +104,11 @@ const COMPONENTS: Components = {
   ),
 };
 const PLUGINS = [remarkTables];
+const KEEP_TAGS: [typeof rehypeKeepTags, Parameters<typeof rehypeKeepTags>[0]] = [rehypeKeepTags, { isTag: (href) => typeof href === "string" && parseCitationHref(href) !== null }];
 
 /** Assistant markdown with `[E#]` rendered as CitationLink (T23 viewer) when backed by evidence, else as an invalid mark. */
 export function CitedMarkdown({
-  text,
+  text: written,
   evidence,
   verification,
   streaming = false,
@@ -125,18 +126,19 @@ export function CitedMarkdown({
 }) {
   const phase = verificationPhase(streaming, verification);
   const { markdown, plugins, answer, cited } = useMemo(() => {
+    const text = withoutMarks(written);
     const claims = splitClaims(text);
-    const verdicts = verification?.state === "done" ? matchClaims(claims, verification.claims) : NO_VERDICTS;
+    const verdicts = verification?.state === "done" ? matchClaims(claims, verification.claims.map((claim) => ({ ...claim, text: withoutMarks(claim.text) }))) : NO_VERDICTS;
     const marked = markClaims(text, claims);
     const annotated = verdicts.size > 0 ? annotateClaims(marked.text, marked.claims, verdicts) : marked.text;
     const { markdown, spans } = takeMarks(linkCitations(annotated, evidence, claimsOfLabels(text, claims)));
     return {
       markdown,
-      plugins: [[rehypeClaims, { markdown, spans, statusOf: (index: number) => verdicts.get(index)?.status }]] satisfies Options["rehypePlugins"],
+      plugins: [[rehypeClaims, { markdown, spans, statusOf: (index: number) => verdicts.get(index)?.status }], KEEP_TAGS] satisfies Options["rehypePlugins"],
       answer: { evidence, claims, verdicts },
       cited: new Set(extractLabels(text)),
     };
-  }, [text, evidence, verification]);
+  }, [written, evidence, verification]);
   const prose = useRef<HTMLDivElement>(null);
   useSpacedMargin(prose, markdown);
   return (

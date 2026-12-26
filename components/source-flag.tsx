@@ -59,7 +59,12 @@ export function useSpacedMargin(ref: RefObject<HTMLElement | null>, content: unk
     if (!ref.current || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(arrange);
     observer.observe(ref.current);
-    return () => observer.disconnect();
+    // The typeface can arrive later and move the words without changing the height of the text.
+    document.fonts?.addEventListener("loadingdone", arrange);
+    return () => {
+      observer.disconnect();
+      document.fonts?.removeEventListener("loadingdone", arrange);
+    };
   }, [ref, arrange]);
 }
 

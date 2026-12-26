@@ -226,8 +226,8 @@ function Passage({ evidence, plan, short }: { evidence: EvidenceAvailable; plan:
     const el = ref.current;
     if (!el || !windowed) return;
     setCut(el.scrollHeight > el.clientHeight + 8);
-    const mark = el.querySelector("mark");
-    if (mark && plan.supporting.length > 0) el.scrollTop = Math.max(0, mark.offsetTop - el.offsetTop - 26);
+    const mark = el.querySelector<HTMLElement>("[data-row]:has(mark), mark");
+    if (mark && plan.supporting.length > 0) el.scrollTop = Math.max(0, mark.offsetTop - el.offsetTop - 2);
   }, [windowed, plan]);
   return (
     <>

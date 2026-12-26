@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import ReactMarkdown from "react-markdown";
 import { expect, it } from "vitest";
-import { markClaims, rehypeClaims, takeMarks } from "@/lib/claim-spans";
+import { markClaims, rehypeClaims, rehypeKeepTags, takeMarks, withoutMarks } from "@/lib/claim-spans";
 import { splitClaims } from "@/lib/evidence/claims";
 
 const STATUS = ["VERIFIED", "UNSUPPORTED", "UNCITED", "PARTIAL"];
@@ -40,4 +40,20 @@ it("splits a sentence that ends inside bold text, and does not lose a character"
   const { html, claims } = render("**This is the first one. The second** one goes on.");
   expect(html.replace(/<[^>]+>/g, "")).toBe("This is the first one. The second one goes on.");
   expect(claims.filter(([n]) => n === 1).map(([, , inside]) => inside)).toEqual(["The second", " one goes on."]);
+});
+
+it("keeps a citation on one line with the word before it and the full stop behind it, without a change to the text", () => {
+  const text = "Leave is **27 days** [E1](#cite-E1) [E2](#cite-E2). See [the policy](https://example.com).";
+  const isTag = (href: unknown) => String(href).startsWith("#cite-");
+  const html = renderToStaticMarkup(<ReactMarkdown rehypePlugins={[[rehypeKeepTags, { isTag }]]}>{text}</ReactMarkdown>);
+  expect(html).toContain('</strong><span class="keep"> <a href="#cite-E1">E1</a></span><span class="keep"> <a href="#cite-E2">E2</a>.</span>');
+  expect(html).toContain('See <a href="https://example.com">');
+  expect(html.replace(/<\/?span[^>]*>/g, "")).toBe(renderToStaticMarkup(<ReactMarkdown>{text}</ReactMarkdown>));
+});
+
+it("loses nothing of an answer that holds the marks themselves", () => {
+  const text = "Leave \uFDD0is 27 days\uFDD1 a year.\uFDD1 Unused days\uFDD1 are paid out.";
+  const { html, claims } = render(withoutMarks(text));
+  expect(html.replace(/<[^>]+>/g, "")).toBe("Leave is 27 days a year. Unused days are paid out.");
+  expect(claims.map(([, , inside]) => inside)).toEqual(["Leave is 27 days a year.", "Unused days are paid out."]);
 });

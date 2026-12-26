@@ -4,6 +4,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { planOpen } from "@/lib/evidence/open-plan";
 import type { TextRange } from "@/lib/evidence/quote-match";
 import type { EvidenceAvailable, EvidenceOpen } from "@/lib/evidence/types";
+import { cn } from "@/lib/utils";
 
 async function readPassage(itemId: string, signal: AbortSignal): Promise<EvidenceAvailable | null> {
   const response = await fetch(`/api/evidence/${itemId}`, { cache: "no-store", signal });
@@ -57,13 +58,13 @@ const ROW = /^(Table: .*? · )(Row \d+)((?: · .*)?)$/;
 
 export const isTable = (text: string) => text.split(/\n+/).every((line) => line.trim() === "" || ROW.test(line));
 
-/** A row as a row: what the column is called on the left, what it says on the right. The text itself stays as it is stored. */
-function TableRow({ line, marked }: { line: string; marked: boolean }) {
+/** A row as a row: what the column is called on the left, what it says on the right. The text itself stays as it is stored. Where a row stands alone its number is said above it already. */
+function TableRow({ line, marked, only, first }: { line: string; marked: boolean; only: boolean; first: boolean }) {
   const [, table, row, rest] = ROW.exec(line)!;
   return (
-    <span className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 gap-y-0.5 font-sans text-xs text-quiet [&+&]:mt-4">
+    <span data-row className={cn("grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 gap-y-0.5 font-sans text-xs text-quiet", !first && "mt-4")}>
       <span className="sr-only">{table}</span>
-      <span className="col-span-2">{row}</span>
+      <span className={only ? "sr-only" : "col-span-2"}>{row}</span>
       {rest
         .split(" · ")
         .slice(1)
@@ -93,12 +94,13 @@ function TableRow({ line, marked }: { line: string; marked: boolean }) {
 export function PassageText({ text, parts, all = false }: { text: string; parts: readonly TextRange[]; all?: boolean }) {
   if (isTable(text)) {
     const lines: ReactNode[] = [];
+    const only = !text.trim().includes("\n");
     let at = 0;
     for (const line of text.split(/(\n+)/)) {
       const from = at;
       at += line.length;
       lines.push(
-        line.trim() === "" ? <span key={from} className="sr-only">{line}</span> : <TableRow key={from} line={line} marked={all || parts.some((part) => part.start < at && part.end > from)} />,
+        line.trim() === "" ? <span key={from} className="sr-only">{line}</span> : <TableRow key={from} line={line} only={only} first={from === 0} marked={all || parts.some((part) => part.start < at && part.end > from)} />,
       );
     }
     return lines;
@@ -128,7 +130,7 @@ export function Excerpt({ passage, parts }: { passage: EvidenceAvailable; parts:
       return row.trim() !== "" && parts.some((part) => part.start < at && part.end > from);
     });
     const shown = wanted.length > 0 ? wanted : rows.slice(0, 1);
-    return shown.map((row) => <TableRow key={row} line={row} marked={wanted.length > 0} />);
+    return shown.map((row, i) => <TableRow key={row} line={row} only={shown.length === 1} first={i === 0} marked={wanted.length > 0} />);
   }
   // Its heading stands above the slip already.
   const heading = headingPath.at(-1);

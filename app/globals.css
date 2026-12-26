@@ -315,12 +315,12 @@
     color: var(--on-flag);
   }
 
-  /* The word joiners keep the last word, the tag and the full stop on one line. */
-  .cite {
+  /* The last word, the tag and the full stop stay on one line: a word joiner before the tag, one unbreakable span (.keep) around the rest. */
+  .cite,
+  .keep {
     white-space: nowrap;
   }
-  .cite::before,
-  .cite::after {
+  .cite::before {
     content: "\2060";
   }
   .cite .tag {
@@ -481,7 +481,7 @@
   .answer-prose li::marker { color: var(--quiet); font-variant-numeric: tabular-nums; }
   .answer-prose strong { font-weight: 600; }
   .answer-prose em { font-family: var(--font-literata-italic), var(--font-serif); }
-  .answer-prose a { color: var(--pen); text-decoration: underline; }
+  .answer-prose a:not(.tag, .flag) { color: var(--pen); text-decoration: underline; }
   .answer-prose code {
     padding: 0.1em 0.3em;
     border-radius: 2px;
@@ -596,11 +596,12 @@
   :is(.claim, tr):has(.cite[data-flag="8"]:is(:hover, :focus-within, [data-lit])) { --f: var(--flag-8); }
 
   .verdict {
-    display: inline-block;
-    margin: 0 0.35em 0 0.45em;
     font: 500 13px/1.3 var(--font-sans);
     color: var(--quiet);
     white-space: nowrap;
+  }
+  .verdict-space {
+    word-spacing: 0.22em;
   }
   .verdict[data-status="UNSUPPORTED"],
   .verdict[data-status="INVALID_CITATION"] {
@@ -637,6 +638,10 @@
     .sheet-page {
       padding: 36px 164px 16px 46px;
     }
+    /* Without verdicts there is nothing to keep the margin for. */
+    .sheet-plain {
+      padding-right: 72px;
+    }
     /* What is not the answer itself uses the margin too. */
     .answer-foot {
       margin-right: -118px;
@@ -645,12 +650,15 @@
       position: absolute;
       right: 18px;
       width: 112px;
-      margin: 5px 0 0;
+      margin-top: 5px;
       white-space: normal;
       translate: 0 var(--down, 0);
     }
     td .verdict {
       margin-top: 0;
+    }
+    .verdict-space {
+      display: none;
     }
   }
 }

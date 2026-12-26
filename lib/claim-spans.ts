@@ -7,7 +7,10 @@ export type ClaimSpan = { index: number; from: number; to: number };
 const FROM = "\uFDD0";
 const TO = "\uFDD1";
 
-/** The text with a mark before and behind every claim, and the claims at their new places. */
+/** Taken out of an answer before anything else: one that holds a mark itself would lose text. No reader can see them. */
+export const withoutMarks = (text: string) => text.replaceAll(FROM, "").replaceAll(TO, "");
+
+/** The text with a mark before and behind every claim, and the claims at their new places. The text must not hold a mark itself. */
 export function markClaims(text: string, claims: readonly Claim[]): { text: string; claims: Claim[] } {
   let out = "";
   let at = 0;
@@ -108,3 +111,35 @@ export function rehypeClaims({ markdown, spans, statusOf }: { markdown: string; 
     if (spans.length > 0) wrapIn(tree);
   };
 }
+
+/**
+ * Keeps a citation on one line with the word before it and the full stop behind it. Models write a space before a label, "a year [E1].", so
+ * on a narrow screen the number and the stop could otherwise stand alone on the next line. The space, the citation and the punctuation go into
+ * one unbreakable span. The text stays the same.
+ */
+export function rehypeKeepTags({ isTag }: { isTag: (href: unknown) => boolean }) {
+  const keep = (parent: Node) => {
+    const out: Node[] = [];
+    for (const child of parent.children ?? []) {
+      keep(child);
+      const before = out.at(-1);
+      if (child.tagName === "a" && isTag(child.properties?.href)) {
+        const space = before?.type === "text" ? (/\s+$/.exec(before.value ?? "")?.[0] ?? "") : "";
+        if (space) before!.value = before!.value!.slice(0, -space.length);
+        if (before?.value === "") out.pop();
+        out.push({ type: "element", tagName: "span", properties: { className: ["keep"] }, children: [...(space ? [{ type: "text", value: space }] : []), child] });
+        continue;
+      }
+      const stop = child.type === "text" && before && isKeep(before) ? /^[.,;:!?)\]"'”’»…]+/.exec(child.value ?? "")?.[0] : undefined;
+      if (stop) {
+        before!.children!.push({ type: "text", value: stop });
+        child.value = child.value!.slice(stop.length);
+      }
+      if (child.type !== "text" || child.value) out.push(child);
+    }
+    if (parent.children) parent.children = out;
+  };
+  return (tree: Node) => keep(tree);
+}
+
+const isKeep = (node: Node) => Array.isArray(node.properties?.className) && node.properties.className.includes("keep");
