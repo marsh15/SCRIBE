@@ -303,10 +303,16 @@
     white-space: nowrap;
     transition: background-color 150ms;
   }
-  .tag::before {
+  .tag::before,
+  .tag::after {
     content: "";
     position: absolute;
     inset: -14px -10px;
+  }
+  /* Where the hit areas of two neighbours lie over each other, the chip itself belongs to its own number: "[E1][E2]" is two passages. */
+  .tag::after {
+    inset: 0;
+    z-index: 1;
   }
   /* Read, but not cited: the number without the colour. */
   .tag-plain {
@@ -461,6 +467,7 @@
 
   /* ------------------------------------------------------------------ Answer */
   .answer-prose {
+    isolation: isolate; /* the hit areas of the tags stay below everything that lies over an answer */
     font-family: var(--font-serif);
     font-size: 1.0625rem;
     line-height: 1.62;

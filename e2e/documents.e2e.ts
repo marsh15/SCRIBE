@@ -72,3 +72,22 @@ test("text: a file saved on Windows keeps its euro sign and quotes, in the answe
   await expect(main(page)).toContainText("up to €40 a day – the “daily cap”");
   await expect((await openCitation(page)).locator("pre mark")).toContainText("up to €40 a day – the “daily cap”");
 });
+
+test("two citations side by side: a click on a number opens the passage of that number, wherever it lands on it", async ({ page }) => {
+  await addSources(page, corpus("hr-leave-policy-2026.pdf"), sample("lease.pdf"));
+  await providers.script({ answers: ["Leave is 27 working days [E1][E2]. It is paid [E2] [E1]. The lease ends after twelve months, and that notice has to be given in writing to the owner of the building before the end of the year [E1][E2][E3]."] });
+  await ask(page, "How many working days of annual leave do full-time employees get?");
+  await expect(citations(page)).toHaveCount(7);
+  const wrong = await citations(page).evaluateAll((tags) =>
+    tags.flatMap((tag) => {
+      const box = tag.getBoundingClientRect();
+      return [0.05, 0.5, 0.95].flatMap((x) =>
+        [0.05, 0.5, 0.95].flatMap((y) => {
+          const hit = document.elementFromPoint(box.x + box.width * x, box.y + box.height * y)?.closest("button");
+          return hit === tag ? [] : [`${tag.textContent} at ${x}, ${y}: ${hit?.textContent}`];
+        }),
+      );
+    }),
+  );
+  expect(wrong).toEqual([]);
+});
