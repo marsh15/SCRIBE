@@ -194,7 +194,7 @@ npm run check        # lint + typecheck + test + build
 
 # Python (from intelligence/)
 uv sync
-DATABASE_URL_TEST=postgresql://scribe:scribe@localhost:54329/<name containing test> uv run pytest -q
+DATABASE_URL_TEST=postgresql://scribe:scribe@localhost:54329/<name containing test> uv run pytest -q -n 4   # 4 processes, each on its own copy of that database; leave out -n for one file
 
 # Evaluation and performance (from the repo root)
 uv run --project intelligence scribe-eval --help     # validate, assign-splits, score, answer, judge-sheet,
