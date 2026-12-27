@@ -229,12 +229,14 @@ class GeminiOcrClient:
         usage = body.get("usageMetadata") or {}
         in_tok, out_tok = int(usage.get("promptTokenCount") or 0), int(usage.get("candidatesTokenCount") or 0)
         cands = body.get("candidates") or []
-        if not cands:
-            if (body.get("promptFeedback") or {}).get("blockReason"):
-                raise OcrError("INVALID_REQUEST", f"the OCR provider declined to read page {page}", retryable=False)
-            return OcrResult("", in_tok, out_tok)  # nothing on the page
+        if not cands:  # nothing on the page, or the provider declined to read it
+            return OcrResult("", in_tok, out_tok)
         parts = (cands[0].get("content") or {}).get("parts") or []
         text = "".join(p.get("text", "") for p in parts if isinstance(p, dict))
+        # Text without a STOP was cut off. Stored, it would look like the whole page. A refused page has no text: it is
+        # stored empty, so one page does not cost the user the document, and the source's history lists it as unreadable.
+        if text.strip() and (cands[0].get("finishReason") or "STOP") != "STOP":
+            raise OcrError("INVALID_REQUEST", f"the OCR provider did not finish reading page {page}", retryable=False)
         return OcrResult(text, in_tok, out_tok)
 
 

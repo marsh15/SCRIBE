@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { sql } from "drizzle-orm";
 import { isAdmin } from "@/lib/auth";
+import { paidPeriodIsOpen } from "@/lib/billing/current-plan";
 // ROLE: platform-wide counts across every workspace: owner connection (see __tests__/security/db-boundary.test.ts).
 import { adminDb as db } from "@/lib/db-config";
 import { chats, files, ingestionJobs, subscriptions } from "@/lib/db-schema";
@@ -11,7 +12,7 @@ async function getMetrics() {
   const [activeSubs] = await db
     .select({ count: sql<number>`count(*)::int` })
     .from(subscriptions)
-    .where(sql`${subscriptions.status} = 'active'`);
+    .where(paidPeriodIsOpen());
 
   const [totalUsers] = await db
     .select({ count: sql<number>`count(distinct ${files.userId})::int` })

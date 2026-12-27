@@ -10,14 +10,15 @@ import { resolveWorkspace } from "@/lib/workspace";
 import { ok, fail } from "@/lib/result";
 import { readStoredVerifications, type VerificationData } from "@/lib/evidence/verification";
 
+/** A failed load is `{ ok: false }`, never an empty list: the sidebar must keep the conversations it already shows. */
 export async function getChats() {
     try {
         const { userId, workspaceId } = await resolveWorkspace();
         const [rows] = await scoped(workspaceId).batch([db.select().from(chats).where(and(eq(chats.userId, userId), eq(chats.workspaceId, workspaceId))).orderBy(desc(chats.createdAt))]);
-        return rows;
+        return ok(rows);
     } catch (err) {
         console.error("Failed to fetch chats:", err);
-        return [];
+        return fail("Could not load your conversations.");
     }
 }
 

@@ -40,6 +40,12 @@ vi.mock("@/lib/db-config", async () => {
   return { db };
 });
 import { getChats, getChatMessages, createChat, deleteChat } from "@/app/chat/actions";
+
+async function listChats() {
+  const result = await getChats();
+  if (!result.ok) throw new Error(result.error);
+  return result.data;
+}
 import { saveUserTurn } from "@/lib/chat/save-turn";
 import { isSupersededSubscriptionEvent } from "@/lib/billing/store";
 import { RATE_LIMITS, takeRateLimit } from "@/lib/rate-limit";
@@ -71,15 +77,15 @@ describe.skipIf(!enabled)("chat lifecycle under RLS with a non-owner login", () 
   it("isolates reads and writes and runs the exported chat actions", async () => {
     expect(run("select id from chats")).toEqual([]);
     expect(() => run("insert into chats(id,title,user_id,workspace_id) values ('unscoped','x','user_a',$1)", [workspaceA])).toThrow();
-    expect(await getChats()).toEqual([]);
+    expect(await getChats()).toEqual({ ok: true, data: [] });
     expect(await getChatMessages("foreign-chat")).toEqual({ ok: true, data: [] });
     expect(await deleteChat("foreign-chat")).toBe(false);
     const chat = await createChat("Mine");
     expect(h.contextAfter).toBe("");
     expect(chat.title).toBe("Mine");
-    expect((await getChats()).map((c) => c.id)).toEqual([chat.id]);
+    expect((await listChats()).map((c) => c.id)).toEqual([chat.id]);
     h.user = "user_b"; h.workspace = workspaceB;
-    expect((await getChats()).map((c) => c.id)).toEqual(["foreign-chat"]);
+    expect((await listChats()).map((c) => c.id)).toEqual(["foreign-chat"]);
     expect(await deleteChat(chat.id)).toBe(false);
     h.user = "user_a"; h.workspace = workspaceA;
     expect(await deleteChat(chat.id)).toBe(true);

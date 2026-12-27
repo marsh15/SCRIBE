@@ -239,9 +239,12 @@ describe.skipIf(!enabled)("files, source reads and version completion under RLS 
     expect((await listIngestionHistory(workspaceA, "user_a", seeded.fid))?.items).toMatchObject([
       { status: "queued", versionId: seeded.vid, versionNumber: 1 },
     ]);
-    expect(await getOcrSummary(workspaceA, "user_a", seeded.fid)).toEqual({ pages: 0, blocks: 0 });
+    expect(await getOcrSummary(workspaceA, "user_a", seeded.fid)).toEqual({ pages: 0, blocks: 0, unreadablePages: [] });
+    for (const [page, text] of [[10, " \n"], [2, ""], [3, "readable"]]) {
+      run("insert into source_version_ocr_pages(source_version_id,workspace_id,page,text,model) values ($1,$2,$3,$4,'fake')", [seeded.vid, workspaceA, page, text], true);
+    }
     run("update document_blocks set ocr = true where source_version_id = $1", [seeded.vid], true);
-    expect(await getOcrSummary(workspaceA, "user_a", seeded.fid)).toEqual({ pages: 1, blocks: 1 });
+    expect(await getOcrSummary(workspaceA, "user_a", seeded.fid)).toEqual({ pages: 3, blocks: 1, unreadablePages: [2, 10] });
     expect(h.contextAfter).toBe("");
     for (const [wid, uid] of foreignPairs) {
       expect(await listStructure(wid, uid, seeded.fid)).toBeNull();

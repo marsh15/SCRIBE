@@ -12,7 +12,7 @@ This runbook is the sequencing layer over [neon-rehearsal.md](neon-rehearsal.md)
 |---|---|
 | Production domain | `scribe-marsh.vercel.app`, serving the pre-2.0 build `scribe-9wz4vw60w` (commit `0edddb1`). Auto-assign of production is paused. |
 | Rollback build (1.0.1) | branch `rollback/1.0-compat`, commit `baa1634`. Works on the migrated schema only because migration 0020 is applied. |
-| Migrations to run on production | 0008 through 0021, in journal order, by `scripts/neon-rehearsal/apply.sh` (never `scripts/apply-migrations.sh`, which starts with `DROP SCHEMA public CASCADE`). |
+| Migrations to run on production | 0008 through 0022, in journal order, by `scripts/neon-rehearsal/apply.sh` (never `scripts/apply-migrations.sh`, which starts with `DROP SCHEMA public CASCADE`). |
 | Crons to avoid | 00:00 and 01:00 UTC (05:30 and 06:30 IST). |
 | Flags at cutover | `INGEST_ENGINE=legacy`, `RETRIEVAL_ENGINE=legacy`, `FEATURE_BILLING_ENABLED` off. Flip both to `python` together later, preview first (step 7). |
 
@@ -38,7 +38,7 @@ host=$(printf '%s' "$PREVIEW_URL" | sed -E 's#^[a-z]+://([^@]*@)?([^/:?]+).*#\2#
 CONFIRM_HOST="$host" scripts/neon-rehearsal/apply.sh "$PREVIEW_URL"
 ```
 
-Go on only if it printed `all 14 files applied`. `--register-journal` does not check that the migrations ran, so running it after a failure would record them as applied.
+Go on only if it printed `all 15 files applied`. `--register-journal` does not check that the migrations ran, so running it after a failure would record them as applied.
 
 ```bash
 psql "$PREVIEW_URL" -X -f scripts/neon-rehearsal/postcheck.sql      # sections 1-6b meet their EXPECT lines; user counts are 0
@@ -113,10 +113,10 @@ The window between migration 0008 committing and 0020 committing is the only tim
 node scripts/neon-rehearsal/check-journal.mjs .                           # offline; must report no problems
 psql "$PROD_URL" -X -f scripts/neon-rehearsal/precheck.sql | tee precheck-prod.txt   # compare with the branch rehearsal
 PROD_HOST="<prod ep- host>" ALLOW_PROD=1 CONFIRM_HOST="<prod ep- host>" scripts/neon-rehearsal/apply.sh "$PROD_URL"   # PROD_URL = the DIRECT (non -pooler) URL
-vercel promote <2.0 deployment url>                                       # immediately after apply.sh prints "all 14 files applied"
+vercel promote <2.0 deployment url>                                       # immediately after apply.sh prints "all 15 files applied"
 ```
 
-If `apply.sh` fails on a file, do **not** debug live. Files 0008-0013 failing leaves 1.0 broken: go straight to Rollback (code-only is not enough, see below). If 0013 committed and the failure is in 0014-0019, applying 0020 alone revives 1.0 (command in neon-rehearsal.md phase 12 step 3); still roll back or fix on a branch. If only 0021 failed, do **not** promote 2.0 (chat, compare and uploads need its `rate_limits` table): use Rollback A, which keeps the data.
+If `apply.sh` fails on a file, do **not** debug live. Files 0008-0013 failing leaves 1.0 broken: go straight to Rollback (code-only is not enough, see below). If 0013 committed and the failure is in 0014-0019, applying 0020 alone revives 1.0 (command in neon-rehearsal.md phase 12 step 3); still roll back or fix on a branch. If only 0021 failed, do **not** promote 2.0 (chat, compare and uploads need its `rate_limits` table): use Rollback A, which keeps the data. If only 0022 failed, 2.0 can still be promoted: it adds two indexes that make reads faster, so fix it on a branch and apply it later.
 
 **STOP: verify (within 2 minutes).**
 

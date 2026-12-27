@@ -1,6 +1,7 @@
 import { generateClientTokenFromReadWriteToken } from "@vercel/blob/client";
 import { and, eq, isNull } from "drizzle-orm";
 import { adminSql, db } from "@/lib/db-config";
+import { withDatabaseRetry } from "@/lib/db-retry";
 import { scoped, type RowTag } from "@/lib/scoped";
 import { documents, files, ingestionJobs, type SourceStatus } from "@/lib/db-schema";
 import { getUsageSummary, recordUsageEvent, recordUsageEventStrict } from "@/lib/billing/usage";
@@ -376,21 +377,22 @@ async function processClaimedSource(job: {
   }
 }
 
-export async function runQueuedSourceIntake(
-  limit = 1,
-  scope: { userId?: string; workspaceId?: string; sourceId?: number } = {}
-) {
-  const safeLimit = Math.max(1, Math.min(limit, 5));
+type IntakeScope = { userId?: string; workspaceId?: string; sourceId?: number };
+
+// A request from a signed-in user is confined to their workspace. The scope-less run (the cron worker) is the legacy
+// engine's queue boundary: it claims across workspaces, so it uses the owner connection. Python-engine queueing goes
+// through the SECURITY DEFINER functions instead (drizzle/0013).
+function intakeQuery(scope: IntakeScope): RowTag {
+  if (scope.workspaceId) return scoped(scope.workspaceId).sql;
+  return async <T>(strings: TemplateStringsArray, ...values: unknown[]) => (await adminSql(strings, ...values)) as unknown as T[];
+}
+
+/** Fail Sources whose upload, or browser-side intake, never finished. Both engines need this; it never touches a job. */
+export async function failAbandonedIntake(scope: IntakeScope = {}) {
+  const query = intakeQuery(scope);
   const scopedUserId = scope.userId ?? null;
   const scopedWorkspaceId = scope.workspaceId ?? null;
   const scopedSourceId = scope.sourceId ?? null;
-
-  // A request from a signed-in user is confined to their workspace. The scope-less run (the cron worker) is the legacy
-  // engine's queue boundary: it claims across workspaces, so it uses the owner connection. Python-engine queueing goes
-  // through the SECURITY DEFINER functions instead (drizzle/0013).
-  const adminRows: RowTag = async <T>(strings: TemplateStringsArray, ...values: unknown[]) =>
-    (await adminSql(strings, ...values)) as unknown as T[];
-  const query: RowTag = scope.workspaceId ? scoped(scope.workspaceId).sql : adminRows;
 
   const staleUploads = await query`
     UPDATE "files"
@@ -425,6 +427,20 @@ export async function runQueuedSourceIntake(
     RETURNING source."id"
   `;
 
+  return { staleUploadsFailed: staleUploads.length, abandonedLegacySourcesFailed: abandonedLegacySources.length };
+}
+
+/**
+ * Requeue jobs whose legacy worker died, or fail them once their attempts are used up. A Python job holds a lease; while
+ * that engine runs, its own sweep recovers those, so here only jobs without one count (started before the engine switch).
+ */
+export async function recoverTimedOutJobs(scope: IntakeScope = {}) {
+  const query = intakeQuery(scope);
+  const scopedUserId = scope.userId ?? null;
+  const scopedWorkspaceId = scope.workspaceId ?? null;
+  const scopedSourceId = scope.sourceId ?? null;
+  const includeLeased = !pythonEngineConfigured();
+
   // A job whose worker died never reached the catch block that counts attempts, so the limit is applied here as well.
   // Otherwise a file that always exceeds the function limit is requeued on every run forever.
   const recovered = await query`
@@ -440,6 +456,7 @@ export async function runQueuedSourceIntake(
       FROM "files" AS source
       WHERE jobs."file_id" = source."id"
         AND jobs."status" = 'processing'
+        AND (jobs."lease_expires_at" IS NULL OR (${includeLeased}::boolean AND jobs."lease_expires_at" <= now()))
         AND jobs."started_at" <= now() - (${PROCESSING_STALE_MINUTES} * interval '1 minute')
         AND (${scopedUserId}::text IS NULL OR source."user_id" = ${scopedUserId})
         AND (${scopedWorkspaceId}::uuid IS NULL OR source."workspace_id" = ${scopedWorkspaceId})
@@ -455,6 +472,20 @@ export async function runQueuedSourceIntake(
     WHERE "files"."id" = recovered_jobs."file_id"
     RETURNING "files"."id"
   `;
+
+  return recovered.length;
+}
+
+/** The legacy worker. Never run it with the Python engine: it does not know about leases and would requeue live jobs. */
+export async function runQueuedSourceIntake(limit = 1, scope: IntakeScope = {}) {
+  const safeLimit = Math.max(1, Math.min(limit, 5));
+  const scopedUserId = scope.userId ?? null;
+  const scopedWorkspaceId = scope.workspaceId ?? null;
+  const scopedSourceId = scope.sourceId ?? null;
+  const query = intakeQuery(scope);
+  const abandoned = await failAbandonedIntake(scope);
+
+  const recovered = await recoverTimedOutJobs(scope);
 
   const claimed = await query<{ id: number; file_id: number; workspace_id: string; attempts: number }>`
     WITH candidates AS (
@@ -507,9 +538,8 @@ export async function runQueuedSourceIntake(
     ready: results.filter((result) => result.status === "ready").length,
     retrying: results.filter((result) => result.status === "retrying").length,
     failed: results.filter((result) => result.status === "failed").length,
-    recovered: recovered.length,
-    staleUploadsFailed: staleUploads.length,
-    abandonedLegacySourcesFailed: abandonedLegacySources.length,
+    recovered,
+    ...abandoned,
     results,
   };
 }
@@ -539,9 +569,11 @@ export async function deleteSource(userId: string, sourceId: number) {
     if (outcome === "missing") return false;
     // blob_failed: hide it now, let the sweep finish the job
   }
-  const rows = await scoped(workspaceId).sql<{ deleted: boolean }>`
+  // The delete locks the Source before its job and a finishing worker locks them the other way round, so Postgres may
+  // abort one of the two as a deadlock. Nothing was written then, and trying again is safe.
+  const rows = await withDatabaseRetry("deleteSource", () => scoped(workspaceId).sql<{ deleted: boolean }>`
     SELECT scribe_soft_delete_source(${workspaceId}::uuid, ${userId}, ${sourceId}::int) AS deleted
-  `;
+  `);
   const deleted = rows[0]?.deleted === true;
   if (deleted) console.info("[SourceIntake] soft-deleted", { sourceId });
   return deleted;

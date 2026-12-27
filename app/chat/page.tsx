@@ -7,6 +7,7 @@ import { AskEmptyState, Composer, Thread, ThreadHeader } from "@/components/work
 import { createChat } from "@/app/chat/actions";
 import { useRouter } from "next/navigation";
 import { notifyChatCreated } from "@/lib/chat-events";
+import { saveFirstQuestion } from "@/lib/chat/first-question";
 
 export default function Ragchatbot() {
   const router = useRouter();
@@ -46,7 +47,8 @@ export default function Ragchatbot() {
         id: chat.id,
         title: chat.title,
       });
-      router.push(`/chat/${chat.id}?q=${encodeURIComponent(trimmedPrompt)}`);
+      saveFirstQuestion(chat.id, trimmedPrompt);
+      router.push(`/chat/${chat.id}`);
     } catch (error) {
       console.error("Failed to create chat:", error);
       setCreationError("Could not start the chat. Please try again.");

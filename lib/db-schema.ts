@@ -159,7 +159,9 @@ export const chatMessages = pgTable("chat_messages", {
   content: text("content").notNull(),
   parts: jsonb("parts"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
-});
+}, (table) => ({
+  chatCreatedIndex: index("chat_messages_chat_id_created_at_index").on(table.chatId, table.createdAt),
+}));
 
 export const ragTraces = pgTable(
   "rag_traces",
@@ -295,7 +297,9 @@ export const usageEvents = pgTable("usage_events", {
   isEstimated: boolean("is_estimated").default(false).notNull(),
   occurredAt: timestamp("occurred_at").defaultNow().notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
-});
+}, (table) => ({
+  userOccurredIndex: index("usage_events_user_id_occurred_at_index").on(table.userId, table.occurredAt),
+}));
 
 export const billingCycles = pgTable("billing_cycles", {
   id: serial("id").primaryKey(),

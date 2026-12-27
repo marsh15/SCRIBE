@@ -168,3 +168,72 @@ def test_no_text_is_empty_extraction():
     with pytest.raises(IngestError) as e:
         parse(_build(lambda d: d.add_paragraph("   ")), MIME)
     assert e.value.code == "EMPTY_EXTRACTION"
+
+
+_W_NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+
+
+def _append_xml(paragraph, xml: str) -> None:
+    from docx.oxml import parse_xml
+
+    paragraph._p.append(parse_xml(xml))
+
+
+def test_non_breaking_hyphen_is_kept():
+    """Word writes Ctrl+Shift+Hyphen as its own element. Dropping it turned the range 10-20 into 1020."""
+
+    def fn(d):
+        _append_xml(
+            d.add_paragraph(),
+            f"<w:r {_W_NS}><w:t>Range 10</w:t><w:noBreakHyphen/><w:t>20 degrees, co</w:t><w:softHyphen/><w:t>operate</w:t></w:r>",
+        )
+
+    assert parse(_build(fn), MIME).text == "Range 10-20 degrees, cooperate"
+
+
+def test_cells_and_rows_inside_content_controls_keep_their_column():
+    """A form field wraps its cell (or row) in w:sdt. Skipping it moved every later value under the wrong header."""
+    from docx.oxml import parse_xml
+    from docx.oxml.ns import qn
+
+    def wrap(el):
+        sdt = parse_xml(f"<w:sdt {_W_NS}><w:sdtContent/></w:sdt>")
+        el.addprevious(sdt)
+        sdt[0].append(el)
+
+    def fn(d):
+        t = d.add_table(rows=3, cols=3)
+        for r, vals in enumerate([("Item", "Limit", "Deposit"), ("Rent", "500", "900"), ("Gas", "20", "40")]):
+            for c, v in enumerate(vals):
+                t.cell(r, c).text = v
+        wrap(t.rows[1]._tr.findall(qn("w:tc"))[1])
+        wrap(t.rows[2]._tr)
+
+    [table] = [b for b in parse(_build(fn), MIME).blocks if b.type == "table"]
+    assert table.meta["rows"] == [["Rent", "500", "900"], ["Gas", "20", "40"]]
+
+
+def test_text_stored_twice_in_the_file_is_read_once():
+    """A text box carries a legacy copy (mc:Fallback), and a tracked move keeps the old position (w:moveFrom)."""
+    mc = 'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"'
+    box = "<w:txbxContent><w:p><w:r><w:t>Boxed</w:t></w:r></w:p></w:txbxContent>"
+
+    def fn(d):
+        _append_xml(
+            d.add_paragraph("Fee"),
+            f"<w:r {_W_NS} {mc}><mc:AlternateContent><mc:Choice Requires='wps'>{box}</mc:Choice>"
+            f"<mc:Fallback>{box}</mc:Fallback></mc:AlternateContent></w:r>",
+        )
+        moved = d.add_paragraph("Clause ")
+        _append_xml(moved, f"<w:moveFrom {_W_NS} w:id='1' w:author='a'><w:r><w:t>old</w:t></w:r></w:moveFrom>")
+        _append_xml(moved, f"<w:moveTo {_W_NS} w:id='2' w:author='a'><w:r><w:t>new</w:t></w:r></w:moveTo>")
+        cell = d.add_table(rows=1, cols=1).cell(0, 0).paragraphs[0]
+        cell.add_run("Cell ")
+        _append_xml(cell, f"<w:r {_W_NS}><w:pict>{box}</w:pict></w:r>")
+        inner = "<w:txbxContent><w:tbl><w:tr><w:tc><w:p><w:r><w:t>Nested</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:txbxContent>"
+        _append_xml(cell, f"<w:r {_W_NS}><w:pict>{inner}</w:pict></w:r>")
+
+    text = parse(_build(fn), MIME).text
+    assert text.count("Boxed") == 2  # once in the paragraph, once in the cell
+    assert text.count("Nested") == 1
+    assert "Clause new" in text and "old" not in text

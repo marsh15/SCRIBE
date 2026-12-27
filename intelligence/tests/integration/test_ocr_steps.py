@@ -198,14 +198,16 @@ async def test_pages_per_step_is_bounded_and_progress_resumes(env):
     assert await ocr_rows(conn, fid) == [1, 2, 3, 4, 5, 6]
 
 
-async def test_exhausted_budget_yields_then_resumes_with_time(env):
+async def test_a_step_that_finishes_no_page_uses_up_an_attempt_then_resumes_with_time(env):
+    """If download and parsing leave no time for OCR, yielding would give the attempt back and repeat the step forever."""
     conn, wid = env
     fid, jid = await make_job(conn, wid)
     data = pdf(3, {1, 2, 3})
     ocr = ocr_for({1, 2, 3})
     r = await run_step(conn, FakeEmbedder(), budget_s=0, download=dl(data), ocr=ocr)
-    assert r["outcome"] == "yielded" and r["stage"] == "OCR"
-    assert ocr.calls == []
+    assert (r["outcome"], r["error_code"]) == ("retry_scheduled", "TRANSIENT_PROVIDER")
+    assert ocr.calls == [] and (await job(conn, jid))[2] == 1  # the attempt is kept
+    await conn.execute("update ingestion_jobs set next_retry_at = null where id = %s", (jid,))
     r = await run_step(conn, FakeEmbedder(), budget_s=240, download=dl(data), ocr=ocr)
     assert r["outcome"] == "completed"
     assert ocr.calls == [1, 2, 3]
@@ -338,14 +340,15 @@ async def test_slow_ocr_yields_within_step_budget(env):
 
     class SlowOcr(FakeOcrClient):
         async def transcribe(self, png, *, page):
-            await asyncio.sleep(10)
+            if page > 1:
+                await asyncio.sleep(60)
             return await super().transcribe(png, page=page)
 
-    result = await run_step(conn, FakeEmbedder(), download=dl(pdf(1, {1})),
-                            ocr=SlowOcr({1: "text"}), budget_s=21)
+    result = await run_step(conn, FakeEmbedder(), download=dl(pdf(2, {1, 2})),
+                            ocr=SlowOcr({1: "text", 2: "more"}), budget_s=26)
     assert result["outcome"] == "yielded"
     assert (await job(conn, jid))[:2] == ("queued", "OCR")
-    assert await ocr_rows(conn, fid) == []
+    assert await ocr_rows(conn, fid) == [1]
 
 
 async def test_page_that_always_hangs_uses_up_attempts_instead_of_yielding_forever(env, monkeypatch):

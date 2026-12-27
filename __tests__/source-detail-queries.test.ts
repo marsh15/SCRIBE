@@ -143,9 +143,9 @@ describe("workspace scoping and 404 semantics", () => {
 describe("OCR summary", () => {
   it("takes the larger of the progress table and OCR block pages", async () => {
     mocks.sql.mockResolvedValueOnce([{ ocr_pages_done: "2", ocr_block_pages: "5", ocr_blocks: "9" }]);
-    expect(await getOcrSummary(WS, "user_1", 7)).toEqual({ pages: 5, blocks: 9 });
-    mocks.sql.mockResolvedValueOnce([{ ocr_pages_done: "4", ocr_block_pages: "0", ocr_blocks: "0" }]);
-    expect(await getOcrSummary(WS, "user_1", 7)).toEqual({ pages: 4, blocks: 0 });
+    expect(await getOcrSummary(WS, "user_1", 7)).toEqual({ pages: 5, blocks: 9, unreadablePages: [] });
+    mocks.sql.mockResolvedValueOnce([{ ocr_pages_done: "4", ocr_block_pages: "0", ocr_blocks: "0", ocr_unreadable_pages: "3,12" }]);
+    expect(await getOcrSummary(WS, "user_1", 7)).toEqual({ pages: 4, blocks: 0, unreadablePages: [3, 12] });
     mocks.sql.mockResolvedValueOnce([]);
     expect(await getOcrSummary(WS, "user_1", 7)).toBeNull();
   });

@@ -19,6 +19,7 @@ const h = vi.hoisted(() => ({
   appUrl: process.env.INGEST_RLS_DATABASE_URL ?? "",
   adminUrl: process.env.INGEST_RLS_ADMIN_URL ?? "",
   contextAfter: "",
+  env: { INGEST_ENGINE: "legacy", INTERNAL_SERVICE_SECRET: undefined as string | undefined },
   queued: null as Harness["queued"],
   lastColumns: [] as string[][],
   deleteBlob: vi.fn(async () => undefined),
@@ -32,7 +33,7 @@ vi.mock("@/lib/auth", () => ({ getUserId: async () => h.user, isNotAuthenticated
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/server", () => ({ after: vi.fn() }));
 vi.mock("@/lib/env", () => ({
-  env: { INGEST_ENGINE: "legacy", INTERNAL_SERVICE_SECRET: undefined },
+  env: h.env,
   requireEnv: () => "blob-token",
 }));
 vi.mock("@/lib/storage/blob", () => ({
@@ -66,7 +67,7 @@ vi.mock("@/lib/db-config", async () => {
 import { getFiles, retrySource, getSourceVersions } from "@/app/files/actions";
 import { getFileWithChunks, getSourceChunks, getSourceHistory, getSourceOverview, getSourceStructure, getSourceVersionsPage } from "@/app/files/[id]/actions";
 import { GET as viewFile } from "@/app/api/files/[id]/view/route";
-import { completeSourceUpload, deleteSource, reserveSourceUpload, runQueuedSourceIntake } from "@/lib/ingestion/source-intake";
+import { completeSourceUpload, deleteSource, recoverTimedOutJobs, reserveSourceUpload, runQueuedSourceIntake } from "@/lib/ingestion/source-intake";
 import { markSourceDue } from "@/lib/ingestion/python-queue";
 import { purgeSoftDeletedSources } from "@/lib/ingestion/source-delete";
 import { scoped } from "@/lib/scoped";
@@ -162,6 +163,27 @@ describe.skipIf(!enabled)("files and ingestion under RLS with a non-owner login"
     expect(admin("select status from ingestion_jobs where file_id = $1", [fileA])[0][0]).toBe("completed");
     expect(admin("select status, attempts from ingestion_jobs where file_id = $1", [fileB])[0]).toEqual(["queued", 0]);
     expect(h.contextAfter).toBe("");
+  });
+
+  it("recovers a job the legacy worker left behind, but never one that a live Python worker holds", async () => {
+    as("user_a", WA);
+    const scope = { userId: "user_a", workspaceId: WA };
+    const timedOut = (lease: string | null) =>
+      admin("update ingestion_jobs set status='processing', attempts=1, started_at=now() - interval '1 hour', lease_expires_at = now() + $2::interval where file_id=$1", [fileA, lease]);
+    const status = () => admin("select status from ingestion_jobs where file_id = $1", [fileA])[0][0];
+    h.env = Object.assign(h.env, { INGEST_ENGINE: "python", INTERNAL_SERVICE_SECRET: "s" });
+    try {
+      timedOut("5 minutes");
+      expect(await recoverTimedOutJobs(scope)).toBe(0);
+      expect(status()).toBe("processing");
+      timedOut(null);
+      expect(await recoverTimedOutJobs(scope)).toBe(1);
+      expect(status()).toBe("queued");
+    } finally {
+      Object.assign(h.env, { INGEST_ENGINE: "legacy", INTERNAL_SERVICE_SECRET: undefined });
+      admin("update ingestion_jobs set status='completed' where file_id = $1", [fileA]);
+      admin("update files set status='ready', processing_error=null where id = $1", [fileA]);
+    }
   });
 
   it("reserves and completes an upload inside the caller's workspace, and queues nothing for a foreign Source id", async () => {

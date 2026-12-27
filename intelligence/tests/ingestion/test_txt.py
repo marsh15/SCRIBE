@@ -68,3 +68,12 @@ def test_spans_always_valid(lines):
             assert b.char_start == prev_end + 2
         prev_end = b.char_end
     assert prev_end == len(text)
+
+
+@pytest.mark.parametrize("encoding", ["utf-16-le", "utf-16-be"])
+def test_utf16_with_a_byte_order_mark_is_decoded(encoding):
+    """Notepad's "Unicode" and Excel's "Unicode Text". Read as latin-1 they became mojibake that no question could match."""
+    data = "\ufeffLe café coûte 5 €".encode(encoding)
+    assert parse(data, TXT).text == "Le café coûte 5 €"
+    csv = parse("\ufeffcity,fee\nZürich,5 €\n".encode(encoding), "text/csv")
+    assert csv.meta["header"][0] == "city" and "Zürich" in csv.text

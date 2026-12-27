@@ -133,7 +133,7 @@ export async function getSourceOverview(sourceId: number): Promise<DetailResult<
     return detail(sourceId, async ({ userId, workspaceId }) => {
         const header = await getSourceHeader(workspaceId, userId, sourceId);
         if (!header) return null;
-        const ocr = (await getOcrSummary(workspaceId, userId, sourceId)) ?? { pages: 0, blocks: 0 };
+        const ocr = (await getOcrSummary(workspaceId, userId, sourceId)) ?? { pages: 0, blocks: 0, unreadablePages: [] };
         return { header, ocr };
     });
 }

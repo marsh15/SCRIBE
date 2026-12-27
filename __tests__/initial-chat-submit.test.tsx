@@ -31,7 +31,6 @@ vi.mock("@/app/chat/actions", () => ({
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "chat-1" }),
-  useSearchParams: () => new URLSearchParams(window.location.search),
   useRouter: () => ({ replace: vi.fn() }),
 }));
 
@@ -46,11 +45,13 @@ vi.mock("react-markdown", () => ({
 }));
 
 import DynamicRagChatbot from "@/app/chat/[id]/page";
+import { saveFirstQuestion } from "@/lib/chat/first-question";
 
 beforeEach(() => {
   chatMocks.sendMessage.mockClear();
   chatMocks.getChatMessages.mockClear();
-  window.history.replaceState(null, "", "/chat/chat-1?q=hello");
+  window.history.replaceState(null, "", "/chat/chat-1");
+  saveFirstQuestion("chat-1", "hello");
   window.matchMedia = vi.fn(() => ({ matches: false })) as unknown as typeof window.matchMedia;
   Element.prototype.scrollIntoView = vi.fn();
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -69,7 +70,7 @@ it("sends the first prompt once when the chat remounts during streaming", async 
     firstRoot.render(<DynamicRagChatbot />);
   });
   expect(chatMocks.sendMessage).toHaveBeenCalledTimes(1);
-  expect(window.location.search).toBe("");
+  expect(chatMocks.sendMessage).toHaveBeenCalledWith({ text: "hello" });
 
   await act(async () => {
     firstRoot.unmount();
@@ -91,7 +92,7 @@ it("sends the first prompt once when the chat remounts during streaming", async 
 });
 
 it("sends one message for one Enter keypress in an existing chat", async () => {
-  window.history.replaceState(null, "", "/chat/chat-1");
+  window.sessionStorage.clear();
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);

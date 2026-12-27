@@ -47,5 +47,7 @@ export async function saveUserTurn(input: {
     .slice(at)
     .reverse()
     .filter((row) => row.role === "user" || row.role === "assistant")
-    .map((row) => ({ id: row.id, role: row.role as "user" | "assistant", parts: textParts(row.parts, row.content) }));
+    .map((row) => ({ id: row.id, role: row.role as "user" | "assistant", parts: textParts(row.parts, row.content) }))
+    // Older builds stored an empty answer when the provider failed after a search. The model API rejects an empty message.
+    .filter((message) => message.parts.some((part) => part.text.trim()));
 }

@@ -322,8 +322,12 @@ export default function DocumentUpload() {
   const handleRetry = async (id: number) => {
     setPendingId("retry", id);
     setMessage(null);
-    const result = await retrySource(id);
-    if (!result.success) setMessage({ type: "error", text: result.error ?? "Could not retry this Source" });
+    try {
+      const result = await retrySource(id);
+      if (!result.success) setMessage({ type: "error", text: result.error ?? "Could not retry this Source" });
+    } catch {
+      setMessage({ type: "error", text: "Could not retry this Source" });
+    }
     await fetchFiles();
     setPendingId("retry", null);
   };

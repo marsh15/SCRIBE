@@ -478,7 +478,7 @@ const ACTION_CASES: Record<string, Record<string, () => Promise<void>>> = {
   "app/chat/actions.ts": {
     getChats: async () => {
       signedOut();
-      expect(await chatActions.getChats()).toEqual([]);
+      expect(await chatActions.getChats()).toEqual({ ok: false, error: expect.any(String) });
     },
     createChat: async () => {
       signedOut();

@@ -38,7 +38,7 @@ const flush = () => act(async () => { await Promise.resolve(); });
 
 beforeEach(() => {
   Object.values(m).forEach((fn) => fn.mockReset());
-  m.getChats.mockResolvedValue([]);
+  m.getChats.mockResolvedValue({ ok: true, data: [] });
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
@@ -118,4 +118,33 @@ it("drops a slow poll response that arrives after a newer one", async () => {
   await flush();
   expect(text()).toContain("Ready");
   expect(text()).not.toContain("Indexing");
+});
+
+it("keeps the last good conversations when a refresh of them fails", async () => {
+  m.getFiles.mockResolvedValue(loaded());
+  m.getChats
+    .mockResolvedValueOnce({ ok: true, data: [{ id: "c1", title: "Refund policy" }] })
+    .mockResolvedValue({ ok: false, error: "Could not load your conversations." });
+  await render();
+  expect(text()).toContain("Refund policy");
+
+  await act(async () => void window.dispatchEvent(new Event("focus")));
+  await flush();
+
+  expect(text()).toContain("Refund policy");
+  expect(text()).toContain("Could not load your conversations.");
+});
+
+it("restores the conversation and says so when its delete fails", async () => {
+  m.getFiles.mockResolvedValue(loaded());
+  m.getChats
+    .mockResolvedValueOnce({ ok: true, data: [{ id: "c1", title: "Refund policy" }] })
+    .mockResolvedValue({ ok: false, error: "Could not load your conversations." });
+  m.deleteChat.mockRejectedValue(new Error("network"));
+  await render();
+
+  await confirmDelete(host.querySelector('button[aria-label*="Refund policy"]')!.getAttribute("aria-label")!);
+
+  expect(text()).toContain("Could not delete");
+  expect(host.querySelector('a[href="/chat/c1"]')).not.toBeNull();
 });
