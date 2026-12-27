@@ -4,6 +4,7 @@ import { resolveWorkspace } from "@/lib/workspace";
 import { internalError } from "@/lib/api-errors";
 import { runQueuedSourceIntake } from "@/lib/ingestion/source-intake";
 import { env } from "@/lib/env";
+import { rateLimitMessage, takeRateLimit } from "@/lib/rate-limit";
 import { fireTick } from "@/lib/ingestion/tick";
 import { markSourceDue } from "@/lib/ingestion/python-queue";
 
@@ -23,6 +24,13 @@ export async function POST(req: Request) {
     const { userId, workspaceId } = await resolveWorkspace();
     const body = (await req.json().catch(() => ({}))) as { sourceId?: unknown };
     const sourceId = parseSourceId(body.sourceId);
+    const wait = await takeRateLimit(userId, "process");
+    if (wait !== null) {
+      return NextResponse.json(
+        { error: rateLimitMessage(wait), code: "rate_limited" },
+        { status: 429, headers: { "retry-after": String(wait) } }
+      );
+    }
     if (env.INGEST_ENGINE === "python") {
       // Leased steps run in the tick chain (T18); answer now instead of holding this request for a whole step.
       if (sourceId) await markSourceDue(workspaceId, sourceId);

@@ -12,7 +12,7 @@ This runbook is the sequencing layer over [neon-rehearsal.md](neon-rehearsal.md)
 |---|---|
 | Production domain | `scribe-marsh.vercel.app`, serving the pre-2.0 build `scribe-9wz4vw60w` (commit `0edddb1`). Auto-assign of production is paused. |
 | Rollback build (1.0.1) | branch `rollback/1.0-compat`, commit `baa1634`. Works on the migrated schema only because migration 0020 is applied. |
-| Migrations to run on production | 0008 through 0020, in journal order, by `scripts/neon-rehearsal/apply.sh` (never `scripts/apply-migrations.sh`, which starts with `DROP SCHEMA public CASCADE`). |
+| Migrations to run on production | 0008 through 0021, in journal order, by `scripts/neon-rehearsal/apply.sh` (never `scripts/apply-migrations.sh`, which starts with `DROP SCHEMA public CASCADE`). |
 | Crons to avoid | 00:00 and 01:00 UTC (05:30 and 06:30 IST). |
 | Flags at cutover | `INGEST_ENGINE=legacy`, `RETRIEVAL_ENGINE=legacy`, `FEATURE_BILLING_ENABLED` off. Flip both to `python` together later, preview first (step 7). |
 
@@ -20,21 +20,50 @@ This runbook is the sequencing layer over [neon-rehearsal.md](neon-rehearsal.md)
 
 - [ ] The rehearsal on a Neon branch copy passed end to end (neon-rehearsal.md phases 1-11) and its results table is filled with a written Go decision.
 - [ ] `INTERNAL_SERVICE_SECRET` and `CRON_SECRET` exist in Vercel for Preview and Production. Configure `VOYAGE_API_KEY` before the Python retrieval smoke test.
-- [ ] Preview has its own database (step 1).
+- [ ] Preview has its own database and Blob store (step 1).
 - [ ] The preview smoke script passed (step 2).
-- [ ] You know the Neon history-retention window (a restore is only possible inside it).
+- [ ] You know the Neon history-retention window (Neon console, Settings -> Postgres). Restoring to `$T0` is only possible inside it. The Free plan keeps **6 hours**, capped at 1 GB of changes, so decide go or rollback within that time.
 
-## Step 1. Give Preview its own database
+## Step 1. Give Preview its own database and file storage
 
-```text
-Vercel -> Project -> Settings -> Environment Variables
-  NEON_DATABASE_URL  (Preview only)  = a NON-production Neon branch, pooled URL
-  Leave the Production value untouched.
+**Look first.** In Vercel -> Project -> Settings -> Environment Variables, note which environments `NEON_DATABASE_URL`, `DATABASE_URL`, `BLOB_READ_WRITE_TOKEN` and the Clerk keys cover. The Python service reads `DATABASE_URL` before `NEON_DATABASE_URL`, so a Preview `DATABASE_URL` that points at production defeats this step. If the Neon integration manages the variable, find out how it sets Preview before editing it.
+
+**Create the branch without user data.** `--schema-only` copies production's tables but no rows, so preview links never expose real documents. (The rehearsal is different: it needs a full copy.) If Neon refuses because of a plan limit, stop; do not upgrade.
+
+```bash
+npx neonctl@latest branches create --project-id "$NEON_PROJECT" --parent <prod branch> --name preview-scribe2 --schema-only
+export PROD_HOST='<prod ep- host>'
+read -rs PREVIEW_URL; export PREVIEW_URL     # paste the new branch's DIRECT (non -pooler) URL; nothing is shown
+host=$(printf '%s' "$PREVIEW_URL" | sed -E 's#^[a-z]+://([^@]*@)?([^/:?]+).*#\2#'); echo "$host"   # must not be the production host
+CONFIRM_HOST="$host" scripts/neon-rehearsal/apply.sh "$PREVIEW_URL"
 ```
 
-Create the preview branch from production (copy-on-write) with `npx neonctl@latest branches create --parent <prod branch> --name preview-scribe2`, run `scripts/neon-rehearsal/apply.sh` on it exactly as in neon-rehearsal.md phase 3, and use its pooled connection string.
+Go on only if it printed `all 14 files applied`. `--register-journal` does not check that the migrations ran, so running it after a failure would record them as applied.
 
-**STOP: verify.** In the Vercel UI, the Preview and Production `NEON_DATABASE_URL` hosts (`ep-...`) are different. Redeploy a preview and open `/api/health`; then `psql "$PREVIEW_URL" -c "select count(*) from workspaces"` returns a number (the 2.0 schema is there) while the same query on production still fails (no `workspaces` table). If they are the same host, stop.
+```bash
+psql "$PREVIEW_URL" -X -f scripts/neon-rehearsal/postcheck.sql      # sections 1-6b meet their EXPECT lines; user counts are 0
+CONFIRM_HOST="$host" scripts/neon-rehearsal/apply.sh "$PREVIEW_URL" --register-journal
+```
+
+**Set the Preview variables.** Leave every Production value untouched. Where one entry covers both environments, take Preview off that entry (do not delete it), then add a Preview-only one.
+
+```text
+NEON_DATABASE_URL      (Preview only)  = the new branch's POOLED URL
+DATABASE_URL           no Preview value, or the same branch
+BLOB_READ_WRITE_TOKEN  (Preview only)  = the token of a separate Blob store (Preview code can delete files)
+Clerk keys             (Preview only)  = development keys (pk_test_..., sk_test_...)
+INGEST_ENGINE, RETRIEVAL_ENGINE        = legacy for now; both change together in step 2
+```
+
+Redeploy a preview: variables only reach new deployments. **Older preview deployments keep the old database and Blob token**, so do not open them.
+
+**STOP: verify.** In Vercel, the Preview and Production database hosts (`ep-...`) and Blob tokens differ. `/api/health` on the new preview says `"db":"connected"`; that only proves *a* database answers, so also sign in with a test account, send one chat message, and check that it landed in the new branch:
+
+```bash
+psql "$PREVIEW_URL" -X -c "select (select count(*) from workspaces) as workspaces, (select count(*) from chats) as chats"   # both at least 1
+```
+
+If the hosts match or the counts stay 0, stop and do not open more previews.
 
 ## Step 2. Preview smoke (ingest, retrieve, cite, update, delete)
 
@@ -54,8 +83,11 @@ Also run the manual parts of [T02-verification.md](T02-verification.md) steps 1-
 ## Step 3. Prepare the rollback build (no traffic)
 
 ```bash
-git worktree add ../scribe-1.0.1 rollback/1.0-compat
+git worktree list                           # is rollback/1.0-compat already checked out somewhere?
+git worktree add ../scribe-1.0.1 rollback/1.0-compat   # only if it is not; otherwise use the listed folder below
 cd ../scribe-1.0.1 && npm ci
+git log --oneline -1                        # must be baa1634
+vercel link --project scribe                # a new worktree is not linked; without this, deploy may offer to create a new project
 vercel deploy --prod --skip-domain          # builds a production-target deployment WITHOUT assigning the domain
 ```
 
@@ -81,10 +113,10 @@ The window between migration 0008 committing and 0020 committing is the only tim
 node scripts/neon-rehearsal/check-journal.mjs .                           # offline; must report no problems
 psql "$PROD_URL" -X -f scripts/neon-rehearsal/precheck.sql | tee precheck-prod.txt   # compare with the branch rehearsal
 PROD_HOST="<prod ep- host>" ALLOW_PROD=1 CONFIRM_HOST="<prod ep- host>" scripts/neon-rehearsal/apply.sh "$PROD_URL"   # PROD_URL = the DIRECT (non -pooler) URL
-vercel promote <2.0 deployment url>                                       # immediately after apply.sh prints "all 13 files applied"
+vercel promote <2.0 deployment url>                                       # immediately after apply.sh prints "all 14 files applied"
 ```
 
-If `apply.sh` fails on a file, do **not** debug live. Files 0008-0013 failing leaves 1.0 broken: go straight to Rollback (code-only is not enough, see below). If 0013 committed and the failure is in 0014-0019, applying 0020 alone revives 1.0 (command in neon-rehearsal.md phase 12 step 3); still roll back or fix on a branch.
+If `apply.sh` fails on a file, do **not** debug live. Files 0008-0013 failing leaves 1.0 broken: go straight to Rollback (code-only is not enough, see below). If 0013 committed and the failure is in 0014-0019, applying 0020 alone revives 1.0 (command in neon-rehearsal.md phase 12 step 3); still roll back or fix on a branch. If only 0021 failed, do **not** promote 2.0 (chat, compare and uploads need its `rate_limits` table): use Rollback A, which keeps the data.
 
 **STOP: verify (within 2 minutes).**
 
@@ -150,8 +182,19 @@ npx neonctl@latest branches restore <prod branch> "^self@$T0" --project-id "$NEO
 psql "$PROD_URL" -X -f scripts/neon-rehearsal/precheck.sql     # section 4 shows no 2.0 objects again
 ```
 
-If `T0` is outside the retention window, restore from the `pre-scribe2-<date>` branch instead. **STOP: verify** that sign-in, chats and files work on the old build, and tell affected users that anything written after `T0` is gone.
+If `T0` is outside the retention window, restore from the step 4 branch instead of the `^self@$T0` command:
+
+```bash
+npx neonctl@latest branches restore <prod branch> "pre-scribe2-<date>" --project-id "$NEON_PROJECT" --preserve-under-name "prod-before-restore"
+```
+
+What a restore does to the branches (Neon docs, not rehearsed on production):
+
+- Every child branch of production moves under `prod-before-restore`, which cannot be deleted while it has children.
+- The fallback command also makes production a **child** of `pre-scribe2-<date>`. Scheduled backups on production may stop, and `pre-scribe2-<date>` cannot be deleted while production depends on it. Restoring to `^self@$T0` avoids this, so prefer it while it is possible.
+
+**STOP: verify** that sign-in, chats and files work on the old build, and tell affected users that anything written after `T0` is gone.
 
 ## After it is stable
 
-Delete the rehearsal and preview branches you no longer need (`neonctl branches delete`), keep `pre-scribe2-<date>` for the retention window, record the actual deployment SHA, flags, role and migration journal in the release record linked from `completion-plan.md`, and fill the results table in neon-rehearsal.md phase 11.
+Delete the rehearsal and preview branches you no longer need (`neonctl branches delete`), keep `pre-scribe2-<date>` until you are sure you will not roll back (once `T0` leaves the retention window it is the only way back to the old data), record the actual deployment SHA, flags, role and migration journal in the release record linked from `completion-plan.md`, and fill the results table in neon-rehearsal.md phase 11.

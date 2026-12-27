@@ -148,6 +148,13 @@
       "when": 1784937600000,
       "tag": "0020_legacy_workspace_default",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1785024000000,
+      "tag": "0021_rate_limits",
+      "breakpoints": true
     }
   ]
 }

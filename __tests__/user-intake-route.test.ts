@@ -16,6 +16,7 @@ vi.mock("@/lib/auth", () => ({
   isNotAuthenticatedError: (error: unknown) =>
     error instanceof Error && error.message === "not_authenticated",
 }));
+vi.mock("@/lib/rate-limit", () => ({ takeRateLimit: async () => null, rateLimitMessage: () => "" }));
 vi.mock("@/lib/ingestion/source-intake", () => ({ runQueuedSourceIntake }));
 
 import { POST } from "@/app/api/sources/process-now/route";

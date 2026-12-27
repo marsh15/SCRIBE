@@ -16,6 +16,7 @@ vi.mock("next/server", async () => {
   const actual = await vi.importActual<typeof import("next/server")>("next/server");
   return { ...actual, after: (cb: () => Promise<void>) => void mocks.afterCallbacks.push(cb) };
 });
+vi.mock("@/lib/rate-limit", () => ({ takeRateLimit: async () => null, rateLimitMessage: () => "" }));
 vi.mock("@/lib/env", () => ({ env: mocks.env, requireEnv: () => "x" }));
 vi.mock("@/lib/auth", () => ({
   getUserId: mocks.getUserId,

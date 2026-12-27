@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getUserId, isNotAuthenticatedError } from "@/lib/auth";
+import { rateLimitMessage, takeRateLimit } from "@/lib/rate-limit";
 import { env } from "@/lib/env";
 import { SourceIntakeError } from "@/lib/ingestion/source-intake-policy";
 import { reserveSourceVersion } from "@/lib/ingestion/source-versions";
@@ -27,6 +28,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       return NextResponse.json(
         { error: "Versioned uploads need the Python indexer (INGEST_ENGINE=python).", code: "engine_unsupported" },
         { status: 409 }
+      );
+    }
+    const wait = await takeRateLimit(userId, "upload");
+    if (wait !== null) {
+      return NextResponse.json(
+        { error: rateLimitMessage(wait), code: "rate_limited" },
+        { status: 429, headers: { "retry-after": String(wait) } }
       );
     }
     const metadata = await req.json();

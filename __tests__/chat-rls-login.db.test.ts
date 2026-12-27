@@ -42,6 +42,7 @@ vi.mock("@/lib/db-config", async () => {
 import { getChats, getChatMessages, createChat, deleteChat } from "@/app/chat/actions";
 import { saveUserTurn } from "@/lib/chat/save-turn";
 import { isSupersededSubscriptionEvent } from "@/lib/billing/store";
+import { RATE_LIMITS, takeRateLimit } from "@/lib/rate-limit";
 import { scoped } from "@/lib/scoped";
 import { completeRagTrace, getLatestRagTraceView, recordRagEvaluation, recordRagTrace } from "@/lib/rag-observability";
 import { db } from "@/lib/db-config";
@@ -132,6 +133,19 @@ describe.skipIf(!enabled)("chat lifecycle under RLS with a non-owner login", () 
     const superseded = (createdAt: number, subscriptionId = "sub_order") => isSupersededSubscriptionEvent({ subscriptionId, createdAt });
     expect([await superseded(100), await superseded(200), await superseded(300), await superseded(100, "sub_other")]).toEqual([true, false, false, false]);
     run("delete from payment_events where event_id = 'order-1'", [], true);
+  }, 60_000);
+
+  it("limits requests per user and action, and starts again in a new window", async () => {
+    const setCount = (count: number, start = "window_start") => run(`update rate_limits set count = $1, window_start = ${start} where user_id = 'user_a' and action = 'compare'`, [count], true);
+    expect(await takeRateLimit("user_a", "compare")).toBeNull();
+    expect(run("select count(*) from rate_limits where user_id = 'user_a'", [], true)).toEqual([[2]]);
+    setCount(RATE_LIMITS.compare[1][1]);
+    expect(await takeRateLimit("user_a", "compare")).toBeGreaterThan(0);
+    expect(await takeRateLimit("user_b", "compare")).toBeNull();
+    expect(await takeRateLimit("user_a", "chat")).toBeNull();
+    setCount(10_000, "window_start - interval '2 days'");
+    expect(await takeRateLimit("user_a", "compare")).toBeNull();
+    run("delete from rate_limits where user_id in ('user_a','user_b')", [], true);
   }, 60_000);
 
   it("rolls back failed batches and does not leak context", async () => {

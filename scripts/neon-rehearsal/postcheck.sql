@@ -9,7 +9,7 @@ SELECT t AS missing_table FROM unnest(ARRAY['workspaces','workspace_members','so
   'embedding_profiles','index_profiles','retrieval_profiles','index_generations','active_indexes','document_blocks',
   'chunks','chunk_source_spans','chunk_embeddings_1536','chunk_embeddings_3072','retrieval_traces',
   'retrieval_candidates','evidence_bundles','evidence_items','claim_verifications','eval_runs','eval_results',
-  'source_version_ocr_pages']) AS t
+  'source_version_ocr_pages','rate_limits']) AS t
 WHERE to_regclass('public.' || t) IS NULL;
 
 \echo '== 2. seeds (EXPECT retrieval_profiles = 5 and a legacy-v1 index profile)'
