@@ -144,13 +144,16 @@ async def _explain(conn, mode, seeded, v, source_filter=False):
 
 
 async def test_explain_exact_never_uses_hnsw_ann_can(conn, seeded):
-    """On a tiny table the planner prefers btree/seq paths. Inside a rolled-back transaction we remove
+    """The database has no vector index (ADR-0013), but the ann form must be able to use one when it comes back. On a tiny
+    table the planner prefers btree/seq paths. Inside a rolled-back transaction we build the index, remove
     the competing access paths (workspace btree, pkey) and disable seq/bitmap scans, which is the
     situation of a large table. The ann form must then pick HNSW; the exact form must not, even so."""
     v = await qvec("annual leave")
     for with_filter in (False, True):
         try:
             async with conn.transaction():
+                await conn.execute("create index chunk_embeddings_1536_hnsw on chunk_embeddings_1536 "
+                                   "using hnsw (embedding vector_cosine_ops)")
                 await conn.execute("drop index chunk_embeddings_1536_workspace_id_index")
                 await conn.execute("alter table chunk_embeddings_1536 drop constraint chunk_embeddings_1536_pkey")
                 await conn.execute("select set_config('enable_seqscan','off',true), "

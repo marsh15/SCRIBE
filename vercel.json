@@ -1,7 +1,8 @@
 {
   "git": {
     "deploymentEnabled": {
-      "portfolio-finish": false
+      "portfolio-finish": false,
+      "scribe2/local-stack": false
     }
   },
   "crons": [

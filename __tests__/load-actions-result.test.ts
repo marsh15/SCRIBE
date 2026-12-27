@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ resolveWorkspace: vi.fn(), batch: vi.fn() }));
+const mocks = vi.hoisted(() => ({ resolveWorkspace: vi.fn(), batch: vi.fn(), findMany: vi.fn(() => ({})) }));
 
 vi.mock("@/lib/env", () => ({ env: { INGEST_ENGINE: "node" } }));
 vi.mock("@/lib/db-config", () => ({
   db: {
     select: () => ({ from: () => ({ innerJoin: () => ({ where: () => ({ orderBy: () => ({}) }) }) }) }),
-    query: { files: { findMany: () => ({}) } },
+    query: { files: { findMany: mocks.findMany } },
   },
 }));
 vi.mock("@/lib/scoped", () => ({ scoped: () => ({ batch: mocks.batch }) }));
@@ -36,6 +36,16 @@ describe("load actions report failure instead of an empty list", () => {
 
     mocks.batch.mockRejectedValueOnce(new Error("db down"));
     expect(await getFiles()).toEqual({ ok: false, error: "Could not load your sources." });
+  });
+
+  it("getFiles: asks for what the rows show, never for the text or the bytes of every document", async () => {
+    mocks.batch.mockResolvedValueOnce([[]]);
+    await getFiles();
+    const [{ columns }] = mocks.findMany.mock.calls.at(-1) as unknown as [{ columns: Record<string, boolean> }];
+    expect(Object.values(columns).every(Boolean)).toBe(true);
+    expect(columns).toMatchObject({ id: true, name: true, status: true });
+    expect(Object.keys(columns)).not.toEqual(expect.arrayContaining(["extractedText"]));
+    expect(Object.keys(columns)).not.toEqual(expect.arrayContaining(["fileData"]));
   });
 
   it("getFiles: a failed session lookup is a failure, still going through resolveWorkspace", async () => {

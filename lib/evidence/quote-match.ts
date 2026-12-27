@@ -28,10 +28,6 @@ function normalize(text: string): { norm: string; map: number[] } {
   return { norm, map };
 }
 
-export function normalizeForMatch(text: string): string {
-  return normalize(text).norm;
-}
-
 export type TextRange = { start: number; end: number }; // [start, end) in the ORIGINAL text
 
 /** First occurrence of `quote` in `text`, ignoring whitespace differences and letter case. Null if absent/blank. */
@@ -74,30 +70,34 @@ export function findQuoteInTextItems(items: readonly PdfTextItem[], quote: strin
   return hit;
 }
 
-/** Range of data row `rowNumber` (1-based, header excluded, blank records skipped) in CSV text; quotes may span lines. */
-export function findCsvRowRange(text: string, rowNumber: number): TextRange | null {
-  if (!Number.isInteger(rowNumber) || rowNumber < 1) return null;
-  let i = 0;
-  let seen = 0; // non-blank records seen so far; the first is the header
-  const n = text.length;
-  if (text.charCodeAt(0) === 0xfeff) i = 1;
-  while (i < n) {
-    const start = i;
-    let inQuotes = false;
-    let blank = true;
-    while (i < n) {
-      const c = text[i];
-      if (c === '"') inQuotes = !inQuotes;
-      else if (!inQuotes && (c === "\n" || c === "\r")) break;
-      if (!WS.test(c)) blank = false;
-      i++;
-    }
-    const end = i;
-    if (text[i] === "\r" && text[i + 1] === "\n") i += 2;
-    else i++;
-    if (blank) continue;
-    seen++;
-    if (seen - 1 === rowNumber) return { start, end };
+/** Range of the lines `first` to `last` (from 1, both included) without the last line break, or null when there are none. */
+export function findLineRange(text: string, first: number, last: number): TextRange | null {
+  if (!Number.isInteger(first) || !Number.isInteger(last) || first < 1 || last < first) return null;
+  const breaks = /\r\n|\r|\n/g;
+  let line = 1;
+  let start = first === 1 ? 0 : -1;
+  for (let found = breaks.exec(text); found; found = breaks.exec(text)) {
+    if (line === last) return { start, end: found.index };
+    line += 1;
+    if (line === first) start = found.index + found[0].length;
   }
-  return null;
+  return start >= 0 && start < text.length ? { start, end: text.length } : null;
+}
+
+/**
+ * Splits a stored text file into [before, passage, after]. The lines that the passage was read from decide where it is: the
+ * quote alone could match an earlier copy of the same words, and it is not in the file word for word when it comes from a
+ * list, a table or a CSV row. Inside those lines the exact words are marked where they can be found.
+ */
+export function splitAtPassage(
+  text: string,
+  quote: string,
+  lines: { first: number; last: number } | null,
+): [string, string, string] | null {
+  const range = lines && findLineRange(text, lines.first, lines.last);
+  if (!range) return splitAroundQuote(text, quote);
+  const exact = findQuoteRange(text.slice(range.start, range.end), quote);
+  const start = range.start + (exact?.start ?? 0);
+  const end = exact ? range.start + exact.end : range.end;
+  return [text.slice(0, start), text.slice(start, end), text.slice(end)];
 }

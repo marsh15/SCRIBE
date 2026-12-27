@@ -1,8 +1,8 @@
 """Run the Python service's cross-workspace tests with the app connected as a REAL non-owner login.
 
 Creates a throwaway database and a login role that is a member of scribe_app (NOSUPERUSER, NOBYPASSRLS), applies the
-schema and migrations with the admin URL, then runs the service's endpoint suites (IDOR, adversarial documents, log canary, evidence, ingest, verify, retrieve, compare) with APP_DATABASE_URL_TEST set
-to that login. The fixtures still seed and inspect with the admin URL (DATABASE_URL_TEST); only the service under test
+schema and migrations with the admin URL, then runs the suites below (IDOR, adversarial documents, log canary, evidence,
+ingestion steps, verify, retrieve, compare) with APP_DATABASE_URL_TEST set to that login. The fixtures still seed and inspect with the admin URL (DATABASE_URL_TEST); only the service under test
 loses its superuser. Everything is dropped afterwards. Local PostgreSQL test databases only.
 
   uv run --project intelligence python scripts/test-python-rls.py postgresql://scribe:scribe@localhost:54329/<db containing test>
@@ -22,7 +22,7 @@ from psycopg import sql
 
 SUITES = [
     "tests/security/test_idor_python.py", "tests/security/test_adversarial_documents.py", "tests/security/test_logs_canary.py",
-    "tests/integration/test_evidence_open.py", "tests/integration/test_ingest_endpoint.py", "tests/integration/test_verify.py",
+    "tests/integration/test_evidence_open.py", "tests/integration/test_ingest_steps.py", "tests/integration/test_verify.py",
     "tests/retrieval/test_retrieve_endpoint.py", "tests/retrieval/test_compare.py",
 ]
 

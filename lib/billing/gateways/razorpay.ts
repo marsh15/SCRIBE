@@ -3,6 +3,7 @@ import { billingCustomers } from "@/lib/db-schema";
 import { eq } from "drizzle-orm";
 import { upsertGatewayCustomerId } from "@/lib/billing/store";
 import { resolveBillingPortalUrl } from "@/lib/billing/portal";
+import { requireEnv } from "@/lib/env";
 
 type RazorpayOrderInput = {
   userId: string;
@@ -17,10 +18,7 @@ type RazorpayOrderInput = {
 const RAZORPAY_API = "https://api.razorpay.com/v1";
 
 function razorpayCreds() {
-  const keyId = process.env.RAZORPAY_KEY_ID;
-  const keySecret = process.env.RAZORPAY_KEY_SECRET;
-  if (!keyId || !keySecret) throw new Error("Missing Razorpay credentials");
-  return { keyId, keySecret };
+  return { keyId: requireEnv("RAZORPAY_KEY_ID"), keySecret: requireEnv("RAZORPAY_KEY_SECRET") };
 }
 
 function authHeader() {

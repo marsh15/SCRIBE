@@ -2,6 +2,7 @@ import { after, NextResponse } from "next/server";
 import { isNotAuthenticatedError } from "@/lib/auth";
 import { resolveWorkspace } from "@/lib/workspace";
 import { internalError } from "@/lib/api-errors";
+import { finishStoredUploads } from "@/lib/ingestion/finish-uploads";
 import { runQueuedSourceIntake } from "@/lib/ingestion/source-intake";
 import { env } from "@/lib/env";
 import { rateLimitMessage, takeRateLimit } from "@/lib/rate-limit";
@@ -31,6 +32,7 @@ export async function POST(req: Request) {
         { status: 429, headers: { "retry-after": String(wait) } }
       );
     }
+    if (sourceId) await finishStoredUploads({ userId, workspaceId, sourceId });
     if (env.INGEST_ENGINE === "python") {
       // Leased steps run in the tick chain (T18); answer now instead of holding this request for a whole step.
       if (sourceId) await markSourceDue(workspaceId, sourceId);

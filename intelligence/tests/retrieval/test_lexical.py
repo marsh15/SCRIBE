@@ -144,6 +144,6 @@ async def test_source_ids_filter(conn, seeded):
 def test_sql_uses_one_score_expression_and_filters_before_limit():
     sql = lexical_sql(True)
     assert "greatest(" in sql and sql.index("g.status = 'ACTIVE'") < sql.index("limit") \
-        and sql.index("c.workspace_id = %(w)s") < sql.index("limit") and "deleted_at is null" in sql
+        and sql.index("c.workspace_id = (select %(w)s::uuid)") < sql.index("limit") and "deleted_at is null" in sql
     assert "ts_rank_cd(c.fts_en" in sql and "ts_rank_cd('{0.4,0.4,0.4,0.4}'::float4[], c.fts_simple" in sql
     assert "ilike" not in sql.lower() and "trgm" not in sql.lower()

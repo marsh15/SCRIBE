@@ -25,6 +25,7 @@ import psycopg
 
 from .dense import DenseMode, DenseResult, dense_search, legacy_dense_search
 from .lexical import DEFAULT_LEXICAL_MODE, LexicalMode, lexical_search
+from .queries import WORKSPACE
 from .types import Candidate, SpanRef
 
 EmbedFuture = Awaitable[Sequence[float]]
@@ -91,11 +92,11 @@ async def hydrate_spans(conn: psycopg.AsyncConnection, workspace_id: str, *lists
     if not ids:
         return
     cur = await conn.execute(
-        """select s.chunk_id, b.id, b.block_index, coalesce(s.char_start, 0), coalesce(s.char_end, length(b.text)),
+        f"""select s.chunk_id, b.id, b.block_index, coalesce(s.char_start, 0), coalesce(s.char_end, length(b.text)),
                   coalesce(s.page, b.page), coalesce(s.bbox, b.bbox), b.ocr, b.row_number
            from chunk_source_spans s
-           join document_blocks b on b.id = s.block_id and b.workspace_id = %(w)s
-           where s.chunk_id = any(%(ids)s) and s.workspace_id = %(w)s
+           join document_blocks b on b.id = s.block_id and b.workspace_id = {WORKSPACE}
+           where s.chunk_id = any(%(ids)s) and s.workspace_id = {WORKSPACE}
            order by s.chunk_id, b.block_index, s.char_start""",
         {"w": str(workspace_id), "ids": ids})
     by_chunk: dict[uuid.UUID, list[SpanRef]] = {}

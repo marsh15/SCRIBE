@@ -217,3 +217,84 @@ async def test_unsupported_format_is_permanent(env):
     v = await register_version(conn, wid, fid, b"x", "image/png")
     r = await build_generation(conn, wid, fid, v, b"x", "image/png", FakeEmbedder())
     assert (r.status, r.error_code, r.retryable) == ("FAILED", "UNSUPPORTED_FORMAT", False)
+
+
+async def _stored(conn, version):
+    return [r[0] for r in await (await conn.execute(
+        "select text from document_blocks where source_version_id=%s order by block_index", (version.id,))).fetchall()]
+
+
+async def test_a_retry_after_an_upgrade_replaces_what_the_old_release_read(env):
+    """The first attempt stored its blocks and then failed. The next release reads the file differently: the retry ended with
+    "stored blocks disagree with the parse of the same bytes", for good."""
+    conn, wid, fid = env
+    data = b"# T\n\nOne sentence.\n\nAnother one.\n"
+    v = await register_version(conn, wid, fid, data, MD)
+    profile = await load_index_profile(conn)
+    gen, _ = await ensure_generation(conn, wid, fid, v.id, profile)
+    parsed = parse_for_index(data, MD, "x.md")
+    for old_reading in (b"# T\n\nOne sentence. Another one.\n", b"# T\n\nOne sen- tence.\n\nAnother one.\n"):  # fewer blocks, other text
+        old = parse_for_index(old_reading, MD, "x.md")
+        await persist_chunks(conn, wid, fid, v.id, gen, old, chunk_document(old))
+        assert await _stored(conn, v) == [b.text for b in old.blocks]
+        await persist_chunks(conn, wid, fid, v.id, gen, parsed, chunk_document(parsed))
+        assert await _stored(conn, v) == [b.text for b in parsed.blocks]
+        mixed = await one(conn, "select count(*) from chunk_source_spans s join chunks c on c.id = s.chunk_id join document_blocks b on "
+                          "b.id = s.block_id where c.generation_id = %s and position(substr(b.text, s.char_start + 1, "
+                          "s.char_end - s.char_start) in c.content) = 0", gen)
+        assert mixed[0] == 0  # every span points at the text of its chunk
+    res = await build_generation(conn, wid, fid, v, data, MD, FakeEmbedder())
+    assert res.status == "ACTIVE"
+
+
+async def test_blocks_that_another_index_uses_are_never_replaced(env):
+    conn, wid, fid = env
+    data = b"# T\n\nOne sentence.\n\nAnother one.\n"
+    v = await register_version(conn, wid, fid, data, MD)
+    assert (await build_generation(conn, wid, fid, v, data, MD, FakeEmbedder())).status == "ACTIVE"
+    before = await _stored(conn, v)
+    other = await one(conn, "insert into index_generations(source_id, source_version_id, index_profile_id, workspace_id) select %s, %s, id, %s "
+                      "from index_profiles where name <> 'structural-v1' limit 1 returning id", fid, v.id, wid)
+    new = parse_for_index(b"# T\n\nRead differently now.\n", MD, "x.md")
+    with pytest.raises(IndexerError) as info:
+        await persist_chunks(conn, wid, fid, v.id, other[0], new, chunk_document(new))
+    assert info.value.code == "INVALID_DOCUMENT" and "add the file again" in info.value.message
+    assert await _stored(conn, v) == before
+
+
+async def test_what_could_not_be_read_is_stored_with_the_index(env):
+    conn, wid, fid = env
+    rows = b"id,v\n" + b"".join(b"%d,x%d\n" % (i, i) for i in range(5003))
+    doc = parse_for_index(rows, "text/csv", "big.csv")
+    v = await register_version(conn, wid, fid, rows, "text/csv")
+    gen, _ = await ensure_generation(conn, wid, fid, v.id, await load_index_profile(conn))
+    few = [b for b in doc.blocks if b.row_number <= 3]  # the warning is what matters here, not 5,000 inserts
+    doc.blocks = few
+    await persist_chunks(conn, wid, fid, v.id, gen, doc, chunk_document(doc))
+    assert (await one(conn, "select warnings from index_generations where id=%s", gen))[0] == ["CSV_ROWS_TRUNCATED:3"]
+
+
+async def test_a_long_document_is_stored_in_batches(env, monkeypatch):
+    """One statement for each block, chunk and span took a minute for a CSV of 5,000 rows, all of it waiting for the network."""
+    conn, wid, fid = env
+    statements = 0
+    execute = type(conn).execute
+
+    async def counting(self, *args, **kwargs):
+        nonlocal statements
+        statements += 1
+        return await execute(self, *args, **kwargs)
+
+    counts = []
+    for rows in (20, 400):
+        data = b"id,note\n" + b"".join(b"%d,note number %d of this file\n" % (i, i) for i in range(rows))
+        doc = parse_for_index(data, "text/csv", "x.csv")
+        v = await register_version(conn, wid, fid, data, "text/csv")
+        gen, _ = await ensure_generation(conn, wid, fid, v.id, await load_index_profile(conn))
+        monkeypatch.setattr(type(conn), "execute", counting)
+        statements = 0
+        await persist_chunks(conn, wid, fid, v.id, gen, doc, chunk_document(doc))
+        counts.append(statements)
+        monkeypatch.undo()
+        assert len(await _stored(conn, v)) == rows
+    assert counts[0] == counts[1] < 12, counts

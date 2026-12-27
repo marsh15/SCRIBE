@@ -45,8 +45,6 @@ export function toPage<T>(rows: T[], window: PageWindow): Page<T> {
   return { items, limit: window.limit, offset: window.offset, nextOffset: hasMore ? window.offset + window.limit : null };
 }
 
-export const emptyPage = <T,>(window: PageWindow): Page<T> => ({ items: [], limit: window.limit, offset: window.offset, nextOffset: null });
-
 export function isValidSourceId(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value > 0;
 }
@@ -115,8 +113,9 @@ export function describePages(spans: SpanView[]): string | null {
   return lo === hi ? `p. ${lo}` : `pp. ${lo}-${hi}`;
 }
 
-export function describeSpan(span: SpanView): string {
-  const where = span.page === null ? "page unavailable" : `p. ${span.page}`;
-  const range = span.charStart === null || span.charEnd === null ? "" : `, chars ${span.charStart}-${span.charEnd}`;
-  return `${where}${range}`;
+/** `paged` is false for formats without pages, where a missing page says nothing. */
+export function describeSpan(span: SpanView, paged = true): string {
+  const where = span.page !== null ? `p. ${span.page}` : paged ? "page unavailable" : null;
+  const range = span.charStart === null || span.charEnd === null ? null : `chars ${span.charStart}-${span.charEnd}`;
+  return [where, range].filter(Boolean).join(", ");
 }

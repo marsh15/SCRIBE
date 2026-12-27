@@ -5,7 +5,7 @@ scribe_intel.retrieval.profiles.ALL_PROFILES is written by profiles.upsert_profi
 outside the tests called. On a migrated database those profiles were missing, so retrieval traces for
 them got profile_id NULL.
 
-When to run: once after migrations 0008..0020 are applied to a database, as the OWNER/migration role
+When to run: once after the migrations are applied to a database, as the OWNER/migration role
 (DATABASE_URL_OWNER). It is idempotent: a rerun inserts nothing and only verifies the stored rows. The
 runtime role (scribe_app) has SELECT only on retrieval_profiles (drizzle/0013), so it cannot run this.
 

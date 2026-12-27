@@ -6,9 +6,10 @@ Start with the [project README](../README.md). The files below are grouped by wh
 
 | File | Contents |
 |---|---|
+| [`scribe2/WALKTHROUGH.md`](scribe2/WALKTHROUGH.md) | Start here to work on the code: one upload and one question followed through the real files, the rules that must not break, what happens on failure, how to extend it |
 | [`scribe2/ARCHITECTURE.md`](scribe2/ARCHITECTURE.md) | Components, runtime topology, data model, ingestion step machine, query path, evidence flow, RLS state, deployment |
 | [`scribe2/DESIGN.md`](scribe2/DESIGN.md) | Decisions D1-D22, data model, invariants INV-1 to INV-16, edge-case table, schedule. Source of truth when code and docs disagree |
-| [`adr/`](adr/) | Twelve architecture decision records (0001-0012) |
+| [`adr/`](adr/) | Thirteen architecture decision records (0001-0013) |
 | [`../CONTEXT.md`](../CONTEXT.md) | Domain glossary: Source, workspace, source version, index generation, evidence bundle, answerability |
 | [`scribe2/threat-model.md`](scribe2/threat-model.md) | Assets, trust boundaries, mitigations with the tests that hold them, residual risks |
 | [`scribe2/release-rules.md`](scribe2/release-rules.md) | Retrieval regression gate: rules, limits, how to arm it |
@@ -21,11 +22,12 @@ Start with the [project README](../README.md). The files below are grouped by wh
 
 | File | Contents |
 |---|---|
-| [`scribe2/local-journey.md`](scribe2/local-journey.md) | What runs locally without Clerk, Blob or Gemini keys, the one reproducible configuration, what each result proves, and what still needs real credentials |
+| [`scribe2/local-journey.md`](scribe2/local-journey.md) | Run the whole product locally without accounts or keys, what is real and what is replaced, the end-to-end tests, and what still needs the real services |
 | [`scribe2/completion-plan.md`](scribe2/completion-plan.md) | Remaining milestones, completed local changes and the evidence still needed to finish Scribe 2.0 |
 | [`scribe2/archive/HANDOVER.md`](scribe2/archive/HANDOVER.md) | Implementation history and the production migration incident |
 | [`scribe2/T02-verification.md`](scribe2/T02-verification.md) | Vercel preview deploy checklist (not yet run) |
 | [`scribe2/demo-script.md`](scribe2/demo-script.md) | 15-scene demo plan and what must be verified live first |
+| [`demo/README.md`](demo/README.md) | The recording in the README (`demo.gif`, `demo.mp4`): what is real in it, and how to record it again |
 | [`scribe2/summary-bullets.md`](scribe2/summary-bullets.md) | Factual summary bullets with their evidence; what may and may not be claimed |
 
 ## Benchmarks and measurements
@@ -47,9 +49,8 @@ Start with the [project README](../README.md). The files below are grouped by wh
 | [`scribe2/fresh-clone-check.md`](scribe2/fresh-clone-check.md) | Record of a fresh-clone check at commit `63fa5bf` |
 | [`scribe2/BASELINE_1.0.md`](scribe2/BASELINE_1.0.md) | Scribe 1.0 behaviour as read from the code before 2.0 work, with file and line references |
 
-## Background on the original (1.0 / legacy-engine) pipeline and demo
+## Background on the original (1.0 / legacy-engine) pipeline
 
 | File | Contents |
 |---|---|
 | [`PROJECT_WORKING_EXPLAINED.md`](PROJECT_WORKING_EXPLAINED.md) | Conceptual walkthrough of source intake, chunking, embeddings, chat and the inspector, as the legacy engine works |
-| [`demo/demo.mp4`](demo/demo.mp4), [`demo.gif`](demo/demo.gif) | 22-second animated walkthrough (GIF is the silent version embedded in the README) of the version-conflict example (poster `demo/demo-poster.jpg`). Built from the app's UI strings and styles and the fixture PDFs; not a recording of a running deployment. [`demo/launch-video-plan.md`](demo/launch-video-plan.md) is its storyboard and [`demo/share-copy.txt`](demo/share-copy.txt) the share caption |

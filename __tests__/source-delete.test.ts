@@ -20,7 +20,6 @@ vi.mock("@/lib/workspace", () => ({
 }));
 vi.mock("@/lib/billing/usage", () => ({ getUsageSummary: vi.fn(), recordUsageEvent: vi.fn() }));
 vi.mock("@/lib/uploads/limits", () => ({ getUserMaxUploadBytes: vi.fn() }));
-vi.mock("@/lib/ingestion/python-engine", () => ({ ingestSourceViaPython: vi.fn(), PermanentIngestError: class extends Error {} }));
 vi.mock("@/lib/ingestion/extract", () => ({ extractTextFromBuffer: vi.fn() }));
 vi.mock("@/lib/chunking", () => ({ chunkContent: vi.fn() }));
 vi.mock("@/lib/embeddings", () => ({ generateEmbeddings: vi.fn() }));

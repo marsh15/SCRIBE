@@ -1,3 +1,5 @@
+import type { SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The claim is two single statements whose atomicity Postgres guarantees (an INSERT ... ON CONFLICT DO NOTHING on the
@@ -10,22 +12,30 @@ const h = vi.hoisted(() => ({
   onConflict: vi.fn(),
   insertValues: vi.fn(),
   updateSet: vi.fn(),
+  runAlone: vi.fn(),
+  batch: vi.fn(),
 }));
 
-vi.mock("@/lib/db-config", () => ({
-  db: {
-    query: { paymentEvents: { findFirst: h.findFirst } },
-    insert: () => ({
-      values: (v: unknown) => {
-        h.insertValues(v);
-        return { onConflictDoNothing: (o: unknown) => (h.onConflict(o), { returning: h.insertReturning }) };
-      },
-    }),
-    update: () => ({ set: (v: unknown) => (h.updateSet(v), { where: () => ({ returning: h.updateReturning }) }) }),
-  },
-}));
+vi.mock("@/lib/db-config", () => {
+  // Like a statement of Drizzle: it runs by itself when it is awaited, or as a part of a batch.
+  const statement = (written: unknown) => ({ written, then: (done: () => void) => (h.runAlone(written), done()) });
+  return {
+    db: {
+      query: { paymentEvents: { findFirst: h.findFirst } },
+      execute: (query: SQL) => statement(new PgDialect().sqlToQuery(query).sql),
+      batch: async (statements: { written: unknown }[]) => h.batch(statements.map(({ written }) => written)) ?? statements.map(() => []),
+      insert: () => ({
+        values: (v: unknown) => {
+          h.insertValues(v);
+          return { ...statement(v), onConflictDoNothing: (o: unknown) => (h.onConflict(o), { returning: h.insertReturning }) };
+        },
+      }),
+      update: () => ({ set: (v: unknown) => (h.updateSet(v), { where: () => ({ ...statement(v), returning: (columns: unknown) => h.updateReturning(columns) ?? statement(v) }) }) }),
+    },
+  };
+});
 
-import { claimPaymentEvent, PAYMENT_EVENT_LEASE_MS } from "@/lib/billing/store";
+import { addPaidMonth, claimPaymentEvent, PAYMENT_EVENT_LEASE_MS } from "@/lib/billing/store";
 
 const event = { gateway: "razorpay" as const, eventId: "abc", eventType: "subscription.charged", payload: {} };
 const now = new Date("2026-12-15T10:00:00Z");
@@ -67,6 +77,21 @@ describe("claimPaymentEvent", () => {
 
   it("uses a lease longer than any webhook function may run", () => {
     expect(PAYMENT_EVENT_LEASE_MS).toBeGreaterThan(300_000);
+  });
+});
+
+// What the statements do to the period is tested against a real database: "a paid month" in chat-rls-login.db.test.ts.
+describe("addPaidMonth", () => {
+  it("waits for another payment of the same buyer, and writes the month and the mark on its payment in one transaction", async () => {
+    for (const f of Object.values(h)) f.mockReset();
+    expect(await addPaidMonth({ userId: "u1", planCode: "pro" }, "pay_1", 7)).toBe(false); // no row was written here
+    expect(h.batch.mock.calls).toEqual([[[
+      expect.stringContaining("pg_advisory_xact_lock"),
+      expect.stringContaining("insert into"),
+      expect.objectContaining({ planCode: "pro", providerSubscriptionId: "pay_1", status: "active" }),
+      expect.objectContaining({ processed: true }),
+    ]]]);
+    expect(h.runAlone).not.toHaveBeenCalled();
   });
 });
 

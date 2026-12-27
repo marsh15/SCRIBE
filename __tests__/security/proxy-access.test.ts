@@ -14,6 +14,7 @@ vi.mock("@clerk/nextjs/server", () => ({
   clerkMiddleware: (handler: unknown) => handler,
 }));
 
+import { SIGNED_OUT } from "@/lib/signed-out";
 import proxy from "@/proxy";
 
 const handler = proxy as unknown as (auth: { protect: () => Promise<void> }, req: unknown) => Promise<unknown>;
@@ -39,6 +40,26 @@ describe("proxy.ts public paths", () => {
     "/api/pyx", "/api/internal/ingest/other", "/api/internal", "/api/internal/anything-else",
   ])("%s requires a signed-in user", async (p) => {
     expect(await isProtected(p, "POST")).toBe(true);
+  });
+});
+
+describe("proxy.ts without a session", () => {
+  const refusal = new Error("NEXT_HTTP_ERROR_FALLBACK;404"); // what Clerk throws; Next.js would turn it into our not-found page
+  const ask = (pathname: string, headers: Record<string, string>) =>
+    handler({ protect: () => Promise.reject(refusal) }, { method: "POST", headers: new Headers(headers), nextUrl: { pathname } });
+
+  it("answers a request of the app with 401 and a sentence that can be shown", async () => {
+    const response = (await ask("/api/chat", { accept: "*/*", "sec-fetch-dest": "empty" })) as Response;
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: SIGNED_OUT });
+  });
+
+  it.each([
+    ["a page", "/chat/abc", { accept: "*/*" }],
+    ["a file that is opened in a new tab", "/api/files/1/view", { accept: "text/html,*/*" }],
+    ["a file in a frame", "/api/files/1/view", { accept: "*/*", "sec-fetch-dest": "iframe" }],
+  ])("leaves %s to Clerk, which leads to the sign-in page", async (_case, pathname, headers) => {
+    await expect(ask(pathname, headers)).rejects.toBe(refusal);
   });
 });
 

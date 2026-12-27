@@ -1,29 +1,12 @@
 "use client";
 
-import { Loader2, Upload } from "lucide-react";
 import { useRef, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { dayAndTime, fileSize } from "@/lib/format";
 import type { SourceVersionView, VersionState } from "@/lib/ingestion/source-version-state";
+import { cn } from "@/lib/utils";
 
-const TONE: Record<VersionState, string> = {
-  active: "bg-rag/15 text-rag",
-  building: "bg-rag/15 text-rag",
-  queued: "bg-muted text-muted-foreground",
-  uploading: "bg-muted text-muted-foreground",
-  retrying: "bg-accent/15 text-accent",
-  failed: "bg-destructive/10 text-destructive",
-  upload_failed: "bg-destructive/10 text-destructive",
-  duplicate: "bg-muted text-muted-foreground",
-  superseded: "bg-muted text-muted-foreground",
-  cancelled: "bg-muted text-muted-foreground",
-};
-
-function formatSize(bytes: number | null) {
-  if (bytes === null) return "";
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
+const FAILED = new Set<VersionState>(["failed", "upload_failed"]);
 
 function detail(version: SourceVersionView): string | null {
   switch (version.state) {
@@ -62,52 +45,48 @@ export interface SourceVersionHistoryProps {
 export function SourceVersionHistory({ versions, loading, error, onRetry, renderAction }: SourceVersionHistoryProps) {
   if (loading && versions.length === 0) {
     return (
-      <p className="mt-2 flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground" data-testid="versions-loading">
-        <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" aria-hidden="true" /> Loading versions
+      <p className="caret mt-2 text-quiet" data-testid="versions-loading">
+        Loading versions
       </p>
     );
   }
   if (error && versions.length === 0) {
     return (
-      <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-bad" role="alert" data-testid="versions-error">
+      <div className="mt-2 flex flex-wrap items-center gap-x-2 text-red" role="alert" data-testid="versions-error">
         <span>{error}</span>
         {onRetry && (
-          <button
-            type="button"
-            onClick={onRetry}
-            className="relative font-mono underline underline-offset-2 before:absolute before:-inset-x-2 before:-inset-y-3 before:content-['']"
-          >
+          <Button type="button" variant="link" size="sm" onClick={onRetry}>
             Try again
-          </button>
+          </Button>
         )}
       </div>
     );
   }
   if (versions.length === 0) {
     return (
-      <p className="mt-2 font-mono text-[11px] text-muted-foreground" data-testid="versions-empty">
+      <p className="mt-2 text-quiet" data-testid="versions-empty">
         No version history yet.
       </p>
     );
   }
   return (
-    <ol className="mt-2 space-y-1.5 border-l border-border/60 pl-3" data-testid="version-history">
+    <ol className="mt-3 space-y-3" data-testid="version-history">
       {versions.map((version) => {
         const note = detail(version);
+        const active = version.state === "active";
         return (
-          <li key={version.id} data-testid={`version-${version.versionNumber}`} data-state={version.state}>
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-              <span className="font-mono text-[11px] text-foreground">v{version.versionNumber}</span>
-              <span className={`rounded-sm px-1.5 py-0.5 font-mono text-[11px]  ${TONE[version.state]}`} data-testid="version-state">
-                {version.label}
-              </span>
-              <span className="font-mono text-[11px] text-muted-foreground">{formatSize(version.sizeBytes)}</span>
-              <span className="font-mono text-[11px] text-muted-foreground">
-                {new Date(version.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
-              </span>
+          <li key={version.id} data-testid={`version-${version.versionNumber}`} data-state={version.state} className="grid grid-cols-[2.25rem_minmax(0,1fr)]">
+            <span className={cn("tabular-nums", active ? "font-semibold" : "text-quiet")}>v{version.versionNumber}</span>
+            <div>
+              <p className="text-quiet">
+                <span className={cn(FAILED.has(version.state) ? "font-medium text-red" : active && "font-semibold text-print")} data-testid="version-state">
+                  {version.label}
+                </span>
+                {version.sizeBytes !== null && `, ${fileSize(version.sizeBytes)}`}, {dayAndTime(version.createdAt)}
+              </p>
+              {note && <p className="max-w-[60ch] text-quiet">{note}</p>}
+              {renderAction?.(version)}
             </div>
-            {note && <p className="text-[11px] text-muted-foreground">{note}</p>}
-            {renderAction?.(version)}
           </li>
         );
       })}
@@ -138,15 +117,8 @@ export function UploadNewVersionButton({ onFile, busy, disabled }: UploadNewVers
           if (file) onFile(file);
         }}
       />
-      <Button
-        variant="outline"
-        size="sm"
-        className="relative h-8 shrink-0 rounded-sm px-2 text-[11px] font-mono before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-['']"
-        onClick={() => input.current?.click()}
-        disabled={busy || disabled}
-      >
-        {busy ? <Loader2 className="mr-1.5 h-3 w-3 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Upload className="mr-1.5 h-3 w-3" />}
-        Upload new version
+      <Button type="button" variant="link" size="sm" className="font-medium" onClick={() => input.current?.click()} disabled={busy || disabled}>
+        {busy ? "Uploading the new version…" : "Upload new version"}
       </Button>
     </>
   );

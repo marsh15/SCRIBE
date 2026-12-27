@@ -1,9 +1,9 @@
 """Shared retrieval types (Design B2/B4). Owned by the lead: T13 and T14 import, never redefine.
 
-A `Candidate` is one child chunk surfaced by one retriever (dense or lexical). The fusion/rerank
-stages return `RankedCandidate`s that keep every per-stage rank/score so the trace table
-(`retrieval_candidates`) and the inspector can show what each stage did (INV-10: scores from
-different rankers are never added; only ranks are fused).
+A `Candidate` is one child chunk ("passage") surfaced by one retriever (dense or lexical), or loaded because it
+belongs to the same section as one (method "section", sections.py). The fusion/rerank stages return
+`RankedCandidate`s that keep every per-stage rank/score so the trace table (`retrieval_candidates`) and the
+inspector can show what each stage did (INV-10: scores from different rankers are never added; only ranks are fused).
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 from uuid import UUID
 
-Method = Literal["dense", "lexical", "dense-legacy"]
+Method = Literal["dense", "lexical", "dense-legacy", "section"]
 
 
 @dataclass(frozen=True)
@@ -42,8 +42,8 @@ class Candidate:
     content_hash: str
     token_count: int | None
     method: Method
-    rank: int  # 1-based within the retriever's own list
-    score: float  # retriever-native score; never comparable across methods
+    rank: int  # 1-based within the retriever's own list (method "section": position in the section)
+    score: float  # retriever-native score; never comparable across methods (method "section": 0, nothing scored it)
     spans: list[SpanRef] = field(default_factory=list)
 
 
@@ -68,7 +68,7 @@ class PackedItem:
 
     chunk_id: UUID
     parent_id: UUID | None
-    text: str  # child content or expanded parent content
+    text: str  # the passage as the model reads it (compressed profiles: only the kept sentences)
     heading_text: str | None
     doc_name: str
     source_id: int
@@ -76,4 +76,4 @@ class PackedItem:
     spans: list[SpanRef]
     token_count: int
     rerank_score: float | None
-    expanded_from_parent: bool = False
+    expanded_from_parent: bool = False  # the search did not find this text; it is here because of its section

@@ -49,9 +49,9 @@ WHERE p.pronamespace = 'public'::regnamespace AND (p.proname LIKE 'app\_%' OR p.
 SELECT has_schema_privilege('scribe_definer', 'public', 'CREATE') AS definer_can_create_in_public;
 \echo '   EXPECT definer_can_create_in_public = f (the 0013/0014/0016 preamble lends CREATE and must take it back).'
 
-\echo '== 6. indexes (EXPECT no invalid indexes, both new indexes present, the old unique index gone)'
+\echo '== 6. indexes (EXPECT no invalid indexes, then one row: ingestion_jobs_file_version_unique, ok = t; the other two are gone)'
 SELECT indexrelid::regclass AS invalid_index FROM pg_index WHERE NOT indisvalid;
-SELECT indexname, indexname <> 'ingestion_jobs_file_id_unique' AS ok FROM pg_indexes WHERE schemaname = 'public'
+SELECT indexname, indexname = 'ingestion_jobs_file_version_unique' AS ok FROM pg_indexes WHERE schemaname = 'public'
   AND indexname IN ('chunk_embeddings_1536_hnsw', 'ingestion_jobs_file_version_unique', 'ingestion_jobs_file_id_unique')
 ORDER BY 1;
 

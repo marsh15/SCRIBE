@@ -8,6 +8,7 @@ import { createChat } from "@/app/chat/actions";
 import { useRouter } from "next/navigation";
 import { notifyChatCreated } from "@/lib/chat-events";
 import { saveFirstQuestion } from "@/lib/chat/first-question";
+import { beginning } from "@/lib/text";
 
 export default function Ragchatbot() {
   const router = useRouter();
@@ -42,7 +43,7 @@ export default function Ragchatbot() {
     setIsCreatingChat(true);
 
     try {
-      const chat = await createChat(trimmedPrompt.substring(0, 50));
+      const chat = await createChat(beginning(trimmedPrompt, 50));
       notifyChatCreated({
         id: chat.id,
         title: chat.title,
@@ -58,8 +59,8 @@ export default function Ragchatbot() {
   };
 
   return (
-    <div className="flex h-full flex-col bg-background">
-      <ThreadHeader title="New question" />
+    <div className="flex h-full flex-col">
+      <ThreadHeader title="New question" revealTitle={false} />
       <Thread
         messages={messages}
         status={status}

@@ -1,13 +1,16 @@
 "use client";
 
 import { createPortal } from "react-dom";
-import { useCallback, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Group, Panel, Separator, useGroupRef } from "react-resizable-panels";
 import type { UIMessage } from "@ai-sdk/react";
 import { Sidebar } from "@/components/sidebar";
 import { RAGInspector } from "@/components/rag-inspector";
-import { useEffect, useState } from "react";
-import { Files, MessageSquare, Stamp } from "lucide-react";
+import { useLitPassages } from "@/components/source-flag";
+import { SourcesProvider } from "@/components/sources-provider";
+import { answerText } from "@/lib/chat-tools";
+import { collectEvidenceByLabel } from "@/lib/evidence/citations";
+import { extractLabels } from "@/lib/evidence/claims";
 import { cn } from "@/lib/utils";
 
 interface ThreePaneLayoutProps {
@@ -15,9 +18,11 @@ interface ThreePaneLayoutProps {
   messages?: UIMessage[];
   status?: string;
   chatId?: string;
-  /** Replace the data-backed source rail (used by the development fixture route). */
-  renderSidebar?: (options: { onResetLayout: () => void }) => ReactNode;
+  /** What the middle pane shows, for its tab on small screens. */
+  mainTab?: { label: string };
 }
+
+const ASK_TAB = { label: "Ask" };
 
 const DEFAULT_LAYOUT = {
   sidebar: 20,
@@ -30,12 +35,21 @@ const PANEL_IDS = ["sidebar", "main", "inspector"] as const;
 
 type LayoutMap = typeof DEFAULT_LAYOUT;
 
+/** Nothing divides the desk. The handle shows itself when it is pointed at, dragged or reached with the keyboard. */
 function ResizeHandle() {
   return (
-    <Separator className="group relative w-px bg-border outline-none transition-colors duration-150 before:absolute before:inset-y-0 before:-left-1.5 before:-right-1.5 before:content-[''] hover:bg-foreground/40 focus-visible:bg-foreground data-[separator=active]:bg-foreground">
+    <Separator className="relative w-px bg-transparent transition-colors duration-150 before:absolute before:inset-y-0 before:-left-2 before:-right-2 before:content-[''] hover:bg-edge focus-visible:bg-pen data-[separator=active]:bg-pen">
       <span className="sr-only">Resize panes</span>
     </Separator>
   );
+}
+
+/** The sources that the latest answer cites. Their flags stand out further in the list. */
+function citedSources(messages: UIMessage[]): ReadonlySet<number> {
+  const answer = messages.findLast((message) => message.role === "assistant");
+  if (!answer) return new Set();
+  const evidence = collectEvidenceByLabel(answer.parts);
+  return new Set(extractLabels(answerText(answer)).flatMap((label) => evidence.get(label)?.sourceId ?? []));
 }
 
 function isLayoutValid(l: LayoutMap) {
@@ -94,14 +108,24 @@ function persistLayout(layout: LayoutMap) {
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(layout));
 }
 
-export function ThreePaneLayout({
+export function ThreePaneLayout(props: ThreePaneLayoutProps) {
+  return (
+    <SourcesProvider>
+      <Panes {...props} />
+    </SourcesProvider>
+  );
+}
+
+function Panes({
   children,
   messages = [],
   status = "ready",
   chatId,
-  renderSidebar,
+  mainTab = ASK_TAB,
 }: ThreePaneLayoutProps) {
   const groupRef = useGroupRef();
+  const deskRef = useRef<HTMLDivElement>(null);
+  const cited = useMemo(() => citedSources(messages), [messages]);
   const [layout, setLayout] = useState(DEFAULT_LAYOUT);
   const [mounted, setMounted] = useState(false);
   const [mobilePane, setMobilePane] = useState<"sources" | "chat" | "evidence">(
@@ -174,29 +198,24 @@ export function ThreePaneLayout({
     }
   }, [groupRef, mounted]);
 
-  if (!mounted) {
-    return (
-      <div className="flex h-dvh w-full bg-background" aria-busy="true">
-        <div className="hidden h-full w-[20%] min-w-64 bg-rail lg:block" />
-        <div className="flex-1" />
-      </div>
-    );
-  }
+  useLitPassages(deskRef, mounted);
+
+  if (!mounted) return <div className="h-dvh w-full" aria-busy="true" />;
 
   const mobileTabs = [
-    ["sources", Files, "Sources"],
-    ["chat", MessageSquare, "Ask"],
-    ["evidence", Stamp, "Exhibits"],
+    ["sources", "Sources"],
+    ["chat", mainTab.label],
+    ["evidence", "Exhibits"],
   ] as const;
 
   return (
-    <div className="h-dvh w-full overflow-hidden bg-background text-foreground">
+    <div ref={deskRef} className="h-dvh w-full overflow-hidden">
       {!isDesktop ? (
         <div className="flex h-full flex-col">
           <main className="relative min-h-0 flex-1">
             {mobilePane === "sources" && (
               <div className="absolute inset-0">
-                {renderSidebar ? renderSidebar({ onResetLayout: () => {} }) : <Sidebar />}
+                <Sidebar citedSources={cited} />
               </div>
             )}
             {/* Kept mounted while another pane is shown. `invisible` + `inert` hide it from sight, focus and
@@ -206,10 +225,10 @@ export function ThreePaneLayout({
               data-pane="chat"
               inert={mobilePane !== "chat"}
               aria-hidden={mobilePane !== "chat" ? true : undefined}
-              className={cn("absolute inset-0 bg-background", mobilePane !== "chat" && "invisible")}
+              className={cn("absolute inset-0", mobilePane !== "chat" && "invisible")}
             />
             {mobilePane === "evidence" && (
-              <div className="absolute inset-0 bg-background">
+              <div className="absolute inset-0">
                 <RAGInspector
                   messages={messages}
                   status={status}
@@ -218,11 +237,8 @@ export function ThreePaneLayout({
               </div>
             )}
           </main>
-          <nav
-            aria-label="Workspace"
-            className="grid shrink-0 grid-cols-3 border-t border-border bg-paper pb-[env(safe-area-inset-bottom)]"
-          >
-            {mobileTabs.map(([pane, Icon, label]) => {
+          <nav aria-label="Workspace" className="grid shrink-0 grid-cols-3 pb-[env(safe-area-inset-bottom)]">
+            {mobileTabs.map(([pane, label]) => {
               const active = mobilePane === pane;
               return (
                 <button
@@ -230,20 +246,9 @@ export function ThreePaneLayout({
                   type="button"
                   aria-current={active ? "page" : undefined}
                   onClick={() => setMobilePane(pane)}
-                  className={cn(
-                    "relative flex min-h-14 flex-col items-center justify-center gap-1 text-xs font-medium transition-colors",
-                    active
-                      ? "text-foreground"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
+                  className={cn("relative min-h-13 text-sm", active ? "font-semibold text-desk-ink" : "font-medium text-desk-quiet")}
                 >
-                  {active && (
-                    <span
-                      className="absolute inset-x-6 top-0 h-0.5 bg-foreground"
-                      aria-hidden="true"
-                    />
-                  )}
-                  <Icon className="size-[18px]" aria-hidden="true" />
+                  {active && <span className="absolute left-1/2 top-1.5 h-1 w-6 -translate-x-1/2 rounded-[1px] bg-pen" aria-hidden="true" />}
                   {label}
                 </button>
               );
@@ -271,21 +276,15 @@ export function ThreePaneLayout({
               minSize="16%"
               maxSize="30%"
             >
-              <div className="h-full overflow-hidden">
-                {renderSidebar ? (
-                  // resetLayout reads groupRef only when the reset control is clicked, never during render.
-                  // eslint-disable-next-line react-hooks/refs
-                  renderSidebar({ onResetLayout: resetLayout })
-                ) : (
-                  <Sidebar onResetLayout={resetLayout} />
-                )}
-              </div>
+              <aside aria-label="Sources and questions" className="h-full overflow-hidden">
+                <Sidebar citedSources={cited} onResetLayout={resetLayout} />
+              </aside>
             </Panel>
 
             <ResizeHandle />
 
             <Panel id="main" defaultSize={`${layout.main}%`} minSize="40%">
-              <div ref={attachChatHost} className="flex h-full min-w-0 flex-col overflow-hidden bg-background" />
+              <main ref={attachChatHost} className="flex h-full min-w-0 flex-col overflow-hidden" />
             </Panel>
 
             <ResizeHandle />
@@ -296,13 +295,13 @@ export function ThreePaneLayout({
               minSize="20%"
               maxSize="38%"
             >
-              <div className="h-full overflow-hidden bg-paper">
+              <aside aria-label="Exhibits" className="h-full overflow-hidden">
                 <RAGInspector
                   messages={messages}
                   status={status}
                   chatId={chatId}
                 />
-              </div>
+              </aside>
             </Panel>
           </Group>
         </div>

@@ -88,6 +88,17 @@ export class SourceIntakeError extends Error {
   }
 }
 
+/** Shown when an upload cannot start for a reason that only the operator can fix. */
+export const UPLOADS_UNAVAILABLE = "Uploads are not available right now. Try again in a few minutes.";
+
+/** Trying the same file again cannot help. */
+export class PermanentIngestError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "PermanentIngestError";
+  }
+}
+
 export function sourceMimeTypeForName(name: string) {
   const extension = name.split(".").pop()?.toLowerCase() ?? "";
   return SOURCE_MIME_BY_EXTENSION[extension] ?? null;

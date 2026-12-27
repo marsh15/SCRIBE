@@ -113,6 +113,10 @@ def check_invariants(doc, cs, profile, *, strict_limit=True):
         assert mine
         assert [c.chunk_index for c in mine] == list(range(p.chunk_index + 1, p.chunk_index + 1 + len(mine)))
         assert p.token_count == count_tokens(p.content)
+    # every piece of a split block goes further than the piece before it
+    for a, b in zip(kids, kids[1:]):
+        if a.spans[-1].block_index == b.spans[-1].block_index:
+            assert b.spans[-1].char_end > a.spans[-1].char_end, (a.content, b.content)
     # overlap bound between pieces of the same (non-table/code) split block
     for a, b in zip(kids, kids[1:]):
         for sa in a.spans:
@@ -331,6 +335,76 @@ def test_oversized_row_split_still_repeats_header():
         assert c.content.startswith("| name | note |\n|---|---|\n")
     assert sum("word299" in c.content for c in cs.children) == 1
     check_invariants(doc, cs, SMALL)
+
+
+def test_a_long_first_row_is_not_treated_as_a_header():
+    """Word layout tables ("Background | two paragraphs of text") have no header. Repeating such a row in every piece used to
+    multiply the embedding cost by hundreds, and a first row of 384 tokens or more made the document impossible to index."""
+    for first_row_sentences in (15, 20, 30, 60, 200):
+        rows = [f"| Background | {sentences(first_row_sentences, 'first')} |"]
+        rows += [f"| Section {i} | {sentences(40, 'body')} |" for i in range(3)]
+        for separator in ([], ["|---|---|"]):
+            doc = doc_of(("heading", "Scope", ["Scope"]), ("table", "\n".join([rows[0], *separator, *rows[1:]]), ["Scope"]))
+            cs = chunk_document(doc, STRUCTURAL_V1)
+            check_invariants(doc, cs, STRUCTURAL_V1)
+            assert sum(c.token_count for c in cs.children) < 1.5 * count_tokens(doc.text)
+
+
+def test_a_header_that_leaves_room_for_the_rows_is_still_repeated():
+    header = "| " + " | ".join(f"column {i}" for i in range(40)) + " |"
+    assert 100 < count_tokens(header) <= STRUCTURAL_V1.child_max_tokens // 2
+    table = "\n".join([header, *(f"| {sentences(6, 'r')} |" for _ in range(12))])
+    cs = chunk_document(doc_of(("table", table, [])), STRUCTURAL_V1)
+    assert len(cs.children) > 2 and all(c.content.startswith(header + "\n") for c in cs.children)
+
+
+def test_a_long_row_under_a_long_header_moves_forward_by_more_than_a_word():
+    """The header counted as part of the piece when looking for a sentence end, so every piece stopped at the same sentence
+    and started one word later: dozens of near copies of one passage."""
+    header = "| " + " | ".join(f"column {i}" for i in range(44)) + " |"
+    assert 144 < count_tokens(header) <= STRUCTURAL_V1.child_max_tokens // 2
+    one_sentence = "The supplier " + "delivers the goods and " * 9 + "waits."
+    no_sentence_end = "Then " + "it checks the list and " * 60
+    table = "\n".join([header, f"| {one_sentence} {no_sentence_end} {sentences(20)} |", "| end |"])
+    doc = doc_of(("table", table, []))
+    cs = chunk_document(doc, STRUCTURAL_V1)
+    check_invariants(doc, cs, STRUCTURAL_V1)
+    room = STRUCTURAL_V1.child_max_tokens - count_tokens(header) - STRUCTURAL_V1.overlap_tokens
+    assert len(cs.children) <= 2 * count_tokens(table) / room
+
+
+def test_a_table_row_without_spaces_fits_next_to_a_long_heading():
+    # nothing can be cut here: the row is one unbroken unit and the carried heading already fills the budget
+    heading = " ".join(f"h{i}" for i in range(25))
+    doc = doc_of(("heading", heading, [heading]), ("table", "|name|\n|" + "x" * 30 + "|\n|" + "y" * 400 + "|", [heading]))
+    cs = chunk_document(doc, SMALL)
+    check_invariants(doc, cs, SMALL, strict_limit=False)
+
+
+def test_work_grows_with_the_size_of_a_block_and_not_with_its_square(monkeypatch):
+    """A log or a transcript without blank lines is one block. 2 MB of it took four minutes, longer than one ingestion step."""
+    import scribe_ingest.chunking as chunking
+
+    counted = 0
+
+    def counting(text):
+        nonlocal counted
+        counted += len(text)
+        return count_tokens(text)
+
+    monkeypatch.setattr(chunking, "count_tokens", counting)
+
+    def work(n_lines):
+        nonlocal counted
+        counted = 0
+        text = "\n".join(f"12:{i % 60:02d} INFO worker {i % 7} finished job {i} in {i % 90} ms" for i in range(n_lines))
+        cs = chunk_document(doc_of(("paragraph", text, [])), STRUCTURAL_V1)
+        kids = cs.children
+        assert all(c.token_count > STRUCTURAL_V1.child_max_tokens * 0.8 for c in kids[:-1]), "pieces are filled"
+        return counted / len(text)
+
+    small, large = work(1_000), work(8_000)
+    assert large < small * 1.3, (small, large)
 
 
 def test_code_block_split_by_lines():

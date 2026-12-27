@@ -8,6 +8,9 @@ import jwt
 import pytest
 from _db import aconnect, new_file, new_workspace, skip_or_fail_if_foreign_jobs
 from conftest import DATABASE_URL_TEST, SECRET, needs_db, APP_DATABASE_URL_TEST
+from scribe_ingest.embedding import FakeEmbedder
+from scribe_ingest.indexer import build_generation, register_version
+from scribe_intel.evidence_routes import _SPANS, span_dict
 from test_source_delete_purge import build_live_source, soft_delete
 
 pytestmark = needs_db
@@ -124,3 +127,27 @@ async def test_deleted_source_withholds_everything(client, env):
     assert r.status_code == 200
     j = r.json()
     assert j == {"item_id": item, "label": "E1", "source_deleted": True, "notice": "Source deleted"}
+
+
+@pytest.mark.parametrize(
+    "mime, source, wanted",
+    [
+        ("text/csv", b"HQ,Rotterdam,open\nD-LYS,Lyon,closed\nD-MIL,Milan,open\n", ("Lyon", (2, 2))),  # no header row
+        ("text/csv", b'id,note\n1,"first\nsecond"\n2,plain\n', ("second", (2, 3))),  # one record on two lines
+        ("text/markdown", b"# Shutdown\n\n1. Close valve A.\n2. Wait\n   ten minutes.\n", ("ten minutes", (4, 5))),
+    ],
+)
+async def test_text_formats_are_located_by_the_lines_of_the_file(client, env, mime, source, wanted):
+    """The viewer counted CSV rows itself and always skipped one as the header, so a file without one opened at the wrong row."""
+    conn, wid = env
+    fid = await new_file(conn, wid)
+    version = await register_version(conn, wid, fid, source, mime)
+    res = await build_generation(conn, wid, fid, version, source, mime, FakeEmbedder())
+    assert res.status == "ACTIVE", res.message
+    phrase, lines = wanted
+    rows = await (await conn.execute(_SPANS, {"w": wid, "c": (await (await conn.execute(
+        "select id from chunks where generation_id = %s and parent_id is not null order by chunk_index limit 1", (res.generation_id,))).fetchone())[0]})).fetchall()
+    texts = [r[0] for r in await (await conn.execute(
+        "select text from document_blocks where source_version_id = %s order by block_index", (version.id,))).fetchall()]
+    [span] = [s for s in map(span_dict, rows) if phrase in texts[s["block_index"]]]
+    assert (span["line_start"], span["line_end"]) == lines

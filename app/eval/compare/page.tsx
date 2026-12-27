@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { CompareForm, CompareResult } from "@/components/eval/compare-view";
+import { PageTitle } from "@/components/workspace/side-page";
 import { compareRuns, UUID_RE } from "@/lib/eval/model";
 import { getEvalRun, listEvalResults, listEvalRuns } from "@/lib/eval/queries";
 
@@ -16,16 +17,11 @@ export default async function EvalComparePage({ searchParams }: { searchParams: 
     const [ra, rb] = await Promise.all([listEvalResults(runA.id), listEvalResults(runB.id)]);
     body = <CompareResult a={runA} b={runB} cmp={compareRuns(runA, runB, ra, rb)} />;
   } else if (a || b) {
-    body = <p role="alert" className="rounded-md border border-border p-3 text-sm">One of the selected runs was not found.</p>;
+    body = <p role="alert" className="mt-8 text-base font-medium text-red">One of the selected runs was not found.</p>;
   }
   return (
     <>
-      <header>
-        <h1 className="text-xl font-semibold">Compare eval runs</h1>
-        <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-          Pick two runs on the same dataset version and split. Differences are paired by question.
-        </p>
-      </header>
+      <PageTitle intro="Pick two runs on the same dataset version and split. Differences are paired by question.">Compare eval runs</PageTitle>
       <CompareForm runs={runs} a={runA?.id} b={runB?.id} />
       {body}
     </>

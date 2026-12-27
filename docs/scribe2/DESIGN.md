@@ -38,7 +38,7 @@ This is the source of truth for every Scribe 2.0 task (T01-T33). Tasks cite its 
 | D8 | Token counting uses tiktoken `o200k_base` as a recorded proxy, stored in the chunk profile | No local Gemini tokenizer; API per chunk is too slow |
 | D9 | Child chunks ≤ 384 tokens following block boundaries; 48-token overlap only when a single block must be split; parent chunk ≈ 1,536 tokens at section level; heading path is embedded but stored separately | Starting values, tuned on dev split |
 | D10 | Lexical search: `fts_en` (English stemming, heading weight A, body B) and `fts_simple` (no stemming, for identifiers). `websearch_to_tsquery` on both; quoted phrases use phrase matching. Called "Postgres FTS", never "BM25". `pg_trgm` only if identifiers measure poorly | Honest naming |
-| D11 | Dense: `vector(1536)` + HNSW (m=16, ef_construction=64); query-time `hnsw.ef_search=100`, `iterative_scan=relaxed_order` (pgvector ≥ 0.8). `dense_mode: exact \| ann \| auto`; auto = exact below 20k chunks per workspace. T32 measures | Personal workspaces are small |
+| D11 | Dense: `vector(1536)`, searched exactly. `dense_mode: exact \| ann \| auto`; auto = exact below 20k chunks per workspace. `ann` is written for an HNSW index (query-time `hnsw.ef_search=100`, `iterative_scan=relaxed_order`, pgvector ≥ 0.8), but there is none since `0026`: no query used it, and it made indexing 2 to 3 times slower (ADR-0013) | Personal workspaces are small |
 | D12 | Snapshot pinning: each retrieval runs in one `REPEATABLE READ READ ONLY` transaction | Dense and lexical see the same active versions |
 | D13 | Answerability gate uses the reranker's top score against τ calibrated on dev/validation, stored in the profile; never cosine similarity. States: `ANSWERABLE`, `INSUFFICIENT_EVIDENCE`, `RETRIEVAL_FAILED`. `CONFLICTING_EVIDENCE` is model-flagged in P0, detected in P1 | Calibrated, not guessed |
 | D14 | The model cites `[E1]`-style labels from the evidence bundle, unique across all searches in one turn. After streaming, a verification step sends states through `createUIMessageStream`. The fake "No source links were generated" fallback in `ensureStructuredAnswer` is deleted | Honest verification states |
@@ -48,7 +48,7 @@ This is the source of truth for every Scribe 2.0 task (T01-T33). Tasks cite its 
 | D18 | Embedding and rerank responses cached by `(model, dims, task, sha256(text))` | Cheap, deterministic repeat runs and CI |
 | D19 | Observability: stage timings and costs go to database trace tables and structured logs carrying `trace_id`. OpenTelemetry is P1 | Hobby has no log drains |
 | D20 | A superseded generation keeps chunks and spans (historical citations resolve) but its embeddings are deleted. Legacy 3072-dim embeddings are kept only in the eval workspace. halfvec is a measured experiment | Neon free-tier storage |
-| D21 | Limits: 300 pages/source, 50 OCR pages/source, 5,000 indexed CSV rows. Exceeding a limit produces `RESOURCE_LIMIT` with a plain message | Bounded Hobby CPU and cost |
+| D21 | Limits: 300 pages/source, 50 OCR pages/source, 5,000 indexed CSV rows. Exceeding a page limit produces `RESOURCE_LIMIT` with a plain message. A longer CSV keeps its first 5,000 rows, and what was left out is stored with the index (`index_generations.warnings`) and shown with the source | Bounded Hobby CPU and cost |
 | D22 | P0 searches active versions only. "2024 vs 2026" questions use separate sources. Searching old versions is P1 | Simple activation rules |
 
 ### A4. Departures from the rough plan
@@ -77,7 +77,7 @@ Browser ─► Next.js (Vercel, Node) ─────────────►
            Vercel Blob (private)   Gemini (embed, OCR, verifier) · Voyage (rerank)
 ```
 
-`/ingest/step` has four triggers: the upload-complete callback (through an `after()` tick), a tick that re-fires itself while claimable work remains, the user's "process now" action, and the daily cron sweep. Eval and perf run through `uv run scribe-eval` and `scribe-perf` in GitHub Actions.
+`/ingest/step` has five triggers: the upload-complete callback (through an `after()` tick), a tick that re-fires itself while claimable work remains, the user's "process now" action, an open page that sees an overdue source, and the daily cron sweep. Eval and perf run through `uv run scribe-eval` and `scribe-perf` in GitHub Actions.
 
 ### B2. Data model
 
@@ -123,8 +123,8 @@ Retry taxonomy: `RATE_LIMITED`, `TRANSIENT_PROVIDER`, `DATABASE_UNAVAILABLE` and
 4. Dense search takes the top 40.
 5. RRF (k=60) fuses dense and lexical lists.
 6. Voyage reranks the top 20.
-7. Duplicates removed by `content_hash` and parent.
-8. Parents expanded; context packed into a 6,000-token budget.
+7. Repetitions removed: the same text under the same heading of the same document. The same words in another document stay, under that document's name.
+8. The other passages of the sections that were found are added in document order, each with its own label; context packed into a 6,000-token budget.
 9. Answerability gate runs.
 10. Bundle, trace, and candidates persisted; bundle returned.
 
@@ -132,7 +132,7 @@ If the reranker fails, the fused order is used and the result is marked `degrade
 
 ### B5. Invariants
 
-- **INV-1** Every read or write of workspace data runs with a server-derived workspace context; no context returns zero rows (policies compare against `NULLIF(current_setting('app.workspace_id', true), '')::uuid`).
+- **INV-1** Every read or write of workspace data runs with a server-derived workspace context; no context returns zero rows (policies compare against `NULLIF(current_setting('app.workspace_id', true), '')::uuid`, inside a subquery so that the planner does not expect a new workspace to be empty, see migration 0025).
 - **INV-2** Workspace, deletion, and active-generation filters sit inside each SQL query before `LIMIT`.
 - **INV-3** Retrieval reads only chunks from generations listed in `active_indexes` for the profile's index profile, and only from sources that are not deleted.
 - **INV-4** At most one active generation per `(source, index profile)`, switched in one transaction.
@@ -154,6 +154,8 @@ If the reranker fails, the fused order is used and the result is marked `degrade
 | Case | Expected behavior | Task |
 |---|---|---|
 | Blob callback delivered twice | One version, one job | T19 |
+| Blob callback never delivered | The stored file is found and queued by an open page, or by the daily cron | — |
+| v2 finishes uploading after v3 | v2 is stored and shown as "Replaced"; v3 stays the desired version | — |
 | Worker step times out mid-embed | Lease expires; next claim resumes from embedded count | T18 |
 | Old worker finishes late | Its writes match zero rows and are discarded | T18 |
 | v3 uploaded while v2 building | v2 cancelled at next step boundary; v3 activates | T19 |

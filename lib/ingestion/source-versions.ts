@@ -95,6 +95,11 @@ export async function reserveSourceVersion(input: {
 
   const uploadPath = sourceVersionUploadPath(input.userId, input.sourceId, versionNumber, metadata.name);
   try {
+    // Saved before the bytes exist: a delete then removes them even if storage never reports the upload.
+    await scoped(workspaceId).sql`
+      UPDATE "source_versions" SET "storage_key" = ${uploadPath}
+      WHERE "id" = ${versionId}::uuid AND "workspace_id" = ${workspaceId}::uuid AND "upload_state" = 'uploading'
+    `;
     const clientToken = await generateClientTokenFromReadWriteToken({
       token: blobToken,
       pathname: uploadPath,

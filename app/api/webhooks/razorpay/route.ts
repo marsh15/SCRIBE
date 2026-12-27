@@ -7,6 +7,7 @@ import {
   setUserSubscription,
 } from "@/lib/billing/store";
 import { planFromProviderId } from "@/lib/billing/mapper";
+import { activatePurchase, purchaseOf, type StoredOrder } from "@/lib/billing/paid-order";
 
 function toDate(ts: unknown) {
   if (typeof ts !== "number") return undefined;
@@ -27,7 +28,8 @@ export async function POST(req: Request) {
       created_at?: number;
       payload?: {
         subscription?: { entity?: Record<string, unknown> };
-        payment?: { entity?: Record<string, unknown> };
+        payment?: { entity?: { id?: string; created_at?: number } };
+        order?: { entity?: StoredOrder & { id?: string; status?: string } };
       };
     };
 
@@ -53,6 +55,17 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Event is being processed" }, { status: 409 });
     }
 
+    // What /api/billing/checkout sells. The browser normally reports the payment first; this is for when it was closed.
+    const order = event.payload?.order?.entity;
+    const { id: paymentId, created_at: paidAt = event.created_at ?? Math.floor(Date.now() / 1000) } = event.payload?.payment?.entity ?? {};
+    if (event.event === "order.paid" && order?.id && order.status === "paid" && paymentId) {
+      const purchase = purchaseOf(order);
+      if (purchase && (await activatePurchase(purchase, { orderId: order.id, paymentId, paidAt })) === "in_progress") {
+        return NextResponse.json({ error: "Payment is being verified" }, { status: 409 });
+      }
+    }
+
+    // Plans that renew by themselves, set up in the Razorpay dashboard.
     const sub = event.payload?.subscription?.entity ?? {};
     const notes = (sub.notes as Record<string, string> | undefined) ?? {};
     const userId = notes.userId;
@@ -68,10 +81,7 @@ export async function POST(req: Request) {
 
       await setUserSubscription({
         userId,
-        planCode: planFromProviderId({
-          gateway: "razorpay",
-          providerPriceOrPlanId: providerPlanId,
-        }),
+        planCode: planFromProviderId(providerPlanId),
         gateway: "razorpay",
         providerSubscriptionId: (sub.id as string | undefined) ?? undefined,
         status,

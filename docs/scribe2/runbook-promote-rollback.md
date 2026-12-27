@@ -12,7 +12,7 @@ This runbook is the sequencing layer over [neon-rehearsal.md](neon-rehearsal.md)
 |---|---|
 | Production domain | `scribe-marsh.vercel.app`, serving the pre-2.0 build `scribe-9wz4vw60w` (commit `0edddb1`). Auto-assign of production is paused. |
 | Rollback build (1.0.1) | branch `rollback/1.0-compat`, commit `baa1634`. Works on the migrated schema only because migration 0020 is applied. |
-| Migrations to run on production | 0008 through 0022, in journal order, by `scripts/neon-rehearsal/apply.sh` (never `scripts/apply-migrations.sh`, which starts with `DROP SCHEMA public CASCADE`). |
+| Migrations to run on production | 0008 through 0026, in journal order, by `scripts/neon-rehearsal/apply.sh` (never `scripts/apply-migrations.sh`, which starts with `DROP SCHEMA public CASCADE`). |
 | Crons to avoid | 00:00 and 01:00 UTC (05:30 and 06:30 IST). |
 | Flags at cutover | `INGEST_ENGINE=legacy`, `RETRIEVAL_ENGINE=legacy`, `FEATURE_BILLING_ENABLED` off. Flip both to `python` together later, preview first (step 7). |
 
@@ -38,7 +38,7 @@ host=$(printf '%s' "$PREVIEW_URL" | sed -E 's#^[a-z]+://([^@]*@)?([^/:?]+).*#\2#
 CONFIRM_HOST="$host" scripts/neon-rehearsal/apply.sh "$PREVIEW_URL"
 ```
 
-Go on only if it printed `all 15 files applied`. `--register-journal` does not check that the migrations ran, so running it after a failure would record them as applied.
+Go on only if it printed `all 19 files applied`. `--register-journal` does not check that the migrations ran, so running it after a failure would record them as applied.
 
 ```bash
 psql "$PREVIEW_URL" -X -f scripts/neon-rehearsal/postcheck.sql      # sections 1-6b meet their EXPECT lines; user counts are 0
@@ -67,12 +67,16 @@ If the hosts match or the counts stay 0, stop and do not open more previews.
 
 ## Step 2. Preview smoke (ingest, retrieve, cite, update, delete)
 
-Set `INGEST_ENGINE=python`, `RETRIEVAL_ENGINE=python` and `INTERNAL_SERVICE_SECRET` for Preview only. Sign in on the preview with a Clerk **development** user, copy its `__session` cookie value into a shell variable (never into a file or a chat), then:
+Set `INGEST_ENGINE=python`, `RETRIEVAL_ENGINE=python` and `INTERNAL_SERVICE_SECRET` for Preview only. Sign in on the preview with a Clerk **development** user and read the ID of the session in the browser console: `Clerk.session.id` (it starts with `sess_`). Then, with the two secrets only in the shell (never in a file or a chat):
 
 ```bash
-export SCRIBE_SESSION_TOKEN='...'
-npx tsx scripts/smoke.ts --base-url https://<preview-host> --lifecycle --attempts 40 --wait-ms 3000
+export CLERK_SECRET_KEY='sk_test_...'              # of the development instance, the one that Preview uses
+export VERCEL_AUTOMATION_BYPASS_SECRET='...'      # if the preview is behind deployment protection
+npx tsx scripts/smoke.ts --base-url https://<preview-host> --session sess_... --lifecycle --attempts 40 --wait-ms 4000
+unset CLERK_SECRET_KEY VERCEL_AUTOMATION_BYPASS_SECRET
 ```
+
+The script asks Clerk for a new token before each request, because a Clerk token lives for 60 seconds and the run takes longer. A copied `__session` cookie does not work: Clerk accepts it only together with the other cookies of the browser. At most 15 questions a minute are allowed; the script waits when it reaches that limit.
 
 It walks: health, the Python auth guard, upload, ask with a citation, open the citation, upload version 2 and see the new value cited at version 2, delete, and see the citation withheld and the answers stop citing the Source. `SKIP` lines are **not** passes (the update steps skip when the deployment is not on the Python engine).
 
@@ -113,10 +117,10 @@ The window between migration 0008 committing and 0020 committing is the only tim
 node scripts/neon-rehearsal/check-journal.mjs .                           # offline; must report no problems
 psql "$PROD_URL" -X -f scripts/neon-rehearsal/precheck.sql | tee precheck-prod.txt   # compare with the branch rehearsal
 PROD_HOST="<prod ep- host>" ALLOW_PROD=1 CONFIRM_HOST="<prod ep- host>" scripts/neon-rehearsal/apply.sh "$PROD_URL"   # PROD_URL = the DIRECT (non -pooler) URL
-vercel promote <2.0 deployment url>                                       # immediately after apply.sh prints "all 15 files applied"
+vercel promote <2.0 deployment url>                                       # immediately after apply.sh prints "all 19 files applied"
 ```
 
-If `apply.sh` fails on a file, do **not** debug live. Files 0008-0013 failing leaves 1.0 broken: go straight to Rollback (code-only is not enough, see below). If 0013 committed and the failure is in 0014-0019, applying 0020 alone revives 1.0 (command in neon-rehearsal.md phase 12 step 3); still roll back or fix on a branch. If only 0021 failed, do **not** promote 2.0 (chat, compare and uploads need its `rate_limits` table): use Rollback A, which keeps the data. If only 0022 failed, 2.0 can still be promoted: it adds two indexes that make reads faster, so fix it on a branch and apply it later.
+If `apply.sh` fails on a file, do **not** debug live. Files 0008-0013 failing leaves 1.0 broken: go straight to Rollback (code-only is not enough, see below). If 0013 committed and the failure is in 0014-0019, applying 0020 alone revives 1.0 (command in neon-rehearsal.md phase 12 step 3); still roll back or fix on a branch. If 0021 or 0024 failed, do **not** promote 2.0 (chat, compare and uploads need the `rate_limits` table of 0021; indexing and the source list need the column of 0024): use Rollback A, which keeps the data. If only 0022, 0023, 0025 or 0026 failed, 2.0 can still be promoted: 0022 adds two indexes that make reads faster, without 0023 a new version whose upload finishes late can replace a newer one, without 0025 indexing a large file is slow in a workspace that the table statistics do not know yet, and without 0026 storing embeddings is slower than it has to be. Fix it on a branch and apply it later.
 
 **STOP: verify (within 2 minutes).**
 
@@ -135,9 +139,11 @@ NEON_DATABASE_URL="$PROD_URL" npx --yes tsx scripts/backfill-legacy-generations.
 NEON_DATABASE_URL="$PROD_URL" npx --yes tsx scripts/backfill-legacy-generations.ts
 NEON_DATABASE_URL="$PROD_URL" npx --yes tsx scripts/backfill-legacy-generations.ts      # second run must report 0 files
 psql "$PROD_URL" -X -f scripts/neon-rehearsal/postcheck.sql                              # section 7 now passes too
+# optional: names for the comparison profiles in retrieval traces (0012 seeds the one the app serves); inserts, never changes
+(cd intelligence && DATABASE_URL_OWNER="$PROD_URL" uv run python -m scribe_intel.retrieval.seed_cli)
 ```
 
-**STOP: verify.** The second backfill run reports `filesSeen 0`; postcheck section 7 shows 0 `without_version` and 0 `without_active_legacy_index` for ready files. Run the legacy-engine parts of the smoke (`scripts/smoke.ts` without `--lifecycle`) against production with a real account.
+**STOP: verify.** The second backfill run reports `filesSeen 0`; postcheck section 7 shows 0 `without_version` and 0 `without_active_legacy_index` for ready files. Then check the running app, which is still on the legacy engine, with an account of your own: add a small text file, ask for something that only it says, open the link in the answer, delete the file. The smoke script can do the first part without `--lifecycle`, as in step 2 but with the secret key of the production instance; there the step "open returned citation" is a `SKIP`, because the legacy engine stores no passages, and `scribe-smoke.txt` has to be deleted by hand.
 
 ## Step 7. Engines (one switch, both flags together)
 

@@ -82,12 +82,25 @@ describe("ingest tick route", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("does not re-fire when the Python step fails, and never throws out of after()", async () => {
-    callIntelligence.mockResolvedValue(stepResponse({ error: "x" }, 503));
+  it("goes on after a step crashed, stops after three crashes in a row, and forgets them once a step works", async () => {
+    vi.useFakeTimers();
     vi.spyOn(console, "error").mockImplementation(() => {});
-    await tick(new Request("https://scribe.example/api/internal/ingest/tick", { method: "POST", headers: auth }));
-    await expect(drain()).resolves.toBeUndefined();
-    expect(fetchMock).not.toHaveBeenCalled();
+    const runTick = async (query: string) => {
+      fetchMock.mockClear();
+      await tick(new Request(`https://scribe.example/api/internal/ingest/tick${query}`, { method: "POST", headers: auth }));
+      await Promise.all([drain(), vi.runAllTimersAsync()]); // after() must never see an error
+      return fetchMock.mock.calls.map(([url]) => String(url).split("/tick")[1]);
+    };
+    try {
+      callIntelligence.mockImplementation(async () => stepResponse({ error: "x" }, 503));
+      expect(await runTick("")).toEqual(["?hop=1&failures=1"]);
+      expect(await runTick("?hop=1&failures=1")).toEqual(["?hop=2&failures=2"]);
+      expect(await runTick("?hop=2&failures=2")).toEqual([]);
+      callIntelligence.mockImplementation(async () => stepResponse({ claimed: true, outcome: "completed", more: true }));
+      expect(await runTick("?hop=2&failures=2")).toEqual(["?hop=3"]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("refuses to run past the hop limit", async () => {

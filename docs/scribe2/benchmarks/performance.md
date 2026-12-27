@@ -7,6 +7,8 @@ READ THIS FIRST. These numbers come from a Mac laptop running Postgres in an Orb
 vectors and text. They are not Neon, not Vercel, and not real embeddings. Absolute milliseconds will differ in
 production, so use the numbers for shape (how cost grows, which settings matter), not as promises. The laptop was shared with other activity during the runs. Free disk swung between 2.8 and 12 GB while the database size stayed constant, and CPU contention was not measured, so several p95/p99 values are noisy (see Caveats).
 
+**Since 2026-12-26 the product has no HNSW index.** This benchmark did not measure what the index costs when documents are added. That turned out to be most of the indexing time, so migration `0026` dropped it ([ADR-0013](../../adr/0013-no-vector-index-until-a-query-uses-it.md)). The benchmark builds the index itself, so its commands still work.
+
 ## 1. Findings
 
 1. Exact dense search costs about 14 microseconds per eligible chunk here and grows linearly: p50 9.9 ms at 700

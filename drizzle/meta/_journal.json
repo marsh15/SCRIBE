@@ -162,6 +162,34 @@
       "when": 1785110400000,
       "tag": "0022_chat_and_usage_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1785196800000,
+      "tag": "0023_version_completion_order",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1785283200000,
+      "tag": "0024_index_warnings",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1785369600000,
+      "tag": "0025_policy_row_estimates",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1785456000000,
+      "tag": "0026_drop_unused_vector_index",
+      "breakpoints": true
     }
   ]
 }

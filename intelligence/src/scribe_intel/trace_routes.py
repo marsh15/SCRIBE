@@ -13,6 +13,7 @@ from scribe_ingest.indexer import _begin
 
 from .auth import Principal, require_scope
 from .db import get_pool
+from .retrieval.queries import WORKSPACE
 
 router = APIRouter()
 MAX_CANDIDATES = 100
@@ -36,12 +37,12 @@ async def read_trace(body: TraceBody, principal: Principal = Depends(require_sco
             async with conn.transaction():
                 await _begin(conn, wid)
                 async with conn.cursor(row_factory=dict_row) as cur:
-                    await cur.execute("""
+                    await cur.execute(f"""
                         select t.id, t.query, coalesce(p.name, t.counts->>'profile') as profile,
                                t.config_hash, t.status, t.degraded, t.stage_ms, t.counts, t.cost, t.created_at
                         from retrieval_traces t
                         left join retrieval_profiles p on p.id = t.profile_id
-                        where t.id = %(id)s and t.workspace_id = %(w)s
+                        where t.id = %(id)s and t.workspace_id = {WORKSPACE}
                     """, {"id": body.trace_id, "w": wid})
                     trace = await cur.fetchone()
                     if trace is None:
@@ -51,7 +52,7 @@ async def read_trace(body: TraceBody, principal: Principal = Depends(require_sco
                         where trace_id = %(id)s and workspace_id = %(w)s order by created_at, id limit 1
                     """, {"id": body.trace_id, "w": wid})
                     answerability = await cur.fetchone()
-                    await cur.execute("""
+                    await cur.execute(f"""
                         select r.id, case when f.id is not null then c.id end as chunk_id,
                                f.id as source_id, f.name as source_name,
                                case when f.id is not null then v.id end as source_version_id,
@@ -60,10 +61,10 @@ async def read_trace(body: TraceBody, principal: Principal = Depends(require_sco
                                r.fusion_rank, r.rerank_rank, r.rerank_score, r.selected,
                                (f.id is null) as source_unavailable
                         from retrieval_candidates r
-                        left join chunks c on c.id = r.chunk_id and c.workspace_id = %(w)s
-                        left join source_versions v on v.id = c.source_version_id and v.workspace_id = %(w)s
-                        left join files f on f.id = v.source_id and f.workspace_id = %(w)s and f.deleted_at is null
-                        where r.trace_id = %(id)s and r.workspace_id = %(w)s
+                        left join chunks c on c.id = r.chunk_id and c.workspace_id = {WORKSPACE}
+                        left join source_versions v on v.id = c.source_version_id and v.workspace_id = {WORKSPACE}
+                        left join files f on f.id = v.source_id and f.workspace_id = {WORKSPACE} and f.deleted_at is null
+                        where r.trace_id = %(id)s and r.workspace_id = {WORKSPACE}
                         order by r.rerank_rank nulls last, r.fusion_rank nulls last,
                                  r.dense_rank nulls last, r.lexical_rank nulls last, r.id
                         limit %(limit)s

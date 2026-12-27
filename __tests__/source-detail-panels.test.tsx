@@ -167,3 +167,16 @@ it("versions: reuses the T19 history, marks the active version and links origina
   expect(link.getAttribute("href")).toBe("/api/files/7/view?version=3");
   expect(link.textContent).toContain("shared with the earlier version");
 });
+
+it("says nothing about pages for a format that has none", async () => {
+  await act(async () => root.render(<StructurePanel paged={false} load={vi.fn().mockResolvedValue(page([block(0, ["A"], { page: null }), block(1, ["A"], { page: null, rowNumber: 4 })]))} />));
+  await flush();
+  expect(host.textContent).not.toContain("page unavailable");
+  expect(host.textContent).toContain("row 4");
+
+  const load = async () => page([chunk({ id: "k", spans: [{ page: null, charStart: 10, charEnd: 40 }] })]);
+  await act(async () => root.render(<ChunksPanel paged={false} makeLoader={() => load} />));
+  await flush();
+  expect(q('[data-testid="chunk-pages"]')).toBeNull();
+  expect(qa('[data-testid="chunk-spans"] li').map((l) => l.textContent)).toEqual(["chars 10-40"]);
+});

@@ -19,7 +19,6 @@ from scribe_intel.app import create_app
 # method, path, required scope, whether the route takes a JSON body (a valid token + {} then answers 422)
 ROUTES = [
     ("GET", "/health", "health", False),
-    ("POST", "/ingest/source", "ingest", True),
     ("POST", "/ingest/step", "ingest_step", False),
     ("POST", "/ingest/sweep", "ingest_step", False),
     ("POST", "/ingest/purge", "ingest_step", False),
@@ -170,5 +169,5 @@ async def test_space_separated_scope_string_and_list_are_both_split(client):
     for scope in ("retrieve verify", ["retrieve", "verify"]):
         r = await client.post("/retrieve", json={}, headers=bearer(mint(scope=scope)))
         assert r.status_code == 422
-    r = await client.post("/ingest/source", json={}, headers=bearer(mint(scope="retrieve verify")))
+    r = await client.post("/compare", json={}, headers=bearer(mint(scope="retrieve verify")))
     assert r.status_code == 403

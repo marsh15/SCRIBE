@@ -11,6 +11,9 @@ export type EvidenceSpan = {
   rowNumber: number | null;
   charStart: number | null;
   charEnd: number | null;
+  /** Lines of the original text file that the span covers, from 1. Null for formats without lines. */
+  lineStart: number | null;
+  lineEnd: number | null;
 };
 
 export type EvidenceAvailable = {

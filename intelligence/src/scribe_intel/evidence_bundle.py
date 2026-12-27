@@ -4,9 +4,10 @@ After packing, every packed context entry becomes one `evidence_items` row label
 turn) passes `next_label`, the first number to use, so labels are unique across all searches of one turn; the
 response returns the labels assigned and the following free number.
 
-An item records the CITED CHILD span (the child chunk's own text), never the expanded parent text, its hash, the
-page range reported by the child's source spans (`None` when no span has a page: pages are never estimated, INV-7)
-and the heading path of its first block. Reads of stored quotes go through `evidence.read_evidence_*` only (INV-8).
+An item records the passage the entry stands for (the chunk's own text, which is also what the model reads under that
+label), its hash, the page range reported by the passage's source spans (`None` when no span has a page: pages are never
+estimated, INV-7) and the heading path of its first block. Reads of stored quotes go through `evidence.read_evidence_*`
+only (INV-8).
 
 Answerability gate (D13). State is one of ANSWERABLE | INSUFFICIENT_EVIDENCE | RETRIEVAL_FAILED:
   * zero packed entries                          -> INSUFFICIENT_EVIDENCE (`no_sources` if the workspace has no
@@ -28,13 +29,13 @@ from __future__ import annotations
 import hashlib
 import uuid
 from dataclasses import dataclass, field
-from typing import Any, Sequence
+from typing import Any
 
 import psycopg
 
 from .retrieval.packing import PackedContext
 from .retrieval.profiles import GateConfig
-from .retrieval.types import RankedCandidate
+from .retrieval.queries import WORKSPACE
 
 ANSWERABLE = "ANSWERABLE"
 INSUFFICIENT_EVIDENCE = "INSUFFICIENT_EVIDENCE"
@@ -106,29 +107,24 @@ def label_for(n: int) -> str:
     return f"{LABEL_PREFIX}{n}"
 
 
-def plan_items(packed: PackedContext | None, ranked: Sequence[RankedCandidate], start: int) -> list[ItemDraft]:
+def plan_items(packed: PackedContext | None, start: int) -> list[ItemDraft]:
     """One draft per packed entry, labelled E<start>, E<start+1>, ... in context order (pure)."""
-    if packed is None:
-        return []
-    by_chunk = {rc.chunk_id: rc.candidate for rc in ranked}
     drafts: list[ItemDraft] = []
-    for entry in packed.entries:
-        cand = by_chunk.get(entry.item.chunk_id)
-        if cand is None:  # cannot happen (packed entries come from ranked); never invent a quote
-            continue
-        pages = [s.page for s in cand.spans if s.page is not None]
+    for entry in packed.entries if packed is not None else ():
+        item = entry.item
+        pages = [s.page for s in item.spans if s.page is not None]
         drafts.append(ItemDraft(
-            label=label_for(start + len(drafts)), chunk_id=cand.chunk_id, source_id=cand.source_id,
-            source_name=cand.doc_name, source_version_id=cand.source_version_id, quote=cand.content,
-            quote_hash=quote_hash(cand.content), page_start=min(pages) if pages else None,
+            label=label_for(start + len(drafts)), chunk_id=item.chunk_id, source_id=item.source_id,
+            source_name=item.doc_name, source_version_id=item.source_version_id, quote=entry.passage,
+            quote_hash=quote_hash(entry.passage), page_start=min(pages) if pages else None,
             page_end=max(pages) if pages else None))
     return drafts
 
 
-_HEADINGS = """
+_HEADINGS = f"""
 select distinct on (s.chunk_id) s.chunk_id, b.heading_path
-from chunk_source_spans s join document_blocks b on b.id = s.block_id and b.workspace_id = %(w)s
-where s.workspace_id = %(w)s and s.chunk_id = any(%(c)s)
+from chunk_source_spans s join document_blocks b on b.id = s.block_id and b.workspace_id = {WORKSPACE}
+where s.workspace_id = {WORKSPACE} and s.chunk_id = any(%(c)s)
 order by s.chunk_id, b.block_index
 """
 
@@ -157,13 +153,13 @@ async def persist_bundle(conn: psycopg.AsyncConnection, wid: str, trace_id: uuid
     bundle_id = (await cur.fetchone())[0]
     headings = await _heading_paths(conn, wid, [d.chunk_id for d in drafts])
     for d in drafts:
-        d.heading_path = headings.get(d.chunk_id)
-        cur = await conn.execute(
-            "insert into evidence_items(bundle_id, workspace_id, label, chunk_id, source_version_id, quote, "
-            "quote_hash, page_start, page_end, heading_path) values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) returning id",
-            (bundle_id, wid, d.label, d.chunk_id, d.source_version_id, d.quote, d.quote_hash, d.page_start,
-             d.page_end, d.heading_path))
-        d.id = (await cur.fetchone())[0]
+        d.id, d.heading_path = uuid.uuid4(), headings.get(d.chunk_id)
+    if drafts:  # one batch: a context holds dozens of passages, and each one alone would cost a round trip
+        await conn.cursor().executemany(
+            "insert into evidence_items(id, bundle_id, workspace_id, label, chunk_id, source_version_id, quote, "
+            "quote_hash, page_start, page_end, heading_path) values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+            [(d.id, bundle_id, wid, d.label, d.chunk_id, d.source_version_id, d.quote, d.quote_hash, d.page_start,
+              d.page_end, d.heading_path) for d in drafts])
     return EvidenceOutcome(bundle_id, answer, drafts, start + len(drafts))
 
 

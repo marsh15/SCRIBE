@@ -1,10 +1,10 @@
 "use client";
 
-import { Loader2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ReuploadNote } from "@/components/source-ingest-status";
 import { SourceVersionHistory } from "@/components/source-version-history";
 import { Button } from "@/components/ui/button";
+import { dayAndTime } from "@/lib/format";
 import type { ChunkKind, ChunkView, JobHistoryEntry } from "@/lib/files/source-detail";
 import {
   buildBlockTree,
@@ -15,6 +15,8 @@ import {
   type StructureBlock,
 } from "@/lib/files/source-detail-paging";
 import type { SourceVersionView } from "@/lib/ingestion/source-version-state";
+import { beginning } from "@/lib/text";
+import { cn } from "@/lib/utils";
 
 /** Result shape of the T24 server actions (kept structural so tests can inject plain loaders). */
 export type Loaded<T> = { ok: true; data: Page<T> } | { ok: false; status: number; error: string };
@@ -97,7 +99,7 @@ export function usePagedList<T>(load: PageLoader<T>): PagedState<T> {
 
 function Frame({ children, label }: { children: ReactNode; label: string }) {
   return (
-    <section aria-label={label} className="mx-auto w-full max-w-4xl px-6 py-4 sm:px-12">
+    <section aria-label={label} className="px-5 py-6 sm:px-10 sm:py-8">
       {children}
     </section>
   );
@@ -106,116 +108,121 @@ function Frame({ children, label }: { children: ReactNode; label: string }) {
 function ListFooter<T>({ state, empty, noun }: { state: PagedState<T>; empty: string; noun: string }) {
   if (state.error) {
     return (
-      <p role="alert" className="text-sm text-destructive" data-testid="panel-error">
+      <p role="alert" className="text-red" data-testid="panel-error">
         {state.notFound ? "Source not found." : state.error}
       </p>
     );
   }
   if (state.loading && state.items.length === 0) {
     return (
-      <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground" data-testid="panel-loading">
-        <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden /> Loading {noun}
+      <p role="status" className="caret text-quiet" data-testid="panel-loading">
+        Loading {noun}
       </p>
     );
   }
   if (state.items.length === 0) {
     return (
-      <p className="text-sm text-muted-foreground" data-testid="panel-empty">
+      <p className="text-quiet" data-testid="panel-empty">
         {empty}
       </p>
     );
   }
   if (state.nextOffset === null) return null;
   return (
-    <Button
-      variant="outline"
-      className="mt-3 min-h-11 rounded-sm px-4 text-sm"
-      onClick={state.loadMore}
-      disabled={state.loading}
-      data-testid="load-more"
-    >
-      {state.loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden /> : null}
-      Load more
+    <Button variant="secondary" className="mt-6" onClick={state.loadMore} disabled={state.loading} data-testid="load-more">
+      {state.loading ? "Loading more…" : "Load more"}
     </Button>
   );
 }
 
-const badge = "rounded-sm bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground";
+/** A piece of a document with what is known about it in the margin. */
+const ENTRY = "grid gap-x-6 gap-y-1 sm:grid-cols-[7.5rem_minmax(0,1fr)]";
+const MARGIN = "flex flex-wrap gap-x-2 text-xs leading-5 text-quiet sm:flex-col";
+const PRINT = "whitespace-pre-wrap font-serif text-[0.9375rem] leading-[1.6] [overflow-wrap:anywhere]";
 
 // ---------------------------------------------------------------------------------------------- Structure
 
 export const OCR_WARNING = "OCR text — verify against original";
 
-function BlockLine({ block }: { block: StructureBlock }) {
+/** `level`: this block is the heading of the section it stands in, so it is set as one. */
+function BlockLine({ block, paged, level }: { block: StructureBlock; paged: boolean; level?: number }) {
+  const where = [
+    block.page !== null ? `p. ${block.page}` : paged ? "page unavailable" : null,
+    block.rowNumber !== null ? `row ${block.rowNumber}` : null,
+  ].filter(Boolean);
   return (
-    <li className="py-1.5" data-testid="block" data-ocr={block.ocr ? "true" : "false"}>
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className={badge}>{block.type}</span>
-        <span className="font-mono text-xs text-muted-foreground">
-          {block.page === null ? "page unavailable" : `p. ${block.page}`}
-          {block.rowNumber !== null ? `, row ${block.rowNumber}` : ""}
-        </span>
-        {block.ocr && (
-          <span
-            className="rounded-sm border border-amber-500/40 bg-amber-50/60 px-1.5 py-0.5 text-xs text-amber-700 dark:bg-amber-950/20 dark:text-amber-400"
-            data-testid="ocr-flag"
+    <li className={ENTRY} data-testid="block" data-ocr={block.ocr ? "true" : "false"}>
+      <div className={MARGIN}>
+        {where.length > 0 && <span className="text-print">{where.join(", ")}</span>}
+        <span>{block.type}</span>
+      </div>
+      <div>
+        {block.preview && (
+          <p
+            className={level ? sectionTitle(level) : PRINT}
+            {...(level && { role: "heading", "aria-level": Math.min(6, level + 1) })}
           >
+            {block.preview}
+            {block.textLength > block.preview.length ? "…" : ""}
+          </p>
+        )}
+        {block.ocr && (
+          <p className="mt-1 font-medium" data-testid="ocr-flag">
             {OCR_WARNING}
-          </span>
+          </p>
         )}
       </div>
-      {block.preview && (
-        <p className="mt-1 whitespace-pre-wrap break-words text-sm text-foreground/80">
-          {block.preview}
-          {block.textLength > block.preview.length ? "…" : ""}
+    </li>
+  );
+}
+
+const sectionTitle = (depth: number) => cn("font-serif font-semibold leading-snug [overflow-wrap:anywhere]", depth === 1 ? "text-lg" : "text-base");
+
+function Section({ node, paged }: { node: BlockTreeNode; paged: boolean }) {
+  // Most sections begin with the block that gave them their title. It is shown once, as the title.
+  const titled = node.blocks[0]?.type === "heading" && node.blocks[0].preview?.trim() === node.title.trim();
+  return (
+    <li data-testid="section" data-depth={node.depth} className="mt-7 space-y-3 first:mt-0">
+      {!titled && (
+        <p className={cn(sectionTitle(node.depth), "sm:pl-36")} role="heading" aria-level={Math.min(6, node.depth + 1)}>
+          {node.title}
         </p>
+      )}
+      {node.blocks.length > 0 && (
+        <ul className="space-y-4">
+          {node.blocks.map((b, i) => (
+            <BlockLine key={b.id} block={b} paged={paged} level={titled && i === 0 ? node.depth : undefined} />
+          ))}
+        </ul>
+      )}
+      {node.children.length > 0 && (
+        <ul>
+          {node.children.map((child, i) => (
+            <Section key={`${child.title}-${i}`} node={child} paged={paged} />
+          ))}
+        </ul>
       )}
     </li>
   );
 }
 
-function Section({ node }: { node: BlockTreeNode }) {
-  return (
-    <li data-testid="section" data-depth={node.depth}>
-      <p className="mt-2 font-semibold tracking-[-0.02em] text-base text-foreground" role="heading" aria-level={Math.min(6, node.depth + 2)}>
-        {node.title}
-      </p>
-      <div className="ml-3 border-l border-border/60 pl-3">
-        {node.blocks.length > 0 && (
-          <ul className="divide-y divide-border/30">
-            {node.blocks.map((b) => (
-              <BlockLine key={b.id} block={b} />
-            ))}
-          </ul>
-        )}
-        {node.children.length > 0 && (
-          <ul>
-            {node.children.map((child, i) => (
-              <Section key={`${child.title}-${i}`} node={child} />
-            ))}
-          </ul>
-        )}
-      </div>
-    </li>
-  );
-}
-
-export function StructurePanel({ load }: { load: PageLoader<StructureBlock> }) {
+/** `paged`: the file format has pages, so a block without one is worth pointing out. */
+export function StructurePanel({ load, paged = true }: { load: PageLoader<StructureBlock>; paged?: boolean }) {
   const state = usePagedList(load);
   const tree = buildBlockTree(state.items);
   return (
     <Frame label="Document structure">
       {tree.blocks.length > 0 && (
-        <ul className="divide-y divide-border/30" data-testid="structure-tree">
+        <ul className="mb-7 space-y-4" data-testid="structure-tree">
           {tree.blocks.map((b) => (
-            <BlockLine key={b.id} block={b} />
+            <BlockLine key={b.id} block={b} paged={paged} />
           ))}
         </ul>
       )}
       {tree.children.length > 0 && (
         <ul data-testid={tree.blocks.length === 0 ? "structure-tree" : undefined}>
           {tree.children.map((child, i) => (
-            <Section key={`${child.title}-${i}`} node={child} />
+            <Section key={`${child.title}-${i}`} node={child} paged={paged} />
           ))}
         </ul>
       )}
@@ -232,35 +239,47 @@ const KINDS: Array<{ id: ChunkKind; label: string }> = [
   { id: "child", label: "Children" },
 ];
 
-function ChunkCard({ chunk }: { chunk: ChunkView }) {
-  const pages = describePages(chunk.spans);
+/** The parent of a long section is put together from dozens of blocks. Their places are of use to whoever looks for them, not to the reader. */
+const FEW_SPANS = 4;
+
+const Spans = ({ spans }: { spans: ReactNode[] }) => (
+  <ul className="mt-1 flex flex-wrap gap-x-4 text-xs text-quiet" aria-label="Source spans" data-testid="chunk-spans">
+    {spans.map((span, i) => (
+      <li key={i}>{span}</li>
+    ))}
+  </ul>
+);
+
+function ChunkCard({ chunk, paged }: { chunk: ChunkView; paged: boolean }) {
+  const pages = describePages(chunk.spans) ?? (paged ? "page unavailable" : null);
+  const spans = chunk.spans.map((span) => describeSpan(span, paged)).filter(Boolean);
   return (
-    <li className="rounded-sm border border-border/50 bg-card p-3" data-testid="chunk" data-kind={chunk.kind}>
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className={badge}>{chunk.kind === "parent" ? "Parent" : "Child"}</span>
-        <span className="font-mono text-xs text-foreground">#{chunk.chunkIndex}</span>
-        {chunk.tokenCount !== null && <span className="font-mono text-xs text-muted-foreground">{chunk.tokenCount} tokens</span>}
-        {chunk.kind === "parent" && chunk.childCount !== null && (
-          <span className="font-mono text-xs text-muted-foreground">{chunk.childCount} children</span>
-        )}
-        <span className="font-mono text-xs text-muted-foreground" data-testid="chunk-pages">
-          {pages ?? "page unavailable"}
+    <li className={ENTRY} data-testid="chunk" data-kind={chunk.kind}>
+      <div className={MARGIN}>
+        <span className="text-print">
+          {chunk.kind === "parent" ? "Parent" : "Child"} {chunk.chunkIndex}
         </span>
+        {pages && <span data-testid="chunk-pages">{pages}</span>}
+        {chunk.tokenCount !== null && <span>{chunk.tokenCount} tokens</span>}
+        {chunk.kind === "parent" && chunk.childCount !== null && <span>{chunk.childCount} children</span>}
       </div>
-      {chunk.headingText && <p className="mt-1 font-semibold tracking-[-0.02em] text-sm text-foreground">{chunk.headingText}</p>}
-      {chunk.spans.length > 0 && (
-        <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5" aria-label="Source spans" data-testid="chunk-spans">
-          {chunk.spans.map((span, i) => (
-            <li key={i} className="font-mono text-xs text-muted-foreground">
-              {describeSpan(span)}
-            </li>
-          ))}
-        </ul>
-      )}
-      <p className="mt-2 whitespace-pre-wrap break-words text-sm text-foreground/80">
-        {chunk.excerpt}
-        {chunk.contentLength > chunk.excerpt.length ? "…" : ""}
-      </p>
+      <div>
+        {chunk.headingText && <p className="mb-0.5 text-xs leading-5 text-quiet [overflow-wrap:anywhere]">{chunk.headingText}</p>}
+        <p className={PRINT}>
+          {chunk.excerpt}
+          {chunk.contentLength > chunk.excerpt.length ? "…" : ""}
+        </p>
+        {spans.length > FEW_SPANS ? (
+          <details className="mt-1 text-xs text-quiet">
+            <summary className="inline-flex min-h-6 cursor-pointer list-none items-center font-semibold text-pen hover:underline [&::-webkit-details-marker]:hidden">
+              From {spans.length} places in the file
+            </summary>
+            <Spans spans={spans} />
+          </details>
+        ) : (
+          spans.length > 0 && <Spans spans={spans} />
+        )}
+      </div>
     </li>
   );
 }
@@ -268,8 +287,10 @@ function ChunkCard({ chunk }: { chunk: ChunkView }) {
 export function ChunksPanel({
   makeLoader,
   legacyChunks,
+  paged = true,
 }: {
   makeLoader: (kind: ChunkKind) => PageLoader<ChunkView>;
+  paged?: boolean;
   legacyChunks?: Array<{ id: number; chunkIndex: number; content: string }>;
 }) {
   const [kind, setKind] = useState<ChunkKind>("all");
@@ -278,36 +299,30 @@ export function ChunksPanel({
   const showLegacy = !state.loading && !state.error && state.items.length === 0 && kind === "all" && (legacyChunks?.length ?? 0) > 0;
   return (
     <Frame label="Indexed chunks">
-      <div role="group" aria-label="Chunk type" className="mb-3 flex gap-1">
+      <div role="group" aria-label="Chunk type" className="-ml-4 mb-5 flex">
         {KINDS.map((k) => (
-          <Button
-            key={k.id}
-            variant={kind === k.id ? "secondary" : "ghost"}
-            aria-pressed={kind === k.id}
-            className="min-h-11 rounded-sm px-3 text-sm"
-            onClick={() => setKind(k.id)}
-          >
+          <Button key={k.id} variant={kind === k.id ? "secondary" : "link"} aria-pressed={kind === k.id} onClick={() => setKind(k.id)}>
             {k.label}
           </Button>
         ))}
       </div>
       {state.items.length > 0 && (
-        <ol className="space-y-2" data-testid="chunk-list">
+        <ol className="space-y-7" data-testid="chunk-list">
           {state.items.map((chunk) => (
-            <ChunkCard key={chunk.id} chunk={chunk} />
+            <ChunkCard key={chunk.id} chunk={chunk} paged={paged} />
           ))}
         </ol>
       )}
       {showLegacy ? (
         <div data-testid="legacy-chunks">
-          <p className="mb-2 text-sm text-muted-foreground">
+          <p className="mb-6 max-w-[60ch] text-quiet">
             This Source uses the older index, so these are its legacy chunks without spans. Upload it again to upgrade.
           </p>
-          <ol className="space-y-2">
+          <ol className="space-y-7">
             {legacyChunks!.map((c) => (
-              <li key={c.id} className="rounded-sm border border-border/50 bg-card p-3 text-sm text-foreground/80">
-                <span className="mr-2 font-mono text-xs text-muted-foreground">#{c.chunkIndex}</span>
-                {c.content.length > 400 ? `${c.content.slice(0, 400)}…` : c.content}
+              <li key={c.id} className={ENTRY}>
+                <span className={MARGIN}>Chunk {c.chunkIndex}</span>
+                <span className={PRINT}>{c.content.length > 400 ? `${beginning(c.content, 400)}…` : c.content}</span>
               </li>
             ))}
           </ol>
@@ -334,7 +349,7 @@ export function VersionsPanel({ load, sourceId }: { load: PageLoader<SourceVersi
                 href={`/api/files/${sourceId}/view?version=${v.versionNumber}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-6 items-center text-xs text-muted-foreground underline underline-offset-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                className="relative inline-flex min-h-7 items-center font-medium text-pen before:absolute before:-inset-x-2 before:-inset-y-1.5 before:content-[''] hover:underline"
                 data-testid={`open-original-${v.versionNumber}`}
               >
                 Open original{v.state === "duplicate" ? " (shared with the earlier version)" : ""}
@@ -361,67 +376,65 @@ const STEP_LABEL: Record<string, string> = {
   SUPERSEDED: "Replaced",
 };
 
-function formatTime(value: string | null) {
-  return value ? new Date(value).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : null;
-}
+const at = (value: string | null, what: string) => (value ? [`${what} ${dayAndTime(value)}`] : []);
 
 function JobEntry({ job }: { job: JobHistoryEntry }) {
   const stage = job.stage ?? "";
   const reached = STEPS.indexOf(stage as (typeof STEPS)[number]);
   const terminal = reached === -1 && stage !== "" ? stage : null;
   const failed = job.status === "failed";
+  const times = [...at(job.createdAt, "queued"), ...at(job.startedAt, "started"), ...at(job.finishedAt, "finished"), ...at(job.nextRetryAt, "next retry")].join(", ");
   return (
-    <li className="rounded-sm border border-border/50 bg-card p-3" data-testid="job" data-status={job.status}>
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="font-mono text-sm text-foreground">{job.versionNumber !== null ? `v${job.versionNumber}` : "Job"}</span>
-        <span className={badge} data-testid="job-status">
-          {job.status}
-        </span>
-        <span className="font-mono text-xs text-muted-foreground" data-testid="job-attempts">
-          Attempts: {job.attempts}
-        </span>
-        {job.errorCode && (
-          <span className="font-mono text-xs text-destructive" data-testid="job-error-code">
-            {job.errorCode}
-          </span>
-        )}
+    <li className={ENTRY} data-testid="job" data-status={job.status}>
+      <div className={MARGIN}>
+        <span className="text-print">{job.versionNumber !== null ? `Version ${job.versionNumber}` : "Job"}</span>
+        <span data-testid="job-attempts">Attempts: {job.attempts}</span>
       </div>
-      <ol className="mt-2 flex flex-wrap gap-1" aria-label="Pipeline steps">
-        {STEPS.map((step, i) => {
-          const done = reached >= 0 ? i < reached || (step === "DONE" && reached === STEPS.length - 1) : false;
-          const current = reached === i && step !== "DONE";
-          return (
-            <li
-              key={step}
-              aria-current={current ? "step" : undefined}
-              data-step={step}
-              data-state={done ? "done" : current ? (failed ? "failed" : "current") : "pending"}
-              className={`rounded-sm px-1.5 py-0.5 text-xs ${
-                done ? "bg-rag/15 text-rag" : current ? (failed ? "bg-destructive/10 text-destructive" : "border border-rag text-foreground") : "bg-muted text-muted-foreground"
-              }`}
-            >
-              {STEP_LABEL[step]}
-              {done ? " (done)" : current ? (failed ? " (failed)" : " (in progress)") : ""}
+      <div>
+        <p>
+          <span className={cn("inline-block font-semibold first-letter:uppercase", failed && "text-red")} data-testid="job-status">
+            {job.status}
+          </span>
+          {job.errorCode && (
+            <span className="text-red">
+              {", error code "}
+              <span className="[overflow-wrap:anywhere]" data-testid="job-error-code">
+                {job.errorCode}
+              </span>
+            </span>
+          )}
+        </p>
+        <ol className="mt-2.5 grid max-w-96 grid-cols-4 gap-x-1 text-xs" aria-label="Pipeline steps">
+          {STEPS.map((step, i) => {
+            const done = reached >= 0 ? i < reached || (step === "DONE" && reached === STEPS.length - 1) : false;
+            const current = reached === i && step !== "DONE";
+            return (
+              <li
+                key={step}
+                aria-current={current ? "step" : undefined}
+                data-step={step}
+                data-state={done ? "done" : current ? (failed ? "failed" : "current") : "pending"}
+                className={cn(!done && !current && "text-quiet", current && failed && "text-red")}
+              >
+                <span aria-hidden="true" className={cn("mb-1 block h-1 rounded-[1px]", done ? "bg-print" : current ? (failed ? "bg-red" : "bg-pen") : "bg-press-more")} />
+                {STEP_LABEL[step]}
+                {done ? <span className="sr-only"> (done)</span> : current ? (failed ? " (failed)" : " (in progress)") : ""}
+              </li>
+            );
+          })}
+          {terminal && (
+            <li className="col-span-full mt-1 text-quiet" data-step={terminal}>
+              {STEP_LABEL[terminal] ?? terminal}
             </li>
-          );
-        })}
-        {terminal && (
-          <li className="rounded-sm bg-muted px-1.5 py-0.5 text-xs text-muted-foreground" data-step={terminal}>
-            {STEP_LABEL[terminal] ?? terminal}
-          </li>
+          )}
+        </ol>
+        {job.lastError && (
+          <p className="mt-2 text-quiet [overflow-wrap:anywhere]" data-testid="job-last-error">
+            {job.lastError}
+          </p>
         )}
-      </ol>
-      {job.lastError && <p className="mt-2 break-words font-mono text-xs text-muted-foreground" data-testid="job-last-error">{job.lastError}</p>}
-      <p className="mt-1 font-mono text-xs text-muted-foreground">
-        {[
-          formatTime(job.createdAt) && `Queued ${formatTime(job.createdAt)}`,
-          formatTime(job.startedAt) && `started ${formatTime(job.startedAt)}`,
-          formatTime(job.finishedAt) && `finished ${formatTime(job.finishedAt)}`,
-          formatTime(job.nextRetryAt) && `next retry ${formatTime(job.nextRetryAt)}`,
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-      </p>
+        <p className="mt-1.5 text-xs text-quiet first-letter:uppercase">{times}</p>
+      </div>
     </li>
   );
 }
@@ -442,25 +455,25 @@ export function HistoryPanel({
   const state = usePagedList(load);
   return (
     <Frame label="Indexing history">
-      <p className="mb-2 text-sm text-muted-foreground" data-testid="ocr-summary">
+      <p className="text-quiet" data-testid="ocr-summary">
         {ocrPages > 0
           ? `${ocrPages} ${ocrPages === 1 ? "page was" : "pages were"} read with OCR. ${OCR_WARNING}.`
           : "No pages needed OCR."}
       </p>
       {unreadablePages.length > 0 && (
-        <p className="mb-2 text-sm text-muted-foreground" data-testid="ocr-unreadable">
+        <p className="max-w-[60ch] font-medium" data-testid="ocr-unreadable">
           No text could be read on {unreadablePages.length === 1 ? "page" : "pages"} {unreadablePages.join(", ")}. Answers
           cannot use {unreadablePages.length === 1 ? "it" : "them"}.
         </p>
       )}
       {reuploadRequiredAt && (
-        <div className="mb-3">
+        <div>
           <ReuploadNote reuploadRequiredAt={reuploadRequiredAt} />
-          {reuploadReason && <p className="text-xs text-muted-foreground">{reuploadReason}</p>}
+          {reuploadReason && <p className="text-quiet">{reuploadReason}</p>}
         </div>
       )}
       {state.items.length > 0 && (
-        <ol className="space-y-2" data-testid="job-timeline">
+        <ol className="mt-6 space-y-7" data-testid="job-timeline">
           {state.items.map((job) => (
             <JobEntry key={job.id} job={job} />
           ))}

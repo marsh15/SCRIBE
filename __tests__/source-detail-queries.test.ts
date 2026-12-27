@@ -158,7 +158,7 @@ describe("resolveVersionBlob", () => {
     // version 3 is a duplicate of version 2: the join row carries version 2's key
     mocks.sql.mockResolvedValueOnce([{ ...base, version_number: 3, blob_key: "https://blob.example/v2.md", blob_version_number: 2 }]);
     const blob = await resolveVersionBlob(WS, "user_1", 7, 3);
-    expect(blob).toEqual({ url: "https://blob.example/v2.md", mimeType: "text/markdown", fileName: "a.md", versionNumber: 3, blobVersionNumber: 2 });
+    expect(blob).toEqual({ url: "https://blob.example/v2.md", mimeType: "text/markdown", fileName: "a.md", versionNumber: 3, blobVersionNumber: 2, warnings: [] });
     expect(mocks.sql.mock.calls[0][0]).toContain('COALESCE(v."duplicate_of", v."id")');
   });
 

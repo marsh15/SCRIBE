@@ -260,7 +260,8 @@ async def run_step(
                 await begin_reserved_version(conn, wid, file_id, ver_id, fence)
             else:
                 if not storage_url:
-                    raise IndexerError("INVALID_DOCUMENT", "source has no stored original to ingest")
+                    raise IndexerError("INVALID_DOCUMENT", "The original file was never stored. Remove this "
+                                       "source and add the file again.")
                 data = await asyncio.to_thread(download, storage_url, blob_token)
                 ver = await register_version(conn, wid, file_id, data, mime, created_by=user_id,
                                              storage_key=storage_key, fence=fence)

@@ -122,19 +122,6 @@ async def test_verify_read_never_returns_another_workspaces_rows(client, seeded,
     assert foreign.json() == unknown.json() == {"messages": {}}
 
 
-async def test_ingest_source_foreign_source_id_is_404_like_an_unknown_one_and_the_body_workspace_is_ignored(client, seeded):
-    wa, wb = seeded["wa"], seeded["wb"]
-    fid_b = next(iter(seeded["b_ids"].values()))
-    for body in ({"source_id": fid_b}, with_ws({"source_id": fid_b}, wb)):
-        r = await client.post("/ingest/source", json=body, headers=auth(wa, "ingest"))
-        assert r.status_code == 404, r.text
-        assert r.json()["detail"]["error_code"] == "SOURCE_NOT_FOUND"
-    unknown = await client.post("/ingest/source", json={"source_id": 2_000_000_000}, headers=auth(wa, "ingest"))
-    assert unknown.status_code == 404 and unknown.json() == r.json()
-    with psycopg.connect(DATABASE_URL_TEST, autocommit=True) as c:  # B's source was not touched
-        assert c.execute("select count(*) from source_versions where source_id=%s", (fid_b,)).fetchone()[0] == 1
-
-
 async def test_retrieve_source_ids_of_another_workspace_return_nothing(client, seeded):
     fid_b = next(iter(seeded["b_ids"].values()))
     for profile in (HYBRID, "lexical-v1", "dense-exact"):

@@ -1,0 +1,118 @@
+{
+ "_comment": "Answers and the claims in them. The app (lib/evidence/claims.ts) and the evaluation (scribe_eval/answer.py) must agree on each.",
+ "cases": [
+  {
+   "name": "sentences, bullets, headings, questions and filler",
+   "answer": "## Answer\nLeave is 25 days [E1]. Contractors receive no leave.\n\n## Key Points\n- Leave accrues monthly [E1][E2].\n- Is leave paid?\n- Summarized above.",
+   "claims": [
+    "Leave is 25 days [E1].",
+    "Contractors receive no leave.",
+    "Leave accrues monthly [E1][E2]."
+   ]
+  },
+  {
+   "name": "a label after bold text, a closing quote or two spaces",
+   "answer": "Employees get **25 days.** [E1] Contractors get none. The note says “no refunds.” [E2] It is short. *It covers all staff.*  [E3] [E4] Nobody is named.",
+   "claims": [
+    "Employees get **25 days.** [E1]",
+    "Contractors get none.",
+    "The note says “no refunds.” [E2]",
+    "It is short.",
+    "*It covers all staff.*  [E3] [E4]",
+    "Nobody is named."
+   ]
+  },
+  {
+   "name": "numbers, abbreviations and a lower-case continuation",
+   "answer": "The fee is 3.5 percent, e.g. for small orders [E2]. Dr. Weber signs for Acme Inc. in Berlin [E3].",
+   "claims": [
+    "The fee is 3.5 percent, e.g. for small orders [E2].",
+    "Dr. Weber signs for Acme Inc. in Berlin [E3]."
+   ]
+  },
+  {
+   "name": "numbered items and a quoted line",
+   "answer": "1. First rule applies [E1]\n2) Second rule applies [E2]\n> The quoted rule applies [E3].",
+   "claims": [
+    "First rule applies [E1]",
+    "Second rule applies [E2]",
+    "The quoted rule applies [E3]."
+   ]
+  },
+  {
+   "name": "each row of a table is one claim, its header is none",
+   "answer": "Both plans in a table:\n\n| Plan | Price per month | Notice period |\n|:--|--:|---|\n| Basic | 10 € [E1] | 30 days. Longer for annual plans [E2] |\n| Team | 25 € | none |\n|  |  |  |\n\nPrices exclude tax [E1]. They may change.",
+   "claims": [
+    "Both plans in a table:",
+    "Basic | 10 € [E1] | 30 days. Longer for annual plans [E2]",
+    "Team | 25 € | none",
+    "Prices exclude tax [E1].",
+    "They may change."
+   ]
+  },
+  {
+   "name": "a table without outer lines, and a heading right after it",
+   "answer": "Kind of staff | Days of leave\n--- | ---\nEmployees | 25 [E1]\nContractors and interns | 0\n## Notes\nLeave accrues monthly. It expires in March.",
+   "claims": [
+    "Employees | 25 [E1]",
+    "Contractors and interns | 0",
+    "Leave accrues monthly.",
+    "It expires in March."
+   ]
+  },
+  {
+   "name": "a list, a quote, code or a line right behind a table is not a row of it",
+   "answer": "| Plan | Price |\n|---|---|\n| Basic | 10 € [E1] |\n- Tax is included [E1]. Support costs extra [E2].\n\n| Plan | Price |\n|---|---|\n| Team | 25 € [E1] |\n> Prices are fixed until June [E2]. They may rise afterwards.\n\n| Plan | Price |\n|---|---|\n| Large | 90 € [E1] |\n```\nprice = 90\n```\nThe price is monthly [E1]. It is due in advance.\n\n| Plan | Price |\n|---|---|\n| Small | 5 € [E1] |\n---\nPrices exclude tax [E1]. They may change.",
+   "claims": [
+    "Basic | 10 € [E1]",
+    "Tax is included [E1].",
+    "Support costs extra [E2].",
+    "Team | 25 € [E1]",
+    "Prices are fixed until June [E2].",
+    "They may rise afterwards.",
+    "Large | 90 € [E1]",
+    "The price is monthly [E1].",
+    "It is due in advance.",
+    "Small | 5 € [E1]",
+    "Prices exclude tax [E1].",
+    "They may change."
+   ]
+  },
+  {
+   "name": "a line under a sentence makes no table",
+   "answer": "The office opens at nine\n---\nCall 1 | 2 | 3 for the desk you need. It is on the first floor.",
+   "claims": [
+    "The office opens at nine",
+    "Call 1 | 2 | 3 for the desk you need.",
+    "It is on the first floor."
+   ]
+  },
+  {
+   "name": "code is not a claim",
+   "answer": "```\nNot a claim at all here.\n```\nThe file has three parts.",
+   "claims": [
+    "The file has three parts."
+   ]
+  },
+  {
+   "name": "short sentences count only with a label",
+   "answer": "Yes [E1]. Not really.",
+   "claims": [
+    "Yes [E1]."
+   ]
+  },
+  {
+   "name": "what the documents do not say",
+   "answer": "Your documents do not cover this topic. The agreement documents do not state the deposit. The sources don't name a contact. I couldn't find information on fees. Please try again later.",
+   "claims": []
+  },
+  {
+   "name": "a negative fact is a claim",
+   "answer": "Weekends are not included. The policy does not apply to interns [E1].",
+   "claims": [
+    "Weekends are not included.",
+    "The policy does not apply to interns [E1]."
+   ]
+  }
+ ]
+}

@@ -4,8 +4,10 @@ import {
   VERIFICATION_PART_ID,
   type VerificationData,
 } from "@/lib/evidence/verification";
+import type { RagToolResult } from "@/lib/rag-types";
 
-export type TurnFinish = { text: string; messageId?: string; skip?: boolean } | null;
+/** A finished answer to verify, or null when the turn produced none (search outage, provider failure). */
+export type TurnFinish = { text: string; messageId?: string; searches: readonly RagToolResult[] } | null;
 
 /**
  * Python-engine chat stream (T26): the model's own stream (without its `finish` chunk), then a `data-verification`
@@ -15,7 +17,7 @@ export type TurnFinish = { text: string; messageId?: string; skip?: boolean } | 
  */
 export function streamWithVerification(opts: {
   modelStream: ReadableStream<UIMessageChunk>;
-  /** Resolves once the answer is persisted (or the turn ended); null when there is nothing to verify. */
+  /** Resolves once the answer is stored, or the turn ended without one. */
   finished: Promise<TurnFinish>;
   verify: (turn: NonNullable<TurnFinish>) => Promise<VerificationData>;
   onError?: (error: unknown) => string;
@@ -31,7 +33,7 @@ export function streamWithVerification(opts: {
         opts.finished,
         new Promise<null>((r) => setTimeout(() => r(null), opts.graceMs ?? 10_000)),
       ]);
-      if (turn && !turn.skip && turn.text.trim()) {
+      if (turn?.text.trim()) {
         const write = (data: VerificationData) =>
           writer.write({ type: VERIFICATION_PART, id: VERIFICATION_PART_ID, data } as UIMessageChunk);
         write({ state: "verifying" });

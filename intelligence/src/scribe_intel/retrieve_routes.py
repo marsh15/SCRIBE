@@ -145,6 +145,8 @@ class RetrieveBody(BaseModel):
     # First evidence label number for this call. The caller (one chat turn) passes the `evidence.next_label` of the
     # previous search so that E-labels are unique across all searches of the turn.
     next_label: int = Field(default=1, ge=1, le=eb.MAX_LABEL_START)
+    # The conversation that asks. Its trace is deleted with it; a chat that is gone or of another workspace is not traced.
+    chat_id: str | None = Field(default=None, max_length=200)
 
     @field_validator("query")
     @classmethod
@@ -216,7 +218,6 @@ def context_json(p: PackedContext, items: dict[Any, "eb.ItemDraft"] | None = Non
             "source_id": e.item.source_id, "source_version_id": str(e.item.source_version_id),
             "token_count": e.item.token_count, "rerank_score": e.item.rerank_score,
             "expanded_from_parent": e.item.expanded_from_parent,
-            "merged_chunk_ids": [str(x) for x in e.merged_chunk_ids],
             "duplicates": [str(x) for x in e.duplicates],
             "spans": [span_json(s) for s in e.item.spans],
             "label": items[e.item.chunk_id].label if e.item.chunk_id in items else None,
@@ -290,10 +291,10 @@ async def persist_trace(pool, wid: str, body: RetrieveBody, status: str, *, resu
             await conn.execute("select set_config('app.workspace_id', %s, true)", (wid,))
             cur = await conn.execute(
                 "insert into retrieval_traces(workspace_id, query, config_hash, status, degraded, stage_ms, counts, cost, "
-                "profile_id) values (%s,%s,%s,%s,%s,%s,%s,%s, (select id from retrieval_profiles "
+                "chat_id, profile_id) values (%s,%s,%s,%s,%s,%s,%s,%s,%s, (select id from retrieval_profiles "
                 "where name = %s and config_hash = %s)) returning id",
                 (wid, body.query, cfg_hash, status, ",".join(degraded) or None,
-                 Jsonb(stage_ms), Jsonb(counts), Jsonb(cost) if cost is not None else None, profile_name, profile_hash))
+                 Jsonb(stage_ms), Jsonb(counts), Jsonb(cost) if cost is not None else None, body.chat_id, profile_name, profile_hash))
             trace_id = (await cur.fetchone())[0]
             outcome = None
             if drafts is not None and result is not None:
@@ -378,7 +379,7 @@ async def retrieve(body: RetrieveBody, principal: Principal = Depends(require_sc
     trace_id: str | None = None
     gate = gate_for(body.profile)
     top_score = result.extra.get("top_rerank_score")
-    drafts = (eb.plan_items(result.packed, result.ranked, body.next_label) if result.packed is not None else None)
+    drafts = eb.plan_items(result.packed, body.next_label) if result.packed is not None else None
     outcome: eb.EvidenceOutcome | None = None
     t = time.monotonic()
     try:

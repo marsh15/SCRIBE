@@ -75,7 +75,10 @@ function completed(claims: VerifiedClaim[], duration: unknown): VerificationData
     : { state: "done", claims };
 }
 
-/** Verify the finished answer of a Python-engine turn. Never throws; every failure is `unavailable`. */
+/**
+ * Verify the finished answer of a Python-engine turn. Never throws; every failure is `unavailable`. The service stores the
+ * verdicts only while the message still holds this answer, which is stored without the space around it.
+ */
 export async function requestVerification(
   input: { userId: string; workspaceId: string; messageId?: string; text: string; results: readonly RagToolResult[] },
   call: typeof callIntelligence = callIntelligence,
@@ -90,7 +93,7 @@ export async function requestVerification(
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          ...(input.messageId ? { message_id: input.messageId } : {}),
+          ...(input.messageId ? { message_id: input.messageId, answer: input.text.trim() } : {}),
           bundles: bundlesFromResults(input.results),
           claims: claims.map((c) => ({ index: c.index, text: c.text })),
         }),
@@ -108,12 +111,23 @@ export async function requestVerification(
   }
 }
 
+type StoredVerificationRequest = { userId: string; workspaceId: string; messageIds: string[] };
+/** The most messages that the service reads at a time. */
+const READ_AT_ONCE = 200;
+
 /** Read stored verifications for finished messages (best effort: absent on any failure). */
 export async function readStoredVerifications(
-  input: { userId: string; workspaceId: string; messageIds: string[] },
+  input: StoredVerificationRequest,
   call: typeof callIntelligence = callIntelligence,
 ): Promise<Record<string, VerificationData>> {
-  if (input.messageIds.length === 0) return {};
+  const parts: Promise<Record<string, VerificationData>>[] = [];
+  for (let i = 0; i < input.messageIds.length; i += READ_AT_ONCE) {
+    parts.push(readPart({ ...input, messageIds: input.messageIds.slice(i, i + READ_AT_ONCE) }, call));
+  }
+  return Object.assign({}, ...(await Promise.all(parts)));
+}
+
+async function readPart(input: StoredVerificationRequest, call: typeof callIntelligence): Promise<Record<string, VerificationData>> {
   try {
     const res = await call(
       "/verify/read",

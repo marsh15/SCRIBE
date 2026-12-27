@@ -1,21 +1,67 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertTriangle, FileWarning, Loader2 } from "lucide-react";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import { PassageText } from "@/components/passage-text";
+import { drawPage, openPdf } from "@/components/pdf-document";
+import { passageNumber, useFlag } from "@/components/source-flag";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { claimAsShown } from "@/lib/evidence/claims";
 import { bboxToViewportRect, type ViewportRect } from "@/lib/evidence/geometry";
-import { citationAccessibleName, citedFileUrl, planOpen, type OpenPlan } from "@/lib/evidence/open-plan";
-import { findCsvRowRange, findQuoteInTextItems, splitAroundQuote, type TextRange } from "@/lib/evidence/quote-match";
+import { citationAccessibleName, citedFileUrl, planOpen, type OpenPlan, type PagePart } from "@/lib/evidence/open-plan";
+import { findQuoteInTextItems, splitAtPassage } from "@/lib/evidence/quote-match";
 import type { EvidenceAvailable, EvidenceOpen } from "@/lib/evidence/types";
+import { useStoredText } from "@/lib/files/stored-text";
+import { SIGNED_OUT } from "@/lib/signed-out";
+import { beginning } from "@/lib/text";
+import { cn } from "@/lib/utils";
 
-/** Highlight: contrast >= 3:1 against the page in both themes, plus an outline so it is never colour-only. */
-const MARK = "passage-mark";
-const BOX = "absolute rounded-[2px] bg-exhibit/45 outline outline-2 outline-offset-1 outline-exhibit-ink mix-blend-multiply dark:mix-blend-normal";
+/** The marker on the original page, which is white in both themes. The flag at its height carries the number, so it is never colour alone. */
+const BOX = "absolute bg-(--f)/65 mix-blend-multiply forced-color-adjust-none";
+/** Cited too, but not what backs the sentence the reader came from. */
+const REST_OF_PASSAGE = "absolute bg-(--f)/22 mix-blend-multiply pointer-events-none";
 
 function prefersReducedMotion() {
   return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
-const scrollBehavior = (): ScrollBehavior => (prefersReducedMotion() ? "auto" : "smooth");
+/** Beside its passage the original is brought to the marked words. Below it, on a small screen, the passage is what can be read: it stays in view. */
+function showMarked(element: HTMLElement | null) {
+  if (!window.matchMedia("(min-width: 64rem)").matches) return;
+  element?.scrollIntoView({ block: "center", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+}
+
+type OpenEvidence = (itemId: string, link: HTMLElement, claim?: string) => void;
+const EvidenceViewerContext = createContext<OpenEvidence | null>(null);
+
+/**
+ * Shows the citation that a CitationLink inside it opens. The state lives here and not in the link: an answer replaces its
+ * links while it streams and again when its verdicts arrive, and that must not close what the reader is looking at.
+ */
+export function EvidenceViewer({ children }: { children: ReactNode }) {
+  const [shown, setShown] = useState<{ itemId: string; claim?: string } | null>(null);
+  const opened = useRef<{ itemId: string; link: HTMLElement } | null>(null);
+  const open = useCallback<OpenEvidence>((itemId, link, claim) => {
+    opened.current = { itemId, link };
+    setShown({ itemId, claim });
+  }, []);
+  const returnFocus = useCallback((event: Event) => {
+    event.preventDefault();
+    if (!opened.current) return;
+    const { itemId: id, link } = opened.current;
+    const target = link.isConnected
+      ? link
+      : [...document.querySelectorAll<HTMLElement>("[data-evidence-item]")].find((el) => el.dataset.evidenceItem === id);
+    target?.focus();
+  }, []);
+  return (
+    <EvidenceViewerContext value={open}>
+      {children}
+      <Dialog open={shown !== null} onOpenChange={(next) => !next && setShown(null)}>
+        {shown && <EvidenceViewerBody {...shown} onCloseAutoFocus={returnFocus} />}
+      </Dialog>
+    </EvidenceViewerContext>
+  );
+}
 
 type Props = {
   itemId: string;
@@ -23,34 +69,32 @@ type Props = {
   /** Known before opening (from the answer): used for the screen-reader name only. */
   sourceName?: string;
   page?: number | null;
-  children?: React.ReactNode;
+  pageEnd?: number | null;
+  /** The sentence of the answer it stands in. The viewer marks what backs that sentence. */
+  claim?: string;
+  /** Read for the answer but not cited in it: the tag without the colour of its document. */
+  plain?: boolean;
+  /** Instead of a tag: the exhibits show the button as a flag. */
   className?: string;
 };
 
 /** Keyboard-operable citation link. Every open re-fetches /api/evidence/[id], so access is re-checked each time. */
-export function CitationLink({ itemId, label, sourceName, page, children, className }: Props) {
-  const [open, setOpen] = useState(false);
-  const name = sourceName ? citationAccessibleName(sourceName, page, label) : `Open citation ${label}`;
+export function CitationLink({ itemId, label, sourceName, page, pageEnd, claim, plain, className }: Props) {
+  const open = useContext(EvidenceViewerContext);
+  if (!open) throw new Error("CitationLink must be inside an EvidenceViewer");
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <button
-          type="button"
-          aria-label={name}
-          aria-haspopup="dialog"
-          className={className ?? "exhibit-tag"}
-        >
-          {children ?? (
-            <>
-              <span className="sr-only">[</span>
-              {label}
-              <span className="sr-only">]</span>
-            </>
-          )}
-        </button>
-      </DialogTrigger>
-      {open && <EvidenceViewerBody itemId={itemId} />}
-    </Dialog>
+    <button
+      type="button"
+      data-evidence-item={itemId}
+      aria-label={sourceName ? citationAccessibleName(sourceName, page, label, pageEnd) : `Open citation ${label}`}
+      aria-haspopup="dialog"
+      className={className ?? cn("tag", plain && "tag-plain")}
+      onClick={(event) => open(itemId, event.currentTarget, claim)}
+    >
+      <span className="sr-only">[E</span>
+      {passageNumber(label)}
+      <span className="sr-only">]</span>
+    </button>
   );
 }
 
@@ -60,7 +104,7 @@ type Load =
   | { state: "notFound" }
   | { state: "ready"; evidence: EvidenceOpen };
 
-function EvidenceViewerBody({ itemId }: { itemId: string }) {
+function EvidenceViewerBody({ itemId, claim, onCloseAutoFocus }: { itemId: string; claim?: string; onCloseAutoFocus: (event: Event) => void }) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [attempt, setAttempt] = useState(0);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -71,6 +115,7 @@ function EvidenceViewerBody({ itemId }: { itemId: string }) {
     fetch(`/api/evidence/${itemId}`, { cache: "no-store", signal: ctl.signal })
       .then(async (res) => {
         if (res.status === 404) return setLoad({ state: "notFound" });
+        if (res.status === 401) return setLoad({ state: "error", message: SIGNED_OUT });
         if (!res.ok) return setLoad({ state: "error", message: "The citation could not be opened right now. Please retry." });
         setLoad({ state: "ready", evidence: (await res.json()) as EvidenceOpen });
       })
@@ -80,87 +125,130 @@ function EvidenceViewerBody({ itemId }: { itemId: string }) {
     return () => ctl.abort();
   }, [itemId, attempt]);
 
+  const evidence = load.state === "ready" && !load.evidence.sourceDeleted ? load.evidence : null;
+  const flag = useFlag()(evidence?.sourceId ?? 0);
+  const format = evidence && planOpen(evidence).format;
   return (
     <DialogContent
-      showCloseButton={false}
-      className="max-h-[88dvh] gap-0 overflow-y-auto rounded-lg border-rule bg-paper p-0 sm:max-w-3xl"
+      data-flag={flag}
+      // Beside the original there is room for the sentence and its passage. A file without a preview needs only the passage.
+      className={cn("max-h-[min(92dvh,72rem)] overflow-y-auto p-0", format === "docx" || !evidence ? "sm:max-w-2xl" : "sm:max-w-6xl")}
       // Focus moves to the title (a labelled landmark for the dialog), not to a control behind a spinner.
       onOpenAutoFocus={(e) => {
         e.preventDefault();
         titleRef.current?.focus();
       }}
+      onCloseAutoFocus={onCloseAutoFocus}
     >
-      <div className="sticky top-0 z-10 flex items-start gap-3 border-b border-border bg-paper px-6 py-4">
-        <DialogTitle ref={titleRef} tabIndex={-1} className="min-w-0 flex-1 text-base font-semibold leading-6 outline-none">
-          {load.state === "ready" && !load.evidence.sourceDeleted
-            ? `${load.evidence.sourceName}, ${planOpen(load.evidence).pageLabel}`
-            : "Citation"}
-        </DialogTitle>
-        <DialogClose className="-mr-2 -mt-1 inline-flex min-h-10 items-center rounded-md px-3 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
-          Close
+      <div className="sticky top-0 z-10 flex items-start gap-3 bg-desk py-3 pl-5 pr-3 sm:pl-8 sm:pr-5">
+        <div className="min-w-0 flex-1 py-2">
+          <DialogTitle ref={titleRef} tabIndex={-1} className="text-base font-semibold leading-6 outline-none [overflow-wrap:anywhere]">
+            {evidence ? [evidence.sourceName, planOpen(evidence).pageLabel].filter(Boolean).join(", ") : "Citation"}
+          </DialogTitle>
+          {evidence && <p className="text-desk-quiet">{whereabouts(evidence, claim)}</p>}
+        </div>
+        <DialogClose asChild>
+          <Button variant="link" className="shrink-0">Close</Button>
         </DialogClose>
       </div>
       <DialogDescription className="sr-only">Source passage for this citation.</DialogDescription>
-      <div aria-live="polite" className="px-6 py-5">
-        {load.state === "loading" && (
-          <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden /> Opening citation…
-          </p>
-        )}
+      <div aria-live="polite" className="px-5 pb-6 sm:px-8 sm:pb-8">
+        {load.state === "loading" && <p className="caret min-h-40 text-desk-quiet">Opening citation…</p>}
         {load.state === "notFound" && <p role="alert">This citation was not found.</p>}
         {load.state === "error" && (
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p role="alert">{load.message}</p>
-            <button
-              type="button"
-              onClick={() => setAttempt((n) => n + 1)}
-              className="inline-flex min-h-10 items-center rounded-md border border-rule px-4 text-sm font-medium transition-colors hover:bg-muted"
-            >
-              Retry
-            </button>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <p role="alert" className="text-red">{load.message}</p>
+            <Button variant="secondary" onClick={() => setAttempt((n) => n + 1)}>Retry</Button>
           </div>
         )}
-        {load.state === "ready" && load.evidence.sourceDeleted && (
-          <p role="status" className="flex items-center gap-2">
-            <FileWarning className="size-4" aria-hidden /> {load.evidence.notice}
-          </p>
-        )}
-        {load.state === "ready" && !load.evidence.sourceDeleted && <EvidenceContent evidence={load.evidence} />}
+        {load.state === "ready" && load.evidence.sourceDeleted && <p role="status">{load.evidence.notice}</p>}
+        {evidence && <EvidenceContent evidence={evidence} claim={claim} />}
       </div>
     </DialogContent>
   );
 }
 
-function EvidenceContent({ evidence }: { evidence: EvidenceAvailable }) {
-  const plan = planOpen(evidence);
+/** Where in the file, and in which version of it: "In version 1, row 6". */
+function whereabouts(evidence: EvidenceAvailable, claim?: string) {
+  const heading = evidence.headingPath.at(-1);
+  const facts = [evidence.versionNumber !== null && `version ${evidence.versionNumber}`, planOpen(evidence, claim).placeLabel, heading && `under “${heading}”`].filter(Boolean);
+  return facts.length > 0 ? `In ${facts.join(", ")}` : null;
+}
+
+/** The sentence as the reader saw it, without its citations. The cells of a row stand behind each other. */
+const asRead = (claim: string) => claimAsShown(claim.replace(/\s*\[E\d+\]/g, ""), ", ").trim();
+
+function EvidenceContent({ evidence, claim }: { evidence: EvidenceAvailable; claim?: string }) {
+  const plan = useMemo(() => planOpen(evidence, claim), [evidence, claim]);
+  const original =
+    plan.format === "pdf" ? plan.page !== null && <PdfPages evidence={evidence} plan={plan} /> : plan.format !== "docx" && plan.format !== "other" && <TextPassage evidence={evidence} plan={plan} />;
   return (
-    <div className="grid gap-4">
-      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-xs text-muted-foreground">
-        <span className="exhibit-tag ml-0 cursor-default">{evidence.label}</span>
-        <span>
-          {evidence.sourceName}
-          {evidence.versionNumber !== null && ` · version ${evidence.versionNumber}`} · {plan.pageLabel}
-          {evidence.headingPath.length > 0 && ` · ${evidence.headingPath.join(" › ")}`}
-        </span>
-      </p>
-      {plan.ocrNotice && (
-        <p role="note" className="flex items-start gap-2 rounded-md border border-warn/40 bg-warn/10 px-3 py-2 text-sm text-foreground">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden /> {plan.ocrNotice}
-        </p>
-      )}
-      <blockquote className="text-[15px] leading-7 whitespace-pre-wrap">
-        <mark className={MARK}>{evidence.quote}</mark>
-      </blockquote>
-      {plan.format === "pdf" ? (
-        plan.page === null ? (
-          <p className="text-sm" role="status">Page unavailable: the quoted passage above is shown without a page preview.</p>
-        ) : (
-          <PdfPassage evidence={evidence} plan={plan} page={plan.page} />
-        )
-      ) : (
-        <TextPassage evidence={evidence} plan={plan} />
-      )}
+    <div className={cn("grid items-start gap-x-14 gap-y-7", original && "lg:grid-cols-[minmax(0,21rem)_minmax(0,1fr)]")}>
+      <div className={cn("grid gap-6", original && "lg:sticky lg:top-24")}>
+        {plan.ocrNotice && <p role="note" className="font-medium">{plan.ocrNotice}</p>}
+        {claim && (
+          <div>
+            <p className="mb-1 text-xs text-desk-quiet">The answer says</p>
+            <p className="font-serif text-base leading-[1.55]">{asRead(claim)}</p>
+          </div>
+        )}
+        <div>
+          <p className="mb-1 text-xs text-desk-quiet">The document says</p>
+          <div className={cn(!original && "original relative ml-6 px-5 py-4 sm:px-7 sm:py-6")}>
+            {!original && <EdgeFlag label={evidence.label} />}
+            <Passage evidence={evidence} plan={plan} short={!!original} />
+          </div>
+        </div>
+        {plan.supporting.length > 0 && (
+          <p className="text-xs text-desk-quiet">Marked: the part closest to the sentence you came from. The citation covers the whole passage.</p>
+        )}
+        {plan.format === "pdf" && plan.page === null && (
+          <p role="status">Page unavailable: the quoted passage above is shown without a page preview.</p>
+        )}
+        {(plan.format === "docx" || plan.format === "other") && (
+          <p className="text-xs text-desk-quiet">A rendered preview is not available for this file type; the cited passage is shown above.</p>
+        )}
+      </div>
+      {original}
     </div>
+  );
+}
+
+/** The flag of the answer at the other end: on the left edge of the original, at the marked words. */
+function EdgeFlag({ label, top }: { label: string; top?: number }) {
+  return <span aria-hidden="true" className="flag flag-left" data-n={passageNumber(label)} style={top === undefined ? undefined : { top }} />;
+}
+
+/**
+ * The whole passage. Beside the original it is a window onto the words that matter, because the page itself is there to read; the rest
+ * opens on request.
+ */
+function Passage({ evidence, plan, short }: { evidence: EvidenceAvailable; plan: OpenPlan; short: boolean }) {
+  const ref = useRef<HTMLQuoteElement>(null);
+  const [cut, setCut] = useState(false);
+  const [whole, setWhole] = useState(false);
+  const windowed = short && !whole;
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || !windowed) return;
+    setCut(el.scrollHeight > el.clientHeight + 8);
+    const mark = el.querySelector<HTMLElement>("[data-row]:has(mark), mark");
+    if (mark && plan.supporting.length > 0) el.scrollTop = Math.max(0, mark.offsetTop - el.offsetTop - 2);
+  }, [windowed, plan]);
+  return (
+    <>
+      <blockquote
+        ref={ref}
+        className={cn("whitespace-pre-line font-serif text-base leading-[1.55]", short ? "text-desk-quiet" : "text-quiet", windowed && "max-h-60 overflow-hidden", windowed && cut && "passage-window")}
+      >
+        <PassageText text={evidence.quote} parts={plan.supporting} all={plan.supporting.length === 0} />
+      </blockquote>
+      {windowed && cut && (
+        <Button variant="link" size="sm" className="-ml-2.5 mt-1" onClick={() => setWhole(true)}>
+          Show the whole passage
+        </Button>
+      )}
+    </>
   );
 }
 
@@ -169,52 +257,37 @@ function EvidenceContent({ evidence }: { evidence: EvidenceAvailable }) {
 const WINDOW = 1500;
 
 function TextPassage({ evidence, plan }: { evidence: EvidenceAvailable; plan: OpenPlan }) {
-  const url = citedFileUrl(evidence);
-  const [text, setText] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
+  const stored = useStoredText(citedFileUrl(evidence));
   const markRef = useRef<HTMLElement>(null);
-  const previewable = plan.format === "md" || plan.format === "txt" || plan.format === "csv";
 
   useEffect(() => {
-    if (!previewable) return;
-    const ctl = new AbortController();
-    fetch(url, { signal: ctl.signal })
-      .then((r) => (r.ok ? r.text() : Promise.reject(new Error("view"))))
-      .then(setText)
-      .catch((e) => e?.name !== "AbortError" && setFailed(true));
-    return () => ctl.abort();
-  }, [url, previewable]);
+    if (stored.status === "ready") showMarked(markRef.current);
+  }, [stored]);
 
-  useEffect(() => {
-    markRef.current?.scrollIntoView({ block: "center", behavior: scrollBehavior() });
-  }, [text]);
+  if (stored.status === "failed") return <p role="alert">The original file could not be loaded.</p>;
+  if (stored.status === "loading") return <p className="caret text-desk-quiet">Loading the original…</p>;
+  const { text } = stored;
 
-  if (!previewable) {
-    return <p className="text-sm text-muted-foreground">A rendered preview is not available for this file type; the cited passage is shown above.</p>;
-  }
-  if (failed) return <p role="alert" className="text-sm">The original file could not be loaded.</p>;
-  if (text === null) return <p className="text-sm text-muted-foreground">Loading the original…</p>;
-
-  let parts: [string, string, string] | null = null;
-  if (plan.highlight.kind === "csv-row") {
-    const r: TextRange | null = findCsvRowRange(text, plan.highlight.rowNumber);
-    if (r) parts = [text.slice(0, r.start), text.slice(r.start, r.end), text.slice(r.end)];
-  }
-  parts ??= splitAroundQuote(text, evidence.quote);
+  const [only] = plan.supporting;
+  const wanted = plan.supporting.length === 1 ? evidence.quote.slice(only.start, only.end) : evidence.quote;
+  const parts = splitAtPassage(text, wanted, plan.lines);
   if (!parts) {
-    return <p className="text-sm" role="status">The passage was not found in the stored file (it may have changed since it was cited).</p>;
+    return <p role="status">The passage was not found in the stored file (it may have changed since it was cited).</p>;
   }
   const [before, hit, after] = parts;
   return (
-    <pre
-      tabIndex={0}
-      aria-label={`${evidence.sourceName}, highlighted passage in context`}
-      className="max-h-80 overflow-auto rounded-md border border-border bg-background p-4 font-mono text-xs leading-6 whitespace-pre-wrap text-muted-foreground [&_mark]:text-exhibit-ink focus-visible:outline-2 focus-visible:outline-ring"
-    >
-      {before.length > WINDOW ? `…${before.slice(-WINDOW)}` : before}
-      <mark ref={markRef} className={MARK}>{hit}</mark>
-      {after.length > WINDOW ? `${after.slice(0, WINDOW)}…` : after}
-    </pre>
+    <div className="original relative ml-6 px-5 py-5 sm:px-8 sm:py-7">
+      <pre
+        tabIndex={0}
+        aria-label={`${evidence.sourceName}, highlighted passage in context`}
+        className="whitespace-pre-wrap font-serif text-sm leading-[1.6] text-quiet [overflow-wrap:anywhere]"
+      >
+        {before.length > WINDOW ? `…${before.slice(-WINDOW)}` : before}
+        <EdgeFlag label={evidence.label} />
+        <mark ref={markRef} className="marked">{hit}</mark>
+        {after.length > WINDOW ? `${beginning(after, WINDOW)}…` : after}
+      </pre>
+    </div>
   );
 }
 
@@ -223,9 +296,37 @@ function TextPassage({ evidence, plan }: { evidence: EvidenceAvailable; plan: Op
 type PdfState =
   | { state: "loading" }
   | { state: "error" }
-  | { state: "ready"; width: number; height: number; rects: ViewportRect[]; located: boolean };
+  | { state: "ready"; width: number; height: number; rects: Located[]; located: boolean };
+type Located = ViewportRect & { supporting: boolean };
 
-function PdfPassage({ evidence, plan, page }: { evidence: EvidenceAvailable; plan: OpenPlan; page: number }) {
+/** One page of the original at a time. A passage can run over a page break, and the sentence may stand on either side of it. */
+function PdfPages({ evidence, plan }: { evidence: EvidenceAvailable; plan: OpenPlan }) {
+  const [chosen, setChosen] = useState(plan.page);
+  const part = plan.pages.find(({ page }) => page === chosen) ?? plan.pages[0];
+  return (
+    <div className="grid gap-2">
+      {plan.pages.length > 1 && (
+        <div role="group" aria-label="Pages of the passage" className="ml-6 flex flex-wrap gap-1">
+          {plan.pages.map(({ page }) => (
+            <button
+              key={page}
+              type="button"
+              aria-pressed={page === part.page}
+              onClick={() => setChosen(page)}
+              className="min-h-10 rounded-md px-3 text-desk-quiet hover:bg-press aria-pressed:bg-press aria-pressed:font-semibold aria-pressed:text-desk-ink"
+            >
+              Page {page}
+            </button>
+          ))}
+        </div>
+      )}
+      <PdfPassage key={part.page} evidence={evidence} part={part} />
+    </div>
+  );
+}
+
+function PdfPassage({ evidence, part }: { evidence: EvidenceAvailable; part: PagePart }) {
+  const { page } = part;
   const url = citedFileUrl(evidence);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -233,45 +334,39 @@ function PdfPassage({ evidence, plan, page }: { evidence: EvidenceAvailable; pla
   const [pdf, setPdf] = useState<PdfState>({ state: "loading" });
 
   const draw = useCallback(async () => {
-    const pdfjs = await import("pdfjs-dist");
-    pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
-    const task = pdfjs.getDocument({ url });
-    const doc = await task.promise;
+    const doc = await openPdf(url);
     try {
       if (page > doc.numPages) return setPdf({ state: "error" });
       const pg = await doc.getPage(page);
-      const base = pg.getViewport({ scale: 1 });
-      const avail = Math.min(wrapRef.current?.clientWidth ?? 700, 900);
-      const scale = avail / base.width;
-      const viewport = pg.getViewport({ scale });
       const canvas = canvasRef.current;
       if (!canvas) return;
-      canvas.width = Math.floor(viewport.width);
-      canvas.height = Math.floor(viewport.height);
-      await pg.render({ canvasContext: canvas.getContext("2d")!, canvas, viewport }).promise;
+      const { base, scale, viewport } = await drawPage(pg, canvas, Math.min(wrapRef.current?.clientWidth ?? 700, 900));
 
-      let rects: ViewportRect[] = [];
-      if (plan.highlight.kind === "bbox") {
+      let rects: Located[] = [];
+      if (part.boxes.length > 0) {
         // Boxes are top-left-origin points in the upright page frame; scale == px per point.
         const geometry = { pageWidth: base.width, pageHeight: base.height, scale };
-        rects = plan.highlight.boxes.map((b) => bboxToViewportRect(b, geometry)).filter((r): r is ViewportRect => r !== null);
+        rects = part.boxes.flatMap(({ box, supporting }) => {
+          const rect = bboxToViewportRect(box, geometry);
+          return rect ? [{ ...rect, supporting }] : [];
+        });
       } else {
-        // No bbox (OCR or missing geometry): match the quote against the page's text layer.
+        // No bbox (OCR or missing geometry): match the words against the page's text layer.
         const content = await pg.getTextContent();
         const items = content.items.filter((i): i is typeof i & { str: string } => "str" in i);
-        rects = findQuoteInTextItems(items, evidence.quote).map((i) => {
+        rects = findQuoteInTextItems(items, part.text).map((i) => {
           const it = items[i] as unknown as { transform: number[]; width: number; height: number };
           const [x1, y1, x2, y2] = viewport.convertToViewportRectangle([
             it.transform[4], it.transform[5], it.transform[4] + it.width, it.transform[5] + (it.height || Math.abs(it.transform[3])),
           ]);
-          return { left: Math.min(x1, x2), top: Math.min(y1, y2), width: Math.abs(x2 - x1), height: Math.abs(y2 - y1) };
+          return { left: Math.min(x1, x2), top: Math.min(y1, y2), width: Math.abs(x2 - x1), height: Math.abs(y2 - y1), supporting: true };
         });
       }
       setPdf({ state: "ready", width: viewport.width, height: viewport.height, rects, located: rects.length > 0 });
     } finally {
       void doc.destroy();
     }
-  }, [evidence.quote, url, page, plan.highlight]);
+  }, [url, page, part]);
 
   useEffect(() => {
     let live = true;
@@ -282,31 +377,31 @@ function PdfPassage({ evidence, plan, page }: { evidence: EvidenceAvailable; pla
   }, [draw]);
 
   useEffect(() => {
-    if (pdf.state === "ready") firstRect.current?.scrollIntoView({ block: "center", behavior: scrollBehavior() });
+    if (pdf.state === "ready") showMarked(firstRect.current);
   }, [pdf]);
 
+  const first = pdf.state === "ready" ? Math.max(0, pdf.rects.findIndex((r) => r.supporting)) : 0;
+
   return (
-    <div ref={wrapRef} className="grid gap-2">
-      {pdf.state === "loading" && <p className="text-sm text-muted-foreground">Loading page {page}…</p>}
-      {pdf.state === "error" && (
-        <p role="alert" className="text-sm">The original PDF page could not be shown. The cited passage is above.</p>
-      )}
+    <div ref={wrapRef} className="ml-6 grid gap-3">
+      {pdf.state === "loading" && <p className="caret text-desk-quiet">Loading page {page}…</p>}
+      {pdf.state === "error" && <p role="alert">The original PDF page could not be shown. The cited passage is above.</p>}
       <div
-        className="relative max-h-[28rem] overflow-auto rounded-md border border-border bg-white"
+        className="original relative isolate"
         role="img"
         aria-label={`${evidence.sourceName}, page ${page}${pdf.state === "ready" && pdf.located ? ", cited passage highlighted" : ""}`}
         hidden={pdf.state === "error"}
+        style={pdf.state === "ready" ? { width: pdf.width, height: pdf.height } : undefined}
       >
-        <div className="relative" style={pdf.state === "ready" ? { width: pdf.width, height: pdf.height } : undefined}>
-          <canvas ref={canvasRef} className="block" />
-          {pdf.state === "ready" &&
-            pdf.rects.map((r, i) => (
-              <div key={i} ref={i === 0 ? firstRect : undefined} className={BOX} style={{ left: r.left, top: r.top, width: r.width, height: r.height }} aria-hidden />
-            ))}
-        </div>
+        <canvas ref={canvasRef} className="block" />
+        {pdf.state === "ready" &&
+          pdf.rects.map(({ supporting, ...rect }, i) => (
+            <div key={i} ref={i === first ? firstRect : undefined} className={supporting ? BOX : REST_OF_PASSAGE} style={rect} aria-hidden />
+          ))}
+        {pdf.state === "ready" && pdf.located && <EdgeFlag label={evidence.label} top={pdf.rects[first].top - 4} />}
       </div>
       {pdf.state === "ready" && !pdf.located && (
-        <p role="status" className="text-sm">The passage could not be located on this page; use the quoted text above.</p>
+        <p role="status">The passage could not be located on this page; use the quoted text above.</p>
       )}
     </div>
   );

@@ -4,3 +4,6 @@ intelligence/.pytest_cache
 **/__pycache__
 docker-compose.yml
 .github
+scripts/local-stack
+e2e
+.local-stack

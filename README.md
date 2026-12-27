@@ -6,13 +6,13 @@ Scribe is an evidence-first workspace for private documents. Upload a PDF, DOCX,
 
 ## Walkthrough
 
-![Animated walkthrough of a policy question, its cited passage and claim verdicts](docs/demo/demo.gif)
+![Recording: a policy is added, a question is answered with numbered citations, a citation opens the page it rests on, and a wrong sentence is marked as unsupported](docs/demo/demo.gif)
 
-[Watch the 22-second illustrated walkthrough](docs/demo/demo.mp4). It uses fictional Northwind policies to show how a reader can check an answer against its source.
+[Watch it as a video](docs/demo/demo.mp4). This is the app itself, recorded on one computer with fictional policies. The models in it are stand-ins, and the answer was written for the recording, with one wrong sentence that the check finds. It says nothing about the quality or speed of real answers. [What is real in it](docs/demo/README.md).
 
 ## Results
 
-- The local PostgreSQL journey exercises ingestion, retrieval, citation lookup, verification and workspace isolation with fake providers. [Reproduce the local journey](docs/scribe2/local-journey.md).
+- `npm run local` runs the whole product on your machine without accounts or API keys, and `npm run test:e2e` tests it in Chromium, Firefox and WebKit. Only the hosted providers are replaced by stand-ins. [How that works](docs/scribe2/local-journey.md).
 - The evaluation harness compares retrieval profiles on a labeled document corpus. [Preliminary retrieval results](docs/scribe2/benchmarks/m1-prelim.md) and [synthetic scaling measurements](docs/scribe2/benchmarks/performance.md) document the test conditions. The [final held-out report](docs/scribe2/benchmarks/final.md) is pending. See the [release checklist](docs/scribe2/release-checklist.md) before testing a deployment.
 
 ## Problem and approach
@@ -46,7 +46,7 @@ The diagram is generated from [`scripts/gen_architecture_diagram.py`](scripts/ge
 1. The browser posts to `/api/chat`. Clerk middleware authenticates the request and `resolveWorkspace()` returns the user's personal workspace.
 2. The model (`gemini-2.5-flash` unless `GOOGLE_CHAT_MODEL` is set) gets one tool, `searchKnowledgeBase`, with a cap of 3 steps per turn.
 3. With `RETRIEVAL_ENGINE=legacy` the tool runs a pgvector cosine search in TypeScript (top 10, similarity threshold 0.3). With `RETRIEVAL_ENGINE=python` it calls `POST /api/py/retrieve` with a 60-second HS256 token carrying `sub`, `wid` (workspace), `scope` and `aud=scribe-intel`.
-4. The Python service runs one `REPEATABLE READ READ ONLY` transaction with `app.workspace_id` set. It embeds the query, runs dense search (top 40) and Postgres full-text search, fuses the lists with reciprocal rank fusion (k=60), reranks the top 20 with Voyage `rerank-2.5`, removes duplicates, expands to parent sections and packs up to 6,000 tokens. The result is an evidence bundle with labels `[E1]`, `[E2]`, and so on.
+4. The Python service runs one `REPEATABLE READ READ ONLY` transaction with `app.workspace_id` set. It embeds the query, runs dense search (top 40) and Postgres full-text search, fuses the lists with reciprocal rank fusion (k=60), reranks the top 20 with Voyage `rerank-2.5`, removes repetitions within a document, adds the other passages of the same sections and packs up to 6,000 tokens. The result is an evidence bundle in which every passage has its own label: `[E1]`, `[E2]`, and so on.
 5. If the reranker fails, the fused order is used and the response is marked `degraded: rerank_unavailable`. There is no silent fallback from the Python engine to the legacy one.
 6. After the answer streams, `lib/chat-verify-stream.ts` splits it into claims and calls `/api/py/verify`. The result arrives as a `data-verification` stream part. Claim verification runs only with the Python engine.
 
@@ -56,7 +56,8 @@ The diagram is generated from [`scripts/gen_architecture_diagram.py`](scripts/ge
 2. Blob calls `/api/sources/upload-complete`. One SQL statement marks the source `queued` and inserts an `ingestion_jobs` row. With `INGEST_ENGINE=python` a tick is fired.
 3. `/api/internal/ingest/tick` (authenticated with `CRON_SECRET`) calls Python `/ingest/step`. A step claims one job through a `SECURITY DEFINER` function using `FOR UPDATE SKIP LOCKED`, with a lease token. It runs PARSE, OCR (only for pages with almost no text), CHUNK, EMBED (batched, resumable) and ACTIVATE, and re-fires the tick while work remains. All writes are fenced by the lease token.
 4. ACTIVATE is one transaction that switches the active index generation for the source and deletes the superseded generation's embeddings. A new version never makes the old one unsearchable until it is ready.
-5. The two daily Vercel crons (`ingest/run`, `ingest/sweep`) are a safety net: `run` fails uploads that never finished (with the legacy engine it also processes the queue), and `sweep` requeues expired leases and purges soft-deleted sources after a 24-hour grace period.
+5. Work that got stuck is picked up again. A step that crashes does not end the tick chain (it gives up after three crashes in a row). An open page asks for a source that is overdue: its upload was stored but never reported, the time of a retry has come, or its worker died.
+6. With every page closed, the two daily Vercel crons do the same: `run` finishes uploads that were never reported and fails the ones that never arrived (with the legacy engine it also processes the queue), and `sweep` requeues expired leases, starts the queue and purges soft-deleted sources after a 24-hour grace period. A retry can therefore wait up to a day while nobody has Scribe open. Doing better needs a plan with a minute cron.
 
 With `INGEST_ENGINE=legacy` the TypeScript worker does extraction, 4,000-character chunking and 3,072-dimension embeddings inline.
 
@@ -76,7 +77,7 @@ More detail, including the data model: [`docs/scribe2/ARCHITECTURE.md`](docs/scr
 | Versions | Upload a new version of a source while the old one stays searchable; identical bytes are recorded as `duplicate_of`; Python engine only |
 | Parsing | pdfplumber, python-docx, CSV with delimiter and BOM handling. Limits: 300 pages, 50 OCR pages, 5,000 CSV rows per source. Scanned pages are rendered with pypdfium2 and transcribed by Gemini 2.5 Flash |
 | Chunking | Child chunks up to 384 tokens inside section parents, with source spans back to the original blocks. Token counts use tiktoken `o200k_base` as a recorded proxy |
-| Retrieval | Dense (exact scan or HNSW), Postgres FTS (`fts_en`, `fts_simple`), RRF, rerank adapter, dedup, parent expansion, packing; seeded profiles from dense-only to hybrid with rerank, including `*-v2` profiles whose lexical channel is OR-ranked (chat and the regression gate use `hybrid-rrf-rerank`, chosen on dev and validation, see [`m1-decision.md`](docs/scribe2/benchmarks/m1-decision.md); `hybrid-rrf-rerank-v2` remains available) |
+| Retrieval | Dense (exact scan), Postgres FTS (`fts_en`, `fts_simple`), RRF, rerank adapter, dedup, section expansion, packing; seeded profiles from dense-only to hybrid with rerank, including `*-v2` profiles whose lexical channel is OR-ranked (chat and the regression gate use `hybrid-rrf-rerank`, chosen on dev and validation, see [`m1-decision.md`](docs/scribe2/benchmarks/m1-decision.md); `hybrid-rrf-rerank-v2` remains available) |
 | Evidence | Labels `[E#]` unique per turn, stored quotes and spans, an answerability gate (threshold `tau` 0.654 for the default profile, calibrated on dev with `scribe-eval calibrate-tau`), post-stream claim verification with six statuses |
 | Citation viewer | `/files/[id]` source detail with Original, Structure, Chunks, Versions and History tabs; PDF highlight, text quote and CSV row highlight |
 | Retrieval lab | `/compare` runs 2 to 5 profiles on one query and shows rank movement |
@@ -93,7 +94,7 @@ More detail, including the data model: [`docs/scribe2/ARCHITECTURE.md`](docs/scr
 | Chat | Vercel AI SDK with `@ai-sdk/google` (Gemini 2.5 Flash default) | Streaming UI messages and tool calls |
 | Retrieval service | Python 3.12, FastAPI, psycopg 3 | Same code serves chat and offline evaluation, so measured behaviour is the shipped behaviour |
 | Database | Neon Postgres, pgvector, Drizzle ORM | One store for rows, vectors and full-text search; Drizzle is the only migration owner |
-| Embeddings | `gemini-embedding-2` at 1,536 dimensions (2.0); `gemini-embedding-2-preview` at 3,072 (legacy) | 1,536 dimensions fit an HNSW index (pgvector caps HNSW at 2,000) |
+| Embeddings | `gemini-embedding-2` at 1,536 dimensions (2.0); `gemini-embedding-2-preview` at 3,072 (legacy) | Half the storage, and pgvector can index 1,536 dimensions when a workspace gets large (it stops at 2,000) |
 | Rerank | Voyage `rerank-2.5` behind an adapter, with a cache and a fake for tests | Replaceable provider |
 | Files | Vercel Blob, private | Direct browser upload without proxying bytes through a function |
 | Hosting | One Vercel Hobby project | Functions up to 300 s, once-daily cron; ingestion is therefore resumable steps |
@@ -107,21 +108,21 @@ Prerequisites: Node 22, [uv](https://docs.astral.sh/uv/) (Python 3.12 is pinned 
 git clone https://github.com/marsh15/SCRIBE.git && cd SCRIBE
 npm ci
 (cd intelligence && uv sync)
+docker compose up -d db        # pgvector/pgvector:0.8.7-pg17 on localhost:54329
 
-docker compose up -d db        # pgvector/pgvector:0.8.7-pg17 on localhost:54329, user/password/db "scribe"
+npm run local                  # http://localhost:3100, no accounts and no API keys
+```
+
+Sign in with one click, add a document from `fixtures/corpus/` and ask about it. The app, the Python service and the database are the real ones; Clerk, Vercel Blob, Gemini and Voyage are replaced by local stand-ins. [`docs/scribe2/local-journey.md`](docs/scribe2/local-journey.md) explains what is real, how the end-to-end tests use it, and what still needs the real services.
+
+### With the real providers
+
+```bash
 cp .env.example .env.local     # fill in values; see Configuration
-
-# Disposable database only: DROPS schema public, rebuilds it from lib/db-schema.ts, replays migrations 0010+.
-scripts/apply-migrations.sh postgresql://scribe:scribe@localhost:54329/scribe
-
 npm run dev                    # http://localhost:3000
 ```
 
-The app needs real Clerk keys, a Neon (or local Postgres) URL, a Gemini key and a Blob token to do anything useful. The Python service is not started by `npm run dev`: in deployment it is reached through the `/api/py/*` rewrite, and the Python tests call it in-process. To run it standalone, `cd intelligence && uv run uvicorn scribe_intel.app:app` (uvicorn is a dev dependency); set `INTERNAL_SERVICE_SECRET` and `DATABASE_URL`. Do not expect the browser app to use it that way: `INTELLIGENCE_BASE_URL` is the base for both the `/api/py/*` calls and the ingestion tick (a Next route), and the `/api/py` rewrite exists only in `vercel.json`, so locally the Python engine needs a same-origin reverse proxy.
-
-What can be run without Clerk, Blob or Gemini keys, and what cannot, is in [`docs/scribe2/local-journey.md`](docs/scribe2/local-journey.md): a disposable-database configuration plus `scripts/local-journey-check.py`, which ingests a document, retrieves, opens a citation, verifies and denies a second workspace in-process. The browser journey itself has not been run.
-
-On the author's Mac the local runs used a container named `scribe-db-bridge` on port 54329 instead of the compose-created one, because of a compose network problem that was not investigated. If the database is unreachable, check that Docker (OrbStack) is running.
+This needs Clerk keys, a Gemini key, a Blob token and a Neon database: the web app speaks Neon's HTTP protocol, so a plain Postgres URL does not work here. `scripts/apply-migrations.sh <url>` prepares a new, empty one (it drops and rebuilds schema `public`). `npm run dev` does not start the Python service: in a deployment it is reached through the `/api/py/*` rewrite in `vercel.json`, and `INTELLIGENCE_BASE_URL` is one base for both that service and the ingestion tick (a Next route). So use `npm run local` to work on the Python engine, and a Vercel preview to test it with real providers.
 
 ## Configuration
 
@@ -146,7 +147,7 @@ Values are never committed. `.env.example` lists the web app's names; Python-onl
 | `NEXT_PUBLIC_APP_URL` | no | Absolute URL for upload callbacks and metadata; falls back to the request origin and a hardcoded default |
 | `FEATURE_BILLING_ENABLED` | no | Default `false`. Gates Razorpay checkout, usage metering and plan limits |
 | `FEATURE_PUBLIC_LANDING_ENABLED` | no | Default `true`. Controls the `/` to `/chat` redirect |
-| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RAZORPAY_PLAN_PRO_INR`, `RAZORPAY_PLAN_TEAM_INR`, `RAZORPAY_MANAGE_BILLING_URL` | only with billing | Razorpay integration |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RAZORPAY_PLAN_PRO_INR`, `RAZORPAY_PLAN_TEAM_INR`, `RAZORPAY_MANAGE_BILLING_URL` | only with billing | Razorpay integration. The webhook (`/api/webhooks/razorpay`) needs the event `order.paid`, and the `subscription.*` events if plans renew by themselves |
 | `ENABLE_SUPERMEMORY`, `SUPERMEMORY_API_KEY` | no | Supermemory wrapper; ignored when `RETRIEVAL_ENGINE=python` |
 | `ENABLE_RAG_EVALS`, `GOOGLE_RAG_JUDGE_MODEL` | no | LLM-judge scoring of legacy-engine answers |
 | `SCRIBE_NONCE_PREVIEW` | no | `true` on an isolated Preview tests the per-request nonce CSP (report-only) |
@@ -163,19 +164,19 @@ Values are never committed. `.env.example` lists the web app's names; Python-onl
 | `SCRIBE_EMBEDDER`, `SCRIBE_OCR` | `gemini` (default) or `fake`. `fake` also needs `SCRIBE_ALLOW_FAKE_EMBEDDINGS=1` and a database whose name contains `test` |
 | `SCRIBE_RERANKER` | `voyage` (default), `fake` or `none`. `fake` also needs `SCRIBE_ALLOW_FAKE_RERANKER=1` |
 | `SCRIBE_CACHE_MODE` | Controls the embedding and rerank response cache used by the eval tooling |
-| `INGEST_TIME_BUDGET_S` (270), `INGEST_STEP_BUDGET_S` (240), `PURGE_GRACE_SECONDS` (86400), `PURGE_BUDGET_S` (45) | Time budgets; defaults in parentheses |
+| `INGEST_STEP_BUDGET_S` (240), `PURGE_GRACE_SECONDS` (86400), `PURGE_BUDGET_S` (45) | Time budgets; defaults in parentheses |
 | `DATABASE_URL_TEST` | Throwaway database for Python tests; its name must contain `test` |
 
 TypeScript tests read `TEST_DATABASE_URL` in a few baseline and migration suites and `BASELINE_NODE_DIR` in `__tests__/eval-baseline.test.ts`. `NEON_ADMIN_DATABASE_URL` (optional) is the owner connection used only by the allow-listed admin modules; it falls back to `NEON_DATABASE_URL`, so setting it is how the runtime and owner credentials are split later (see `docs/scribe2/archive/HUMAN_TODO.md` step 12).
 
 ## Database and migrations
 
-`lib/db-schema.ts` is the Drizzle schema and the source of truth. SQL lives in `drizzle/`, journaled in `drizzle/meta/_journal.json` (`0000` to `0022`).
+`lib/db-schema.ts` is the Drizzle schema and the source of truth. SQL lives in `drizzle/`, journaled in `drizzle/meta/_journal.json` (`0000` to `0026`).
 
 - `0000`-`0009` are the original Scribe history and cannot be replayed on an empty database (for example `0004` assumes columns earlier files never create).
-- `0010`-`0022` are hand-written and idempotent: source versions, profiles, index generations, chunks, retrieval, evidence and eval tables (`0010`), seed profiles (`0011`, `0012`), RLS roles and policies (`0013`), resumable ingestion (`0014`), version uploads (`0015`), soft delete and purge (`0016`), OCR pages (`0017`), legacy upgrade state (`0018`), composite workspace foreign keys (`0019`), the legacy-build workspace default shim (`0020`, lets the 1.0 build insert files, chats and traces without a `workspace_id` while it is a rollback target), per-user request limits (`0021`), and indexes for chat messages and usage (`0022`).
-- `drizzle/rollback/` holds `.down.sql` files for `0013` to `0022`. `drizzle/deferred/` holds guarded, manual, non-journaled SQL (`force_rls.sql`, `retire_legacy.sql`).
-- Embeddings: `chunk_embeddings_1536` (HNSW, cosine) for 2.0 and `chunk_embeddings_3072` (legacy, exact search only, since HNSW is capped at 2,000 dimensions).
+- `0010`-`0026` are hand-written and idempotent: source versions, profiles, index generations, chunks, retrieval, evidence and eval tables (`0010`), seed profiles (`0011`, `0012`), RLS roles and policies (`0013`), resumable ingestion (`0014`), version uploads (`0015`), soft delete and purge (`0016`), OCR pages (`0017`), legacy upgrade state (`0018`), composite workspace foreign keys (`0019`), the legacy-build workspace default shim (`0020`, lets the 1.0 build insert files, chats and traces without a `workspace_id` while it is a rollback target), per-user request limits (`0021`), indexes for chat messages and usage (`0022`), version uploads that finish out of order (`0023`), notes about what could not be read from a file (`0024`), policies that let the planner estimate a new workspace correctly (`0025`), and the removal of a vector index that no query used (`0026`).
+- `drizzle/rollback/` holds `.down.sql` files for `0013` to `0026`. `drizzle/deferred/` holds guarded, manual, non-journaled SQL (`force_rls.sql`, `retire_legacy.sql`).
+- Embeddings: `chunk_embeddings_1536` for 2.0 and `chunk_embeddings_3072` (legacy). Both are searched exactly ([ADR-0013](docs/adr/0013-no-vector-index-until-a-query-uses-it.md)).
 
 For a **test or throwaway** database, `scripts/apply-migrations.sh <url>` exports the schema from `lib/db-schema.ts` with `drizzle-kit export` and replays `0010+`. `scripts/test-migrations-nosuperuser.sh` proves the migrations apply twice as a non-superuser that owns the database, as on a managed Postgres.
 
@@ -186,8 +187,12 @@ Personal workspace resolution uses the restricted-role bootstrap function from m
 ## Commands
 
 ```bash
+# Everything on this machine, no accounts or keys (docs/scribe2/local-journey.md)
+npm run local                 # add -- --prod for the production build, -- --reset for an empty database
+npx playwright install chromium firefox webkit && npm run test:e2e
+
 # Web app
-npm run dev          # next dev --webpack
+npm run dev          # next dev --webpack, with the real providers from .env.local
 npm run build        # next build (needs Clerk keys; CI uses placeholders)
 npm run lint         # eslint
 npm run typecheck    # tsc --noEmit
@@ -210,9 +215,8 @@ scripts/apply-migrations.sh <url>
 scripts/test-migrations-nosuperuser.sh [admin-url]
 uv run --project intelligence python scripts/test-chat-rls.py <local-test-admin-url>
 uv run --project intelligence python scripts/test-python-rls.py <local-test-admin-url>
-uv run --project intelligence python scripts/local-journey-check.py <local-test-url>   # seeded Source -> retrieve -> citation -> verify -> second workspace denied, no keys
 scripts/arm-gate.sh --check        # preflight for arming the retrieval gate; spends nothing
-npx tsx scripts/smoke.ts --base-url <url> --lifecycle   # deployment smoke: ingest, ask, cite, update, delete
+npx tsx scripts/smoke.ts --base-url <url> --session <Clerk session ID> --lifecycle   # deployment smoke: ingest, ask, cite, update, delete
 npx tsx scripts/backfill-legacy-generations.ts --dry-run   # tsx is not a dependency; npx downloads it
 (cd intelligence && uv run python -m scribe_ingest.upgrade backfill|progress)
 uv run --project intelligence python scripts/demo-seed/demo_seed.py --help
@@ -221,10 +225,11 @@ python3 scripts/gen_architecture_diagram.py
 
 ## Testing
 
+- **End to end:** `npm run test:e2e` runs the production build, the real Python service and a real Postgres, with stand-ins for the hosted providers, in Chromium, Firefox, WebKit and a phone screen. It covers the journey from sign-in to an opened citation, every file format, provider outages, isolation between two people, and accessibility with axe. See [`local-journey.md`](docs/scribe2/local-journey.md#end-to-end-tests).
 - **TypeScript:** `npm test` runs vitest (Node environment, jsdom for `.tsx` files that opt in). `__tests__/security/` holds the route-table guard, IDOR sweep, proxy access rules, log-capture canaries and adversarial documents. Database-specific suites skip without their explicit test configuration.
 - **Non-owner isolation:** `uv run --project intelligence python scripts/test-chat-rls.py <local-test-admin-url>` creates a temporary database and restricted login, applies migrations, runs the exported chat, search, trace, file, ingestion, version and queue functions, checks two tenants, guessed ids from another workspace, revoked privileges and same-connection context cleanup after commit/rollback, then removes the temporary database and login. `scripts/test-python-rls.py` does the same for the Python service: eight endpoint suites run with the service connected as a real `scribe_app` member. `__tests__/security/db-boundary.test.ts` fails if any module other than the documented allow-list uses the owner connection. It refuses remote URLs and requires a local superuser test connection. The SQL bridge preserves parameter binding; it is a local PostgreSQL adapter, not a test of Neon's HTTP transport.
 - **Python:** `uv run --project intelligence pytest` covers ingestion, retrieval, integration, security, evaluation, perf and schema. Database tests require `DATABASE_URL_TEST`; use a disposable local database whose name contains `test`. CI runs them against pgvector.
-- **CI** (`.github/workflows/ci.yml`): `node` (`npm run check`), `python` (migration checks, real-login isolation for the TypeScript and Python code, bundle check and `pytest`) and `retrieval-gate` (cached replay, no keys). The gate is armed on the reviewed validation set ([`release-rules.md`](docs/scribe2/release-rules.md)).
+- **CI** (`.github/workflows/ci.yml`): `node` (`npm run check`), `python` (migration checks, real-login isolation for the TypeScript and Python code, bundle check and `pytest`), `e2e` (the end-to-end tests) and `retrieval-gate` (cached replay, no keys). The gate is armed on the reviewed validation set ([`release-rules.md`](docs/scribe2/release-rules.md)).
 
 Passing tests show that code behaves as specified against fakes or recorded responses. They are not retrieval-quality measurements.
 
@@ -258,7 +263,7 @@ Hobby limits drive the design: functions run at most 300 seconds and cron runs o
 
 Not verified: that the Python function co-deploys with Next.js on Hobby (checklist in [`T02-verification.md`](docs/scribe2/T02-verification.md); the fallback is a second Vercel project rooted at `intelligence/`, ADR-0002). Before any production promotion:
 
-1. Rehearse migrations `0008`-`0022` on a Neon branch copy of production. Check `drizzle.__drizzle_migrations`, the Postgres version, `pgvector` 0.8 or newer for iterative HNSW scans, and whether the app's database role has `BYPASSRLS`.
+1. Rehearse migrations `0008`-`0026` on a Neon branch copy of production. Check `drizzle.__drizzle_migrations`, the Postgres version, `pgvector` 0.8 or newer, and whether the app's database role has `BYPASSRLS`.
 2. Deploy with `INGEST_ENGINE=legacy` and `RETRIEVAL_ENGINE=legacy` first, then switch both to `python` together on a preview. The app refuses to start with a mixed pair.
 3. Verify the full authenticated source lifecycle on Preview before following the [production cutover runbook](docs/scribe2/runbook-promote-rollback.md). The [optional non-owner RLS rollout](docs/scribe2/archive/HUMAN_TODO.md#12-split-the-database-credentials-then-force-rls-remote-optional-hardening) follows a stable Python rollout.
 
@@ -267,13 +272,13 @@ Not verified: that the Python function co-deploys with Next.js on Hobby (checkli
 The full list (D1-D22, invariants INV-1 to INV-16) is in [`docs/scribe2/DESIGN.md`](docs/scribe2/DESIGN.md) and the ADRs in [`docs/adr/`](docs/adr/). The ones that shape the code:
 
 - **Python owns retrieval.** One implementation serves chat and offline evaluation. The cost is a second runtime and a service-to-service token.
-- **Postgres does everything.** Vectors, full-text search and rows share a store and a transaction, which gives snapshot-consistent retrieval and atomic index activation. The cost is that scaling dense search past tens of thousands of chunks per workspace is a Postgres tuning problem. Performance measurements are in [`performance.md`](docs/scribe2/benchmarks/performance.md); the shipped ANN query was measured not to use the HNSW index, so `auto` mode stays on exact scans below 20,000 chunks.
+- **Postgres does everything.** Vectors, full-text search and rows share a store and a transaction, which gives snapshot-consistent retrieval and atomic index activation. The cost is that scaling dense search past tens of thousands of chunks per workspace is a Postgres tuning problem. Performance measurements are in [`performance.md`](docs/scribe2/benchmarks/performance.md); exact search takes about 14 µs for each passage there. An HNSW index was measured and removed: no query used it, and it made indexing 2 to 3 times slower ([ADR-0013](docs/adr/0013-no-vector-index-until-a-query-uses-it.md)).
 - **Lexical search is Postgres FTS, not BM25** (ADR-0005), and is named that way.
 - **Fusion uses ranks only** (RRF), never added scores from different rankers. The answerability gate uses the reranker's score, never cosine similarity.
 - **Light parsers plus Gemini OCR instead of Docling**, to fit the 500 MB Vercel Python bundle (ADR-0004).
 - **Source versions and index generations** are immutable and activated in one transaction, so a failed re-index never removes searchable content.
 - **Workspaces with RLS** (ADR-0007): every table carries `workspace_id`, policies compare it with `app.workspace_id`, and composite foreign keys stop cross-workspace references.
-- **Verification is conservative.** The verifier sees only the stored quote, not the expanded parent text, so a claim supported by sibling text becomes `PARTIAL` or `UNSUPPORTED` rather than `VERIFIED`.
+- **One label, one stored passage.** The model reads a passage, the bundle stores it, the verifier judges against it and the citation opens it: always the same text. The passages around it come with labels of their own, so a search returns 50 to 80 labels, about 20 tokens each.
 - **Evaluation labels are independent of any index profile** (quote-based), so legacy and new pipelines are scored on the same labels.
 
 ## Known limitations
@@ -285,11 +290,11 @@ The full list (D1-D22, invariants INV-1 to INV-16) is in [`docs/scribe2/DESIGN.m
 
 ## Security
 
-Workspace scoping on every query, 60-second audience-bound internal tokens, document text treated as untrusted data (fixed evidence markers, a single server-scoped tool, labels issued by the server), no document text in logs, and a signature-verified Razorpay webhook. An adversarial test suite and a route-by-route IDOR sweep back these up. This is an engineering review with tests, not a penetration test. See [`docs/scribe2/threat-model.md`](docs/scribe2/threat-model.md).
+Workspace scoping on every query, 60-second audience-bound internal tokens, document text treated as untrusted data (fixed data markers, a single server-scoped tool, labels issued by the server), no document text in logs, and a signature-verified Razorpay webhook. An adversarial test suite and a route-by-route IDOR sweep back these up. This is an engineering review with tests, not a penetration test. See [`docs/scribe2/threat-model.md`](docs/scribe2/threat-model.md).
 
 ## Documentation
 
-[`docs/README.md`](docs/README.md) indexes everything. Start with [`ARCHITECTURE.md`](docs/scribe2/ARCHITECTURE.md), then [`DESIGN.md`](docs/scribe2/DESIGN.md). [`CONTRIBUTING.md`](CONTRIBUTING.md) covers how to work on the repo, and [`HANDOVER.md`](docs/scribe2/archive/HANDOVER.md) is the running status log.
+[`docs/README.md`](docs/README.md) indexes everything. Start with the [`WALKTHROUGH.md`](docs/scribe2/WALKTHROUGH.md), which follows one upload and one question through the code. [`ARCHITECTURE.md`](docs/scribe2/ARCHITECTURE.md) and [`DESIGN.md`](docs/scribe2/DESIGN.md) are the reference. [`CONTRIBUTING.md`](CONTRIBUTING.md) covers how to work on the repo, and [`HANDOVER.md`](docs/scribe2/archive/HANDOVER.md) is the running status log.
 
 ## Repository layout
 
@@ -299,10 +304,11 @@ components/, lib/     UI components; server helpers (workspace, internal token, 
 proxy.ts              Clerk middleware and the public-route list
 api/py/index.py       Vercel entry for the Python service (rewrite in vercel.json)
 intelligence/         Python package: scribe_intel (service), scribe_ingest, scribe_eval, scribe_perf, tests
-drizzle/              Migrations 0000-0022, rollback/, deferred/
+drizzle/              Migrations 0000-0026, rollback/, deferred/
 benchmarks/           golden-v1 dataset, gate/ (baseline and provider cache), perf/ results
 fixtures/             Northwind corpus (24 docs), adversarial documents, distractor generators
-scripts/              Migration helpers, eval baseline, legacy backfill, demo seed, diagram generator
+e2e/                  End-to-end tests of the whole product (Playwright)
+scripts/              Local stack, migration helpers, eval baseline, legacy backfill, demo seed, diagram generator
 docs/                 adr/, scribe2/ (design, architecture, handover, threat model, benchmarks), assets/
 ```
 

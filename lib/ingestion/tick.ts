@@ -3,6 +3,8 @@ import { env } from "@/lib/env";
 
 /** Safety valve for the self-re-firing chain (each hop is one leased step of up to ~240 s). */
 export const MAX_TICK_HOPS = 200;
+/** Steps that may crash one after the other before the chain gives up (the service is down, not one document bad). */
+export const MAX_STEP_FAILURES = 3;
 const STEP_TIMEOUT_MS = 295_000;
 const NIL_WORKSPACE = "00000000-0000-0000-0000-000000000000";
 
@@ -67,13 +69,13 @@ export async function runPurge(): Promise<PurgeSummary> {
  * Start the next tick. The tick route answers 202 immediately and does its work in after(), so awaiting this
  * fetch only waits for the acknowledgement, not for a 240 s step.
  */
-export async function fireTick(hop = 0): Promise<boolean> {
+export async function fireTick(hop = 0, failures = 0): Promise<boolean> {
   const secret = env.CRON_SECRET;
   if (!secret || hop >= MAX_TICK_HOPS) return false;
   const headers: Record<string, string> = { authorization: `Bearer ${secret}` };
   if (env.VERCEL_AUTOMATION_BYPASS_SECRET) headers["x-vercel-protection-bypass"] = env.VERCEL_AUTOMATION_BYPASS_SECRET;
   try {
-    const res = await fetch(`${baseUrl()}/api/internal/ingest/tick?hop=${hop + 1}`, {
+    const res = await fetch(`${baseUrl()}/api/internal/ingest/tick?hop=${hop + 1}${failures ? `&failures=${failures}` : ""}`, {
       method: "POST",
       headers,
       cache: "no-store",

@@ -1,0 +1,9 @@
+{
+  "generativelanguage.googleapis.com": "/gemini",
+  "api.voyageai.com": "/voyage",
+  "api.scribe.invalid": "/neon",
+  "api.clerk.com": "/clerk/backend",
+  "vercel.com": "/vercel",
+  "blob.vercel-storage.com": "/vercel/api/blob",
+  "*.blob.vercel-storage.com": "/blob-store/{host}"
+}

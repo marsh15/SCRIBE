@@ -63,35 +63,12 @@ export const PLAN_CATALOG: Record<PlanCode, PlanDefinition> = {
   },
 };
 
-export const DEFAULT_CURRENCY: CurrencyCode = "INR";
-
 export const OVERAGE_INR_RATES = {
   modelInputPer1k: 0.06,
   modelOutputPer1k: 0.5,
   embeddingPer1k: 0.04,
   storagePerGbMonth: 20,
 };
-
-export function getPlan(planCode: PlanCode) {
-  return PLAN_CATALOG[planCode];
-}
-
-/**
- * Server-only: resolve gateway price IDs from environment variables.
- * This must NEVER be imported from "use client" components.
- */
-export function getGatewayPriceId(
-  planCode: PlanCode,
-  gateway: BillingGateway,
-  currency: CurrencyCode
-): string {
-  const lookup: Record<string, string | undefined> = {
-    "pro_razorpay_INR": process.env.RAZORPAY_PLAN_PRO_INR,
-    "team_razorpay_INR": process.env.RAZORPAY_PLAN_TEAM_INR,
-  };
-
-  return lookup[`${planCode}_${gateway}_${currency}`] ?? "";
-}
 
 /** The amount, in the currency's minor unit (paise / cents), that a monthly order for `planCode` must carry. */
 export function planAmountMinorUnit(planCode: PlanCode, currency: CurrencyCode): number {

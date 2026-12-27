@@ -1,25 +1,14 @@
 import { STATUS_META, type ClaimStatus, type VerificationData, type VerifyPhase } from "@/lib/evidence/verification";
 
-const TONE: Record<ClaimStatus, string> = {
-  VERIFIED: "text-ok",
-  PARTIAL: "text-warn",
-  UNSUPPORTED: "text-bad",
-  UNCITED: "border-dashed text-muted-foreground",
-  UNVERIFIED: "border-dotted text-muted-foreground",
-  INVALID_CITATION: "text-bad",
-};
-
-/** Per-claim status. Text plus icon plus border style, never colour alone. */
+/**
+ * The verdict on a sentence, in words. A sentence that stands is calm: the tick on its flag says so, and the word is there for screen
+ * readers. Anything a reader must know about is written out, beside the sentence or in the margin (see .verdict in globals.css).
+ */
 export function ClaimBadge({ status }: { status: ClaimStatus }) {
   const meta = STATUS_META[status];
   return (
-    <span
-      data-testid="claim-badge"
-      data-status={status}
-      title={meta.description}
-      className={`stamp ml-1 align-[0.12em] text-[9.5px] ${TONE[status]}`}
-    >
-      <span aria-hidden="true">{meta.icon}</span>
+    <span data-testid="claim-badge" data-status={status} title={meta.description} className={status === "VERIFIED" ? "sr-only" : "verdict"}>
+      <span className="sr-only">{meta.icon}</span>
       {meta.label}
     </span>
   );
@@ -45,7 +34,7 @@ export function VerificationStatus({ phase, data }: { phase: VerifyPhase; data: 
       aria-live="polite"
       data-testid="verification-status"
       data-phase={phase}
-      className={text ? "mt-4 text-xs text-muted-foreground" : "sr-only"}
+      className={text ? "answer-foot mt-6 text-xs text-quiet" : "sr-only"}
     >
       {text}
     </div>

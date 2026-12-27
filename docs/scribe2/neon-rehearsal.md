@@ -27,7 +27,7 @@ Scripts: `scripts/neon-rehearsal/`
 - The project only installs the Neon serverless driver, which drizzle-kit would use. Migrations 0008-0012 are multi-statement files with no `--> statement-breakpoint`, and the Neon HTTP path rejects several statements in one query. The psql path is the one the test suite and CI exercise.
 - Production may have been built with `drizzle-kit push`, in which case there is no `drizzle.__drizzle_migrations` table and `migrate` would try to replay 0000-0007 (not replayable). Precheck section 3 tells you which case you are in. `apply.sh --register-journal` then writes the rows `migrate` expects (sha256 of the file, `created_at` = journal `when`), so future migrations can use `drizzle-kit migrate` again.
 
-Migration 0021 adds one table, `rate_limits`, which the 2.0 build needs for chat, compare and uploads. The 1.0 and 1.0.1 builds never read it. Migration 0022 adds two indexes (`chat_messages`, `usage_events`) and no build depends on them.
+Migration 0021 adds one table, `rate_limits`, which the 2.0 build needs for chat, compare and uploads. The 1.0 and 1.0.1 builds never read it. Migration 0022 adds two indexes (`chat_messages`, `usage_events`) and no build depends on them. Migration 0023 replaces one function so that a version whose upload finishes late does not undo a newer one; no build depends on it either. Migration 0024 adds one column, `index_generations.warnings`, which the 2.0 build writes while indexing and reads for the source list; the 1.0 and 1.0.1 builds never touch that table. Migration 0025 rewrites the row-level security policies in a form that does not mislead the query planner; they allow exactly what they allowed before, and no build depends on it. Migration 0026 drops a vector index that 0010 creates and that no query uses; no build depends on it.
 
 ## Already verified locally (2026-10-19, main @ `502085d`)
 
@@ -35,6 +35,7 @@ On a clean pgvector pg17 container, using the schema exported from the 1.0 commi
 
 - `apply.sh` applied 0008-0019 in 2 s, and again in 1 s (idempotent). 0020 did not exist yet. It is covered by `scripts/test-migrations-nosuperuser.sh` (first apply and re-apply as a `NOSUPERUSER CREATEROLE` owner on pg17) and `intelligence/tests/integration/test_legacy_workspace_default.py`, not by these numbers and not on Neon.
 - Re-run with 0020 (2026-10-19, same setup, smaller seed): `apply.sh` applied all 13 files twice (under 1 s each run). As the owner with no workspace context, 1.0-shaped inserts (chats, chat_messages, files, rag_traces with 1.0's column sets) landed in the personal workspace, both for a user backfilled by 0008 and for a new user. Each user had one personal workspace and one owner membership. Postcheck section 6b listed the three triggers, enabled.
+- Re-run with 0021 to 0026 (2026-12-26, PostgreSQL 17.11, pgvector 0.8.6, an empty server on which the migrations create both roles; 60 users, 300 files, 180 chats, 540 passages written in the shape of 1.0): `apply.sh` applied all 19 files twice (2 s each run), every postcheck passed, the fingerprint diff held only the known lines below, `--register-journal` ran twice and left 19 rows, the backfill indexed all 180 ready files and a re-run saw 0. As `scribe_app`: 0 rows without a context, one workspace with it. Then all 14 rollbacks ran on this data from 0026 down to 0013, no row was lost, and applying the files again gave the same schema.
 - 1.0.1 upload statement (2026-10-20, Docker pg17, throwaway DB `scribe_v101_test`): on the pure 1.0 schema (drizzle-kit export of `lib/db-schema.ts` at `0edddb1`) and on the same DB after `apply.sh` (0008-0020), the exact 1.0.1 `transitionToQueued` statement (bare `ON CONFLICT DO NOTHING`) moved a 1.0-shaped file from `uploading` to `queued` and inserted one `ingestion_jobs` row, and a second insert for the same file inserted nothing (1 row). The unpatched `0edddb1` statement still fails on the migrated schema with the known `there is no unique or exclusion constraint matching the ON CONFLICT specification`. The branch `rollback/1.0-compat` builds (vitest, tsc, lint, `next build`); not run against a real browser or Blob.
 - Every postcheck section passed: workspaces = distinct users, no owner mismatches, RLS on with FORCE off on all 23 tables, all `app_*` functions are SECURITY DEFINER owned by `scribe_definer`, `scribe_definer` has no CREATE on `public`, no invalid indexes.
 - Fingerprint diff against a fresh 2.0 schema (`scripts/apply-migrations.sh`) is exactly these lines, both harmless. **Any other line on the Neon branch is production drift and must be explained before cutover.**
@@ -43,7 +44,7 @@ On a clean pgvector pg17 container, using the schema exported from the 1.0 commi
   < index CREATE UNIQUE INDEX workspace_members_workspace_id_user_id_pk ON public.workspace_members ...
   > index CREATE UNIQUE INDEX workspace_members_pkey ON public.workspace_members ...
   ```
-- `--register-journal` ran twice without duplicating rows (12 rows, last `created_at` 1784851200000). With 0020 to 0022 expect 15 rows and last `created_at` 1785110400000.
+- `--register-journal` ran twice without duplicating rows (12 rows, last `created_at` 1784851200000). With 0020 to 0026 expect 19 rows and last `created_at` 1785456000000.
 - `backfill-legacy-generations.ts` (psql path) created version 1 and an active `legacy-v1` generation for every ready file. A re-run found 0 files. The Python `scribe_ingest.upgrade backfill --dry-run` ran.
 
 What the local run cannot cover, and is the point of this rehearsal: Neon's Postgres version and owner-role privileges, Neon's pgvector version, the real production data and journal, the **Neon HTTP path of the TS backfill (never run)**, and the 2.0 app running on Neon.
@@ -53,7 +54,7 @@ Found while preparing: **if roles `scribe_app` / `scribe_definer` already exist 
 ## Phase 0: local preparation (no Neon, no Vercel)
 
 ```bash
-cd SCRIBE && git switch main && git pull --ff-only     # rehearse exactly what will ship; until PR #55 (0021) is merged, use scribe2/rate-limits
+cd SCRIBE && git switch main && git pull --ff-only     # rehearse exactly what will ship; until 0021 to 0026 are on main, use the branch that has them (scribe2/local-stack)
 npm ci
 export OUT=~/scribe-rehearsal-$(date +%Y%m%d) && mkdir -p "$OUT"   # outside the repo: outputs describe production data
 ```
@@ -126,7 +127,7 @@ CONFIRM_HOST="$host" scripts/neon-rehearsal/apply.sh "$BRANCH_URL" | tee "$OUT/a
 CONFIRM_HOST="$host" scripts/neon-rehearsal/apply.sh "$BRANCH_URL" | tee "$OUT/apply-2.txt"   # idempotency
 ```
 
-Pass: both runs end with `all 15 files applied`. Record per-file seconds: their sum is roughly the production write-lock window.
+Pass: both runs end with `all 19 files applied`. Record per-file seconds: their sum is roughly the production write-lock window.
 
 On failure: the failing file rolled back as a whole (one transaction per file), earlier files stay applied. Save the error, then either fix and re-run (the files are idempotent) or start over from production's state:
 
@@ -153,7 +154,7 @@ CONFIRM_HOST="$host" scripts/neon-rehearsal/apply.sh "$BRANCH_URL" --register-jo
 NEON_DATABASE_URL="$BRANCH_URL" npx drizzle-kit migrate 2>&1 | tee "$OUT/drizzle-migrate.txt"   # branch only
 ```
 
-Pass: the last journal row has `created_at` 1785110400000 (0022), and `drizzle-kit migrate` applies nothing. If it tries to apply anything, it is replaying old history: let it fail on the branch, record it, and never run `drizzle-kit migrate` against production. Future migrations then also go through `apply.sh`.
+Pass: the last journal row has `created_at` 1785456000000 (0026), and `drizzle-kit migrate` applies nothing. If it tries to apply anything, it is replaying old history: let it fail on the branch, record it, and never run `drizzle-kit migrate` against production. Future migrations then also go through `apply.sh`.
 
 ## Phase 6: legacy backfill (first real run of the Neon HTTP path)
 
@@ -304,4 +305,4 @@ Outline only. Each step touches production and needs its own OK.
 4. **After promote.** Run the TS legacy backfill, do the phase 8 smoke on production, and watch logs. Flip `INGEST_ENGINE` and `RETRIEVAL_ENGINE` to `python` together, on a preview first, then production, and build the structural index right after (runbook step 7). Once it is `python`, code-only rollback is no longer clean (step 5, limit b).
 5. **Rollback.** Two options. Use the first when 2.0 is only misbehaving, the second when a migration failed or data is damaged.
    - **Code-only (keeps data).** With 0020 applied, deploy `rollback/1.0-compat` (`baa1634`) instead of promoting `scribe-9wz4vw60w`: `vercel promote` the 1.0.1 deployment prepared in step 1 (a Vercel action for the owner). The 1.0.1 build inserts into the migrated schema (phase 9), and everything written under 2.0 stays. Limits: (a) 1.0 ignores `files.deleted_at`, so Sources soft-deleted under 2.0 reappear in 1.0 until they are purged; (b) Sources ingested by the Python engine (`INGEST_ENGINE=python`) have no `documents` rows, so 1.0 cannot search them; code-only rollback is clean only while 2.0 ran with `INGEST_ENGINE=legacy`; (c) promoting `scribe-9wz4vw60w` is only the fallback if no 1.0.1 build was prepared: chat, search, listing and deleting work, but every upload fails on `ON CONFLICT ("file_id")` (gap closed only in `rollback/1.0-compat`, `baa1634`); (d) 0020 must stay applied for as long as 1.0.1 is a rollback target. Drop it (`drizzle/rollback/0020_legacy_workspace_default.down.sql`, or a later migration) only after 1.0.1 is retired.
-   - **Neon restore (loses data).** `vercel promote` the old deployment and restore the production branch to `T0` with the command rehearsed in phase 10 (the `pre-scribe2-<date>` branch is the fallback copy if `T0` is outside the retention window; its command and side effects are in the runbook, Rollback B). Data written after `T0` is lost. Down files exist only for 0013-0022 (`drizzle/rollback/`); 0008-0012 have none, so for a failed or corrupting migration the Neon restore is the real rollback.
+   - **Neon restore (loses data).** `vercel promote` the old deployment and restore the production branch to `T0` with the command rehearsed in phase 10 (the `pre-scribe2-<date>` branch is the fallback copy if `T0` is outside the retention window; its command and side effects are in the runbook, Rollback B). Data written after `T0` is lost. Down files exist only for 0013-0026 (`drizzle/rollback/`); 0008-0012 have none, so for a failed or corrupting migration the Neon restore is the real rollback.

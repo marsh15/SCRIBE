@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -8,7 +10,7 @@ vi.mock("@/lib/env", () => ({ env: { RETRIEVAL_ENGINE: "python" }, requireEnv: (
 
 import { CitedMarkdown } from "@/components/cited-markdown";
 import { streamWithVerification } from "@/lib/chat-verify-stream";
-import { splitClaims } from "@/lib/evidence/claims";
+import { claimAsShown, splitClaims } from "@/lib/evidence/claims";
 import {
   annotateClaims,
   bundlesFromResults,
@@ -35,7 +37,24 @@ Employees receive 25 days of annual leave [E1]. Contractors receive no paid leav
 - Is leave paid?
 - Summarized above.`;
 
+type ClaimCase = { name: string; answer: string; claims: string[] };
+const claimCases: ClaimCase[] = JSON.parse(readFileSync(path.join(__dirname, "../intelligence/tests/evaluation/fixtures/claims.json"), "utf8")).cases;
+
+describe("a claim as the answer shows it", () => {
+  it.each([
+    ["The room is 2*3 metres and costs 5 * 3 euros.", "The room is 2*3 metres and costs 5 * 3 euros."],
+    ["Leave is *27 days* and **paid**, *always*.", "Leave is 27 days and paid, always."],
+    ["Files under `src/**/test/**` and `*.log` are skipped.", "Files under src/**/test/** and *.log are skipped."],
+    ["Rate \\*A\\* costs 5 \\| 7 euros.", "Rate *A* costs 5 | 7 euros."],
+    ["Berlin | **5 days**<br>paid | `a|b`", "Berlin, 5 days paid, a|b"],
+  ])("%s", (written, shown) => expect(claimAsShown(written, ", ")).toBe(shown));
+});
+
 describe("claim splitting", () => {
+  it.each(claimCases.map((c) => [c.name, c] as const))("splits as the evaluation does: %s", (_name, { answer, claims }) => {
+    expect(splitClaims(answer).map((c) => c.text)).toEqual(claims);
+  });
+
   it("splits sentences and bullets, skips headings, questions and filler", () => {
     const claims = splitClaims(ANSWER);
     expect(claims.map((c) => c.text)).toEqual([
@@ -66,6 +85,24 @@ describe("claim splitting", () => {
     expect(splitClaims("1. First rule applies [E1]\n2. Second rule applies [E2]").length).toBe(2);
   });
 
+  it("keeps a label with the sentence before it, also after bold text, a closing quote or two spaces", () => {
+    // It went to the next sentence, which then was checked against a passage it was never based on.
+    const cited = ["Employees get **25 days.** [E1]", "The note says “no refunds.” [E2]", "*It covers all staff.*  [E3] [E4]", "**Nights are paid double. [E5]**"];
+    expect(splitClaims(cited.map((s) => `${s} Contractors get no leave.`).join(" ")).map((c) => [c.text, c.labels])).toEqual([
+      [cited[0], ["E1"]], ["Contractors get no leave.", []],
+      [cited[1], ["E2"]], ["Contractors get no leave.", []],
+      [cited[2], ["E3", "E4"]], ["Contractors get no leave.", []],
+      [cited[3], ["E5"]], ["Contractors get no leave.", []],
+    ]);
+    expect(splitClaims("The rate is 3.*5 percent for all [E1].").length).toBe(1);
+  });
+
+  it("reads a line with thousands of spaces at once", () => {
+    const start = performance.now();
+    expect(splitClaims(`Employees get leave${" ".repeat(30_000)}of 25 days [E1].`)).toHaveLength(1);
+    expect(performance.now() - start).toBeLessThan(300);
+  });
+
   it("a labelled short sentence is a claim; a bare table separator is not", () => {
     expect(splitClaims("Yes [E1].").length).toBe(1);
     expect(splitClaims("| a | b |\n|---|---|\n| Leave days | 25 [E1] |").length).toBe(1);
@@ -90,6 +127,18 @@ describe("requestVerification", () => {
       async () => Response.json({ messages: { m1: [{ ...row, duration_ms: 123 }] } }));
     expect(live).toMatchObject({ durationMs: 123, claims: [{ conflict: "CONTRADICTED", status: "UNSUPPORTED" }] });
     expect(saved.m1).toEqual(live);
+  });
+
+  it("reads the verdicts of a very long conversation in parts, because the service takes 200 messages at a time", async () => {
+    const messageIds = Array.from({ length: 450 }, (_, i) => `m${i}`);
+    const call = vi.fn(async (_path: string, _token: unknown, init?: RequestInit) => {
+      const ids: string[] = JSON.parse(String(init?.body)).message_ids;
+      if (ids.length > 200) return new Response("too many", { status: 422 });
+      return Response.json({ messages: Object.fromEntries(ids.map((id) => [id, [{ text: id, status: "VERIFIED", labels: ["E1"] }]])) });
+    });
+    const read = await readStoredVerifications({ userId: "u", workspaceId: "w", messageIds }, call as never);
+    expect(Object.keys(read).sort()).toEqual([...messageIds].sort());
+    expect(call).toHaveBeenCalledTimes(3);
   });
 
   it("sends bundles with versions and the claims, scope verify, and maps statuses", async () => {
@@ -184,6 +233,36 @@ describe("badges in CitedMarkdown", () => {
     expect(live.textContent).toBe("Verification complete: 1 verified, 1 uncited, 1 partly supported, 1 unsupported, 1 invalid citation");
   });
 
+  it("shows a table as a table, with the tag in its cell and the verdict at the end of its row", () => {
+    const table = "| Plan | Price per month | Notice |\n|:--|--:|---|\n| Basic | 10 € [E1] | 30 days |\n| Team | 25 € | none |";
+    const claims = splitClaims(table).map(({ text, labels }) => ({ text, labels, status: labels.length ? ("VERIFIED" as const) : ("UNCITED" as const) }));
+    const el = render(<CitedMarkdown text={table} evidence={EVIDENCE} verification={{ state: "done", claims }} />);
+    expect([...el.querySelectorAll("tr")].map((row) => [...row.children].map((cell) => cell.textContent))).toEqual([
+      ["Plan", "Price per month", "Notice"],
+      ["Basic", "10 € [E1]", "30 days ✓Verified"],
+      ["Team", "25 €", "none ○Uncited"],
+    ]);
+    expect(el.querySelector("td button")?.getAttribute("aria-label")).toContain("H.pdf");
+  });
+
+  it("breaks the line where the model writes <br>, and shows any other HTML as text", () => {
+    const table = "| Plan | Included |\n|---|---|\n| Basic | 25 days<br>Phone support<BR/> Parking [E1] |";
+    const el = render(<CitedMarkdown text={`${table}\n\nOne line<br />and the next, not <b>bold</b>.`} evidence={EVIDENCE} />);
+    const cell = el.querySelectorAll("td")[1];
+    expect(cell.querySelectorAll("br").length).toBe(2);
+    expect(cell.textContent?.replace(/\s+/g, " ")).toBe("25 days Phone support Parking [E1]");
+    const paragraph = el.querySelector(".answer-prose > p")!;
+    expect(paragraph.querySelectorAll("br").length).toBe(1);
+    expect(paragraph.querySelector("b")).toBeNull();
+    expect(paragraph.textContent?.replace(/\s+/g, " ")).toBe("One line and the next, not <b>bold</b>.");
+  });
+
+  it("does not make a link of a bare address, which would swallow the tag behind it", () => {
+    const el = render(<CitedMarkdown text="The policy is at https://acme.test/policy[E1]." evidence={EVIDENCE} />);
+    expect(el.querySelector(".answer-prose a")).toBeNull();
+    expect(el.querySelector(".answer-prose button")?.textContent).toBe("[E1]");
+  });
+
   it("while verifying there are no badges and the live region says so", () => {
     const el = render(<CitedMarkdown text={text} evidence={EVIDENCE} verification={{ state: "verifying" }} streaming />);
     expect(el.querySelectorAll('[data-testid="claim-badge"]').length).toBe(0);
@@ -224,7 +303,7 @@ describe("streamWithVerification", () => {
   it("emits the answer, then verifying, then the result with the same part id, then finish", async () => {
     const out = (await drain(streamWithVerification({
       modelStream: model(textChunks),
-      finished: Promise.resolve({ text: "Hi there friend.", messageId: "m1" }),
+      finished: Promise.resolve({ text: "Hi there friend.", messageId: "m1", searches: [] }),
       verify: async () => ({ state: "done", claims: [] }),
     }))) as Array<{ type: string; id?: string; data?: { state: string } }>;
     const types = out.map((c) => c.type);
@@ -238,7 +317,7 @@ describe("streamWithVerification", () => {
   it("a throwing verifier becomes unavailable and the stream still finishes", async () => {
     const out = (await drain(streamWithVerification({
       modelStream: model(textChunks),
-      finished: Promise.resolve({ text: "Hi there friend." }),
+      finished: Promise.resolve({ text: "Hi there friend.", searches: [] }),
       verify: async () => { throw new Error("boom"); },
     }))) as Array<{ type: string; data?: { state: string } }>;
     expect(out.filter((c) => c.type === "data-verification").map((c) => c.data!.state)).toEqual(["verifying", "unavailable"]);
@@ -262,9 +341,9 @@ describe("streamWithVerification", () => {
     expect(verify).not.toHaveBeenCalled();
   });
 
-  it("skips verification for unavailable-search turns and for turns that never finish", async () => {
+  it("skips verification for turns without an answer and for turns that never finish", async () => {
     const verify = vi.fn();
-    const a = (await drain(streamWithVerification({ modelStream: model(textChunks), finished: Promise.resolve({ text: "x y z", skip: true }), verify }))) as Array<{ type: string }>;
+    const a = (await drain(streamWithVerification({ modelStream: model(textChunks), finished: Promise.resolve(null), verify }))) as Array<{ type: string }>;
     const b = (await drain(streamWithVerification({ modelStream: model(textChunks), finished: new Promise(() => {}), verify, graceMs: 10 }))) as Array<{ type: string }>;
     expect(verify).not.toHaveBeenCalled();
     expect(a.some((c) => c.type === "data-verification") || b.some((c) => c.type === "data-verification")).toBe(false);

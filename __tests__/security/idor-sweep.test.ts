@@ -21,11 +21,13 @@ const S = vi.hoisted(() => {
   const wheres: unknown[] = [];
   /** A chainable stand-in for the Drizzle query builder: records `where` clauses, resolves to `rows`. */
   const chain = (rows: unknown[]): unknown => {
+    let where: unknown;
     const c: unknown = new Proxy(function () {}, {
       get: (_t, prop) => {
         if (prop === "then") return (resolve: (v: unknown) => unknown) => resolve(rows);
+        if (prop === "getSQL") return () => where; // inside another query it stands for its own condition
         return (...args: unknown[]) => {
-          if (prop === "where") wheres.push(args[0]);
+          if (prop === "where") wheres.push((where = args[0]));
           return c;
         };
       },
@@ -56,9 +58,10 @@ const S = vi.hoisted(() => {
     reserveSourceUpload: vi.fn(),
     claimPaymentEvent: vi.fn(),
     setUserSubscription: vi.fn(),
+    addPaidMonth: vi.fn(),
     completeSourceUpload: vi.fn(),
-    downloadBlob: vi.fn(),
-    env: { INGEST_ENGINE: "python", RETRIEVAL_ENGINE: "python", CRON_SECRET: "cron-secret" } as Record<string, string | undefined>,
+    openBlob: vi.fn(),
+    env: { INGEST_ENGINE: "python", RETRIEVAL_ENGINE: "python", CRON_SECRET: "cron-secret", GOOGLE_GENERATIVE_AI_API_KEY: "test-key" } as Record<string, string | undefined>,
   };
 });
 
@@ -95,15 +98,17 @@ vi.mock("@/lib/db-config", () => ({
     execute: vi.fn(async () => []),
   },
 }));
-vi.mock("@/lib/storage/blob", () => ({ downloadBlobToBuffer: S.downloadBlob, getBlobMetadata: vi.fn(), deleteBlob: vi.fn() }));
+vi.mock("@/lib/storage/blob", () => ({ openBlob: S.openBlob, downloadBlobToBuffer: S.openBlob, getBlobMetadata: vi.fn(), deleteBlob: vi.fn() }));
 vi.mock("@/lib/ingestion/tick", () => ({ fireTick: S.fireTick, runSweep: S.runSweep, runPurge: S.runPurge, runStep: S.runStep, MAX_TICK_HOPS: 200 }));
 vi.mock("@/lib/ingestion/source-intake", async () => {
   const policy = await vi.importActual<typeof import("@/lib/ingestion/source-intake-policy")>("@/lib/ingestion/source-intake-policy");
+  const { scoped } = await import("@/lib/scoped");
   return {
     SourceIntakeError: policy.SourceIntakeError,
     parseSourceUploadCompletionPayload: (p: string) => JSON.parse(p),
     completeSourceUpload: S.completeSourceUpload,
     runQueuedSourceIntake: S.runQueuedSourceIntake,
+    intakeQuery: ({ workspaceId = "every workspace" }: { workspaceId?: string }) => scoped(workspaceId).sql,
     deleteSource: S.deleteSource,
     reserveSourceUpload: S.reserveSourceUpload,
   };
@@ -125,12 +130,15 @@ vi.mock("@/lib/billing/store", () => ({
   claimPaymentEvent: S.claimPaymentEvent,
   markPaymentEventProcessed: vi.fn(),
   setUserSubscription: S.setUserSubscription,
+  addPaidMonth: S.addPaidMonth,
 }));
 vi.mock("@/lib/search", () => ({ searchDocuments: vi.fn() }));
 vi.mock("@/lib/rag-eval", () => ({ evaluateRagAnswer: vi.fn() }));
 
 import { GET as migrationGET, POST as migrationPOST } from "@/app/api/admin/migration/route";
 import { POST as chatPOST } from "@/app/api/chat/route";
+import { DELETE as chatDELETE } from "@/app/api/chats/[id]/route";
+import { POST as chatsPOST } from "@/app/api/chats/route";
 import { POST as comparePOST } from "@/app/api/compare/route";
 import { GET as retrievalTraceGET } from "@/app/api/retrieval-traces/[id]/route";
 import { GET as evidenceGET } from "@/app/api/evidence/[id]/route";
@@ -208,7 +216,6 @@ async function drain() {
 
 const ROUTE_HANDLERS: Record<string, () => Promise<void>> = {
   "app/api/chat/route.ts": async () => {
-    vi.stubEnv("GOOGLE_GENERATIVE_AI_API_KEY", "test-key");
     const post = (chatId: string) =>
       chatPOST(url(`/api/chat?chatId=${chatId}`, { method: "POST", body: JSON.stringify({ messages: [{ id: "m1", role: "user", parts: [{ type: "text", text: "hi" }] }] }) }));
     signedOut();
@@ -286,16 +293,14 @@ const ROUTE_HANDLERS: Record<string, () => Promise<void>> = {
     signedOut();
     expect((await viewGET(url(`/api/files/${FOREIGN_SOURCE}/view`), ctx(String(FOREIGN_SOURCE)))).status).toBe(401);
     signedIn();
-    // legacy path (no ?version): Drizzle where with id + user + workspace
-    let res = await viewGET(url(`/api/files/${FOREIGN_SOURCE}/view`), ctx(String(FOREIGN_SOURCE)));
-    expect(res.status).toBe(404);
-    expectWhereHas(FOREIGN_SOURCE, USER_A, WS_A);
-    // version path: raw SQL scoped by workspace + user + not deleted
-    S.sql.mockClear();
-    res = await viewGET(url(`/api/files/${FOREIGN_SOURCE}/view?version=2`), ctx(String(FOREIGN_SOURCE)));
-    expect(res.status).toBe(404);
-    expectScoped(sqlCalls(), FOREIGN_SOURCE);
-    expect(S.downloadBlob).not.toHaveBeenCalled();
+    // with and without ?version: every lookup is raw SQL scoped by workspace + user + not deleted
+    for (const query of ["", "?version=2"]) {
+      S.sql.mockClear();
+      const res = await viewGET(url(`/api/files/${FOREIGN_SOURCE}/view${query}`), ctx(String(FOREIGN_SOURCE)));
+      expect(res.status).toBe(404);
+      expectScoped(sqlCalls(), FOREIGN_SOURCE);
+    }
+    expect(S.openBlob).not.toHaveBeenCalled();
   },
 
   "app/api/rag/latest/route.ts": async () => {
@@ -311,6 +316,28 @@ const ROUTE_HANDLERS: Record<string, () => Promise<void>> = {
       expect(rendered().every((r) => !r.params.includes("ws-B") && !r.params.includes("other"))).toBe(true);
     }
     expect((await ragLatestGET(url("/api/rag/latest"))).status).toBe(400);
+  },
+
+  "app/api/chats/[id]/route.ts": async () => {
+    const del = () => chatDELETE(url(`/api/chats/${FOREIGN_CHAT}?workspaceId=ws-B&userId=other`, { method: "DELETE" }), ctx(FOREIGN_CHAT));
+    signedOut();
+    expect((await del()).status).toBe(401);
+    expect(rendered()).toEqual([]);
+    signedIn();
+    expect((await del()).status).toBe(404);
+    expect(rendered().map((r) => r.sql).join("\n")).toContain('"retrieval_traces"."chat_id"'); // its searches too
+    for (const { params } of rendered()) {
+      expect(params).toEqual(expect.arrayContaining([FOREIGN_CHAT, USER_A, WS_A])); // every statement, not just one of them
+      expect(params).not.toContain("ws-B");
+      expect(params).not.toContain("other");
+    }
+  },
+
+  "app/api/chats/route.ts": async () => {
+    // whose conversation it becomes: __tests__/chat-create-route.test.ts
+    signedOut();
+    expect((await chatsPOST(url("/api/chats", { method: "POST", body: JSON.stringify({ title: "t" }) }))).status).toBe(401);
+    expect(S.mutations).toEqual([]);
   },
 
   "app/api/sources/[id]/route.ts": async () => {
@@ -351,7 +378,11 @@ const ROUTE_HANDLERS: Record<string, () => Promise<void>> = {
     const unknown = await post({});
     expect(foreign.status).toBe(200);
     expect(await foreign.json()).toEqual(await unknown.json()); // a foreign id is a no-op with the identical response
-    const q = sqlCalls()[0];
+    const uploads = sqlCalls().find((call) => call.text.includes("'uploading'"))!;
+    expect(uploads.text).toContain('"user_id" =');
+    expect(uploads.text).toContain('"workspace_id" =');
+    expect(uploads.values).toEqual(expect.arrayContaining([USER_A, WS_A, FOREIGN_SOURCE]));
+    const q = sqlCalls().find((call) => call.text.includes('UPDATE "ingestion_jobs"'))!;
     expect(q.text).toContain('"workspace_id"');
     expect(q.values).toEqual([FOREIGN_SOURCE, WS_A]);
     expect(S.mutations).toEqual([]);
@@ -422,6 +453,7 @@ const ROUTE_HANDLERS: Record<string, () => Promise<void>> = {
     }
     expect(S.claimPaymentEvent).not.toHaveBeenCalled();
     expect(S.setUserSubscription).not.toHaveBeenCalled();
+    expect(S.addPaidMonth).not.toHaveBeenCalled();
   },
 };
 
@@ -489,11 +521,6 @@ const ACTION_CASES: Record<string, Record<string, () => Promise<void>>> = {
       expect(await chatActions.getChatMessages(FOREIGN_CHAT)).toEqual({ ok: true, data: [] });
       expectWhereHas(FOREIGN_CHAT, USER_A, WS_A);
     },
-    deleteChat: async () => {
-      expect(await chatActions.deleteChat(FOREIGN_CHAT)).toBe(false);
-      expectWhereHas(FOREIGN_CHAT, USER_A, WS_A);
-      expect(S.mutations).toEqual([]); // nothing deleted
-    },
     getChatVerifications: async () => {
       expect(await chatActions.getChatVerifications(FOREIGN_CHAT)).toEqual({});
       expect(S.callIntelligence).not.toHaveBeenCalled(); // no message ids of a foreign chat are ever sent on
@@ -519,14 +546,6 @@ const ACTION_CASES: Record<string, Record<string, () => Promise<void>>> = {
       signedOut();
       // A signed-out load is a failed load, not an empty list of Sources.
       expect(await filesActions.getFiles()).toMatchObject({ ok: false });
-    },
-    deleteFile: async () => {
-      S.deleteSource.mockResolvedValue(false);
-      expect(await filesActions.deleteFile(FOREIGN_SOURCE)).toMatchObject({ success: false });
-      expect(S.deleteSource).toHaveBeenCalledWith(USER_A, FOREIGN_SOURCE);
-      signedOut();
-      expect(await filesActions.deleteFile(FOREIGN_SOURCE)).toMatchObject({ success: false });
-      expect(S.deleteSource).toHaveBeenCalledTimes(1);
     },
     retrySource: async () => {
       S.sql.mockResolvedValue([{ n: 0 }]);

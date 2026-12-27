@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeIntake } from "@/hooks/useSourceUpload";
+import { describeIntake } from "@/lib/ingestion/intake-client";
 
 describe("describeIntake (what a process-now response may honestly say)", () => {
   it("says indexing started only when work was claimed and nothing failed or is retrying", () => {

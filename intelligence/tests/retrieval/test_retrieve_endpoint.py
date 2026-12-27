@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import time
+import uuid
 
 import httpx
 import jwt
@@ -158,6 +159,32 @@ async def test_trace_and_candidates_persisted(client, seeded, conn):
                              "order by lexical_rank", (r.json()["trace_id"],))
     rows = await cur.fetchall()
     assert rows[0][0] == 1 and rows[0][1] > 0 and rows[0][2] is None
+
+
+async def test_a_search_is_recorded_with_its_conversation(client, seeded, conn):
+    chat, foreign = f"c-{uuid.uuid4()}", f"c-{uuid.uuid4()}"
+    for chat_id, wid in ((chat, seeded["wa"]), (foreign, seeded["wb"])):
+        await conn.execute("insert into chats(id, title, user_id, workspace_id) values (%s, 't', 'user_1', %s)", (chat_id, wid))
+
+    async def search(chat_id):
+        r = await client.post("/api/py/retrieve", headers=auth(seeded["wa"]),
+                              json={"query": "ERR_AUTH_403", "profile": "hybrid-rrf-rerank", "chat_id": chat_id})
+        assert r.status_code == 200 and r.json()["candidates"], r.text
+        return r.json()
+
+    async def recorded():
+        return (await (await conn.execute("select count(*) from retrieval_traces")).fetchone())[0]
+
+    found = await search(chat)
+    stored = await conn.execute("select chat_id from retrieval_traces where id = %s", (found["trace_id"],))
+    assert (await stored.fetchone())[0] == chat and found["evidence"]["items"]
+    before = await recorded()
+    # Deleted while the search ran, or not of this workspace: nothing of the search is kept, so nothing can be cited.
+    for missing in (f"c-{uuid.uuid4()}", foreign):
+        found = await search(missing)
+        assert found["trace_id"] is None and found["evidence"]["items"] == []
+        assert {"trace_persist_failed", "evidence_not_recorded"} <= set(found["degraded"])
+    assert await recorded() == before
 
 
 async def test_embedding_error_is_503_never_empty_and_trace_failed(client, seeded, conn, monkeypatch):

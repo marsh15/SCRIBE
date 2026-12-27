@@ -4,32 +4,35 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { ClerkProvider } from "@clerk/nextjs";
 import { ThemeProvider } from "@/components/theme-provider";
-import { JetBrains_Mono, Public_Sans } from "next/font/google";
+import { Literata, Schibsted_Grotesk } from "next/font/google";
 
-const publicSans = Public_Sans({ subsets: ["latin"], variable: "--font-public-sans", display: "swap" });
-const jetbrainsMono = JetBrains_Mono({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-jetbrains-mono", display: "swap" });
+// Literata for everything that is said: questions, answers, passages. Schibsted Grotesk for the interface around it.
+const literata = Literata({ subsets: ["latin"], variable: "--font-literata", display: "swap" });
+const schibsted = Schibsted_Grotesk({ subsets: ["latin"], variable: "--font-schibsted", display: "swap" });
+// Only an answer with emphasis needs it, so it is loaded when it is used.
+const literataItalic = Literata({ subsets: ["latin"], style: "italic", variable: "--font-literata-italic", display: "swap", preload: false });
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL ?? "https://scribe-marsh.vercel.app"),
   title: {
-    default: "Scribe | Evidence-first document intelligence",
+    default: "Scribe, answers you can check against your documents",
     template: "%s | Scribe",
   },
   description:
-    "Upload private documents, ask questions, and inspect cited evidence behind every answer. Built with Next.js, PostgreSQL, pgvector, and Gemini.",
-  keywords: ["RAG", "document search", "knowledge base", "citations", "pgvector", "Next.js"],
+    "Ask your own PDF, Word, Markdown, text and CSV files. Each sentence of the answer shows the passage it cites, or that it cites none.",
+  keywords: ["document search", "citations", "questions about documents", "RAG", "pgvector", "Next.js"],
   authors: [{ name: "Santosh Kumar", url: "https://github.com/marsh15" }],
   creator: "Santosh Kumar",
   openGraph: {
-    title: "Scribe | Evidence-first document intelligence",
-    description: "Ask private documents questions and inspect the evidence behind every answer.",
+    title: "Scribe, answers you can check against your documents",
+    description: "Ask your own documents, and check the answer sentence by sentence.",
     type: "website",
     siteName: "Scribe",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Scribe | Evidence-first document intelligence",
-    description: "Ask private documents questions and inspect the evidence behind every answer.",
+    title: "Scribe, answers you can check against your documents",
+    description: "Ask your own documents, and check the answer sentence by sentence.",
   },
   robots: { index: true, follow: true },
 };
@@ -43,17 +46,19 @@ export default async function RootLayout({
   return (
     <ClerkProvider
       nonce={nonce}
+      signInUrl="/sign-in"
+      signUpUrl="/sign-up"
       appearance={{
         variables: {
-          colorPrimary: "#16191f",
-          colorText: "#16191f",
-          colorBackground: "#fbfbf9",
-          fontFamily: "var(--font-public-sans), system-ui, sans-serif",
-          borderRadius: "4px",
+          colorPrimary: "#1b3fb5",
+          colorText: "#16181a",
+          colorBackground: "#ffffff",
+          fontFamily: "var(--font-schibsted), system-ui, sans-serif",
+          borderRadius: "5px",
         },
       }}
     >
-      <html lang="en" suppressHydrationWarning className={`${publicSans.variable} ${jetbrainsMono.variable}`}>
+      <html lang="en" suppressHydrationWarning className={`${literata.variable} ${literataItalic.variable} ${schibsted.variable}`}>
         <body className="font-sans antialiased">
           <ThemeProvider
             nonce={nonce}

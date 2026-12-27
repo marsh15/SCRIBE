@@ -1,5 +1,5 @@
-import { execFileSync } from "node:child_process";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { execFile, execFileSync } from "node:child_process";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 // A dedicated local test database and a real non-owner LOGIN role; never use a deployment URL.
 const appUrl = process.env.CHAT_RLS_DATABASE_URL;
@@ -12,7 +12,7 @@ vi.setConfig({ hookTimeout: 60_000 });
 const workspaceA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const workspaceB = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const h = vi.hoisted(() => ({ user: "user_a", workspace: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", contextAfter: "", run: (_queries: { sql: string; params: unknown[] }[], _admin = false): unknown[][][] => [], queued: null as null | Array<{ sql: string; params: unknown[]; resolve: (result: { rows: unknown[] }) => void; reject: (err: Error) => void }> }));
-vi.mock("@/lib/auth", () => ({ getUserId: async () => h.user }));
+vi.mock("@/lib/auth", () => ({ getUserId: async () => h.user, isNotAuthenticatedError: () => false }));
 vi.mock("@/lib/workspace", () => ({ resolveWorkspace: async () => ({ userId: h.user, workspaceId: h.workspace }) }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/embeddings", () => ({ generateEmbedding: async () => Array(3072).fill(0.1) }));
@@ -39,7 +39,15 @@ vi.mock("@/lib/db-config", async () => {
   }});
   return { db };
 });
-import { getChats, getChatMessages, createChat, deleteChat } from "@/app/chat/actions";
+import { DELETE } from "@/app/api/chats/[id]/route";
+import { getChats, getChatMessages, createChat } from "@/app/chat/actions";
+
+/** False for the 404 of a conversation that the user does not have. Anything else that is not a success fails the test. */
+async function deleteChat(id: string) {
+  const { status } = await DELETE(new Request("http://x", { method: "DELETE" }), { params: Promise.resolve({ id }) });
+  expect([200, 404]).toContain(status);
+  return status === 200;
+}
 
 async function listChats() {
   const result = await getChats();
@@ -47,6 +55,7 @@ async function listChats() {
   return result.data;
 }
 import { saveUserTurn } from "@/lib/chat/save-turn";
+import { activatePurchase } from "@/lib/billing/paid-order";
 import { isSupersededSubscriptionEvent } from "@/lib/billing/store";
 import { RATE_LIMITS, takeRateLimit } from "@/lib/rate-limit";
 import { scoped } from "@/lib/scoped";
@@ -133,6 +142,25 @@ describe.skipIf(!enabled)("chat lifecycle under RLS with a non-owner login", () 
     expect(await deleteChat(chat.id)).toBe(true);
   }, 60_000);
 
+  it("deletes the questions and quotes of a conversation's searches with it, and no others", async () => {
+    h.user = "user_a"; h.workspace = workspaceA;
+    const [goes, stays] = [await createChat("Goes"), await createChat("Stays")];
+    const record = (chatId: string | null, workspace: string) => run(`with t as (insert into retrieval_traces(workspace_id,chat_id,query) values ($1,$2,'asked') returning id),
+      b as (insert into evidence_bundles(workspace_id,trace_id,answerability) select $1,id,'ANSWERABLE' from t returning id)
+      insert into evidence_items(workspace_id,bundle_id,label,quote,quote_hash) select $1,id,'E1','quoted','hash' from b`, [workspace, chatId], true);
+    const recorded = () => run(`select coalesce(t.chat_id,'none'), count(*), count(i.quote) from retrieval_traces t left join evidence_bundles b on b.trace_id = t.id
+      left join evidence_items i on i.bundle_id = b.id group by 1`, [], true).toSorted();
+    record(goes.id, workspaceA); record(goes.id, workspaceA); record(stays.id, workspaceA); record(null, workspaceA); record("foreign-chat", workspaceB);
+    const others = [["foreign-chat", 1, 1], ["none", 1, 1], [stays.id, 1, 1]].toSorted();
+    expect(recorded()).toEqual([...others, [goes.id, 2, 2]].toSorted());
+    expect(await deleteChat("foreign-chat")).toBe(false);
+    expect(await deleteChat(goes.id)).toBe(true);
+    expect(recorded()).toEqual(others);
+    expect(run("select (select count(*) from evidence_bundles), (select count(*) from evidence_items)", [], true)).toEqual([[3, 3]]);
+    run("delete from retrieval_traces", [], true);
+    expect(await deleteChat(stays.id)).toBe(true);
+  }, 60_000);
+
   it("recognises a subscription event that arrives after a newer one", async () => {
     const payload = (created_at: number) => JSON.stringify({ created_at, payload: { subscription: { entity: { id: "sub_order" } } } });
     run("insert into payment_events(gateway,event_id,processed,payload) values ('razorpay','order-1',true,$1::text::jsonb)", [payload(200)], true);
@@ -140,6 +168,97 @@ describe.skipIf(!enabled)("chat lifecycle under RLS with a non-owner login", () 
     expect([await superseded(100), await superseded(200), await superseded(300), await superseded(100, "sub_other")]).toEqual([true, false, false, false]);
     run("delete from payment_events where event_id = 'order-1'", [], true);
   }, 60_000);
+
+  describe("a paid month", () => {
+    const pay = (paymentId: string, planCode: "pro" | "team" = "pro", paidAt = 1_790_000_000) =>
+      activatePurchase({ userId: "buyer", planCode }, { orderId: `order_${paymentId}`, paymentId, paidAt });
+    const plans = () => run("select plan_code, status, provider_subscription_id, current_period_end::text from subscriptions where user_id = 'buyer'", [], true);
+    const sameDayNextMonth = (months: number) => {
+      const day = new Date();
+      for (let i = 0; i < months; i += 1) day.setUTCMonth(day.getUTCMonth() + 1);
+      return day.toISOString().slice(0, 10);
+    };
+    const until = () => (plans()[0][3] as string).slice(0, 10);
+    const running = (end: string, status = "active") =>
+      run("insert into subscriptions(user_id,plan_code,gateway,status,current_period_end) values ('buyer','pro','razorpay',$1,$2::text::timestamp)", [status, end], true);
+    beforeEach(() => {
+      run("delete from subscriptions where user_id = 'buyer'", [], true);
+      run("delete from payment_events", [], true);
+    });
+
+    it("begins today, and another payment for the same plan adds a month; each payment counts once", async () => {
+      expect(await pay("A")).toBe("activated");
+      expect(plans()).toEqual([["pro", "active", "A", expect.stringContaining(sameDayNextMonth(1))]]);
+      expect(await pay("A")).toBe("duplicate");
+      expect(await pay("B")).toBe("activated");
+      expect(plans()).toEqual([["pro", "active", "B", expect.stringContaining(sameDayNextMonth(2))]]);
+    }, 60_000);
+
+    it("moves a day that the next month does not have into the month after it", async () => {
+      running("2091-01-31 10:20:30");
+      await pay("A");
+      expect(plans()[0][3]).toBe("2091-03-03 10:20:30");
+    }, 60_000);
+
+    it.each([
+      ["another plan", "2091-01-31", "active", "team"],
+      ["a period that has ended", "2020-01-31", "active", "pro"],
+      ["a cancelled subscription", "2091-01-31", "cancelled", "pro"],
+    ] as const)("begins today after %s", async (_case, end, status, plan) => {
+      running(end, status);
+      await pay("A", plan);
+      expect(plans()).toEqual([[plan, "active", "A", expect.stringContaining(sameDayNextMonth(1))]]);
+    }, 60_000);
+
+    it("does not replace a plan that was paid for after it, when its report comes late", async () => {
+      const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      expect(await pay("later", "team", 200)).toBe("activated");
+      const team = plans();
+      expect(await pay("earlier", "pro", 100)).toBe("superseded");
+      expect(plans()).toEqual(team);
+      expect(run("select count(*) from payment_events where processed", [], true)).toEqual([[2]]);
+      expect(logged.mock.calls).toEqual([[expect.stringMatching(/earlier.*refund/)]]);
+      logged.mockRestore();
+      expect(await pay("earlier", "pro", 100)).toBe("duplicate");
+
+      expect(await pay("same plan", "team", 150)).toBe("activated"); // its month is added, whenever it is reported
+      expect(until()).toBe(sameDayNextMonth(2));
+      expect(await pay("last", "pro", 300)).toBe("activated");
+      expect(plans()).toEqual([["pro", "active", "last", expect.stringContaining(sameDayNextMonth(1))]]);
+    }, 60_000);
+
+    it("is taken back when its payment cannot be marked, and comes with the next report", async () => {
+      const real = h.run;
+      h.run = (queries, admin) => real(queries.length > 1 ? [...queries, { sql: "select 1/0", params: [] }] : queries, admin);
+      await expect(pay("A")).rejects.toThrow();
+      h.run = real;
+      expect(plans()).toEqual([]);
+      run("update payment_events set processed_at = processed_at - interval '11 minutes'", [], true);
+      expect(await pay("A")).toBe("activated");
+      expect(until()).toBe(sameDayNextMonth(1));
+    }, 60_000);
+
+    it("is given for each of two payments that are written at the same moment", async () => {
+      const real = h.run, writes: Parameters<typeof h.run>[0][] = [];
+      h.run = (queries, admin) => (queries.length > 1 ? (writes.push(queries), queries.map(() => [])) : real(queries, admin));
+      await pay("A");
+      await pay("B");
+      h.run = real;
+      expect(writes).toHaveLength(2);
+      const slowly = (queries: (typeof writes)[number]) =>
+        new Promise<void>((done, fail) => {
+          const wait = { sql: "select pg_sleep(1)", params: [] }; // both transactions are open at the same time
+          const python = execFile("intelligence/.venv/bin/python", ["__tests__/support/pg_parameterized.py"], (error, out) =>
+            error || JSON.parse(out).error ? fail(error ?? new Error(JSON.parse(out).error)) : done(),
+          );
+          python.stdin!.end(JSON.stringify({ dsn: appUrl, queries: [...queries.slice(0, -1), wait, queries.at(-1)] }));
+        });
+      await Promise.all(writes.map(slowly));
+      expect(plans()).toHaveLength(1);
+      expect(until()).toBe(sameDayNextMonth(2));
+      expect(run("select count(*) from payment_events where processed", [], true)).toEqual([[2]]);
+    }, 60_000);
+  });
 
   it("limits requests per user and action, and starts again in a new window", async () => {
     const setCount = (count: number, start = "window_start") => run(`update rate_limits set count = $1, window_start = ${start} where user_id = 'user_a' and action = 'compare'`, [count], true);

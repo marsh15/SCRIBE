@@ -1,6 +1,7 @@
 """Journal registration must be repeatable and refuse drift atomically; no production connections."""
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import uuid
@@ -45,7 +46,7 @@ def test_register_is_idempotent_and_does_not_change_existing_rows(isolated_datab
     assert register(isolated_database).returncode == 0
     with psycopg.connect(isolated_database, autocommit=True) as conn:
         before = conn.execute("select hash, created_at from drizzle.__drizzle_migrations order by created_at").fetchall()
-        assert len(before) == 15  # 0008-0022
+        assert len(before) == 19  # 0008-0026
         assert register(isolated_database).returncode == 0
         assert conn.execute("select hash, created_at from drizzle.__drizzle_migrations order by created_at").fetchall() == before
 
@@ -70,3 +71,13 @@ def test_register_refuses_conflicting_metadata_without_partial_registration(isol
         assert result.returncode != 0
         assert "migration journal mismatch" in result.stderr
         assert conn.execute("select hash, created_at from drizzle.__drizzle_migrations order by created_at").fetchall() == before
+
+
+JOURNAL = json.loads((ROOT / "drizzle/meta/_journal.json").read_text())["entries"]
+
+
+@pytest.mark.parametrize("down", sorted((ROOT / "drizzle/rollback").glob("*.sql")), ids=lambda p: p.name[:4])
+def test_a_rollback_forgets_that_its_migration_was_applied(down):
+    """`drizzle-kit migrate` skips what the journal lists, so it would never apply the migration again."""
+    [when] = [e["when"] for e in JOURNAL if f"{e['tag']}.down.sql" == down.name]
+    assert f"DELETE FROM drizzle.__drizzle_migrations WHERE created_at = {when};" in down.read_text()

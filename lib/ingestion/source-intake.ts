@@ -10,8 +10,7 @@ import { extractTextFromBuffer } from "@/lib/ingestion/extract";
 import { chunkContent } from "@/lib/chunking";
 import { generateEmbeddings } from "@/lib/embeddings";
 import { deleteBlob, downloadBlobToBuffer } from "@/lib/storage/blob";
-import { env, requireEnv } from "@/lib/env";
-import { ingestSourceViaPython, PermanentIngestError } from "@/lib/ingestion/python-engine";
+import { requireEnv } from "@/lib/env";
 import { ensurePersonalWorkspace } from "@/lib/workspace";
 import { hardDeleteSource, pythonEngineConfigured } from "@/lib/ingestion/source-delete";
 import {
@@ -20,6 +19,7 @@ import {
   isRetryableSourceError,
   retryDelayMinutes,
   MAX_SOURCE_ATTEMPTS,
+  PermanentIngestError,
   shouldRetrySource,
   sourceUploadPath,
   validateSourceUploadAllowance,
@@ -98,6 +98,10 @@ export async function reserveSourceUpload(input: {
   const uploadPath = sourceUploadPath(input.userId, source.id, metadata.name);
 
   try {
+    // Saved before the bytes exist: a delete then removes them even if storage never reports the upload.
+    await scoped(workspaceId).batch([
+      db.update(files).set({ storageKey: uploadPath }).where(and(eq(files.id, source.id), eq(files.workspaceId, workspaceId))),
+    ]);
     const clientToken = await generateClientTokenFromReadWriteToken({
       token: blobToken,
       pathname: uploadPath,
@@ -238,31 +242,12 @@ async function processClaimedSource(job: {
   }
 
   try {
-    if (env.INGEST_ENGINE === "python") {
-      // Python owns parse/chunk/embed/activate and has already set the Source to ready.
-      const indexed = await ingestSourceViaPython(source);
-      await ws.batch([
-        db.update(files).set({ updatedAt: new Date() }).where(eq(files.id, source.id)),
-        db
-          .update(ingestionJobs)
-          .set({
-            status: "completed",
-            lastError: null,
-            nextRetryAt: null,
-            finishedAt: new Date(),
-            updatedAt: new Date(),
-          })
-          .where(eq(ingestionJobs.id, job.id)),
-      ]);
-      console.info("[SourceIntake] ready (python)", { sourceId: source.id, chunks: indexed.chunks });
-      return { sourceId: source.id, status: "ready" as const, chunks: indexed.chunks };
-    }
     const bytes = source.storageUrl
       ? await downloadBlobToBuffer(source.storageUrl)
       : source.fileData
         ? dataUriToBuffer(source.fileData)
         : null;
-    if (!bytes) throw new Error("Source has no original payload");
+    if (!bytes) throw new PermanentIngestError("The original file was never stored. Remove this source and add the file again.");
 
     const sourceBuffer = bytes instanceof ArrayBuffer
       ? Buffer.from(new Uint8Array(bytes))
@@ -377,12 +362,12 @@ async function processClaimedSource(job: {
   }
 }
 
-type IntakeScope = { userId?: string; workspaceId?: string; sourceId?: number };
+export type IntakeScope = { userId?: string; workspaceId?: string; sourceId?: number };
 
 // A request from a signed-in user is confined to their workspace. The scope-less run (the cron worker) is the legacy
 // engine's queue boundary: it claims across workspaces, so it uses the owner connection. Python-engine queueing goes
 // through the SECURITY DEFINER functions instead (drizzle/0013).
-function intakeQuery(scope: IntakeScope): RowTag {
+export function intakeQuery(scope: IntakeScope): RowTag {
   if (scope.workspaceId) return scoped(scope.workspaceId).sql;
   return async <T>(strings: TemplateStringsArray, ...values: unknown[]) => (await adminSql(strings, ...values)) as unknown as T[];
 }

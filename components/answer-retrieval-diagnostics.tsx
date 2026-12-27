@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
 import { parseRetrievalTraceDetails, type RetrievalTraceDetails } from "@/lib/evidence/diagnostics";
 import type { RagToolResult } from "@/lib/rag-types";
 
@@ -14,31 +15,108 @@ const number = (value: number | null | undefined) => typeof value === "number" &
 export function AnswerRetrievalDiagnostics({ results }: { results: RagToolResult[] }) {
   const [open, setOpen] = useState(false);
   return (
-    <details className="group/diag border-t border-border pt-1" onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary className="flex min-h-10 cursor-pointer items-center text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground">Search diagnostics</summary>
-      {open && (results.length ? <div className="mt-2 space-y-3">{results.map((result, i) => (
-        <SearchResult key={`${result.traceId ?? "search"}-${i}`} result={result} index={i} />
-      ))}</div> : <p className="mt-2 text-muted-foreground">No search diagnostics are available for this answer.</p>)}
+    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary className="inline-flex min-h-11 list-none items-center font-semibold text-pen hover:underline hover:underline-offset-4 [&::-webkit-details-marker]:hidden">Search diagnostics</summary>
+      {open &&
+        (results.length ? (
+          <div className="mb-5 mt-1 space-y-8 text-print">
+            {results.map((result, i) => (
+              <SearchResult key={`${result.traceId ?? "search"}-${i}`} result={result} index={i} />
+            ))}
+          </div>
+        ) : (
+          <p className="mb-3">No search diagnostics are available for this answer.</p>
+        ))}
     </details>
   );
 }
 
-function SearchResult({ result, index }: { result: RagToolResult; index: number }) {
-  const gate = result.answerability;
-  const stages = Object.entries(result.retrieval?.stageMs ?? {}).filter(([, value]) => Number.isFinite(value));
-  const counts = Object.entries(result.retrieval?.counts ?? {}).filter(([, value]) => typeof value === "number" && Number.isFinite(value));
+const Unknown = ({ children }: { children: ReactNode }) => <p className="text-quiet">{children}</p>;
+
+/** Numbers under one another: what was measured on the left, the figure on the right. Read out it is "Dense search: 12". */
+function Figures({ title, rows }: { title: string; rows: [string, number][] }) {
   return (
-    <section className="min-w-0 space-y-2 rounded-md border border-border bg-background p-3 text-[12.5px] leading-5" aria-label={`Search ${index + 1}`}>
-      <p className="break-words"><strong>Search query:</strong> {result.query || "Unavailable"}</p>
-      <p>Status: {result.status}{result.message ? ` · ${result.message}` : ""}</p>
-      {result.retrieval && <p className="break-words">Profile: {result.retrieval.profile}{result.retrieval.configHash ? ` · configuration ${result.retrieval.configHash}` : ""}{result.retrieval.degraded.length ? ` · degraded: ${result.retrieval.degraded.join(", ")}` : ""}</p>}
-      {result.retrieval?.snapshotAt && <p>Snapshot statement started at <time dateTime={result.retrieval.snapshotAt}>{result.retrieval.snapshotAt}</time></p>}
-      {gate ? <p>Answerability: {gate.state} · {gate.reason}{gate.state !== "RETRIEVAL_FAILED" && <> · top rerank score {number(gate.topRerankScore)} · cutoff {number(gate.tau)}{gate.tauCalibrated ? "" : " (uncalibrated)"}{gate.gateDegraded ? " · rerank score unavailable" : ""}</>}</p> : <p className="text-muted-foreground">Answerability unavailable.</p>}
-      {stages.length ? <div><p>Recorded stage timings (ms):</p><ul className="ml-3 list-disc">{stages.map(([key, value]) => <li key={key}>{STAGE_NAMES[key] ?? key}: {value}</li>)}</ul></div> : <p className="text-muted-foreground">Stage timings unavailable.</p>}
-      {counts.length > 0 && <p>Recorded counts: {counts.map(([key, value]) => `${key}: ${value}`).join(" · ")}</p>}
-      {result.engine !== "python" && !result.retrieval && <p>Search limit: {number(result.topK)} · similarity threshold: {number(result.threshold)} · embedding {number(result.timings.embeddingMs)} ms · retrieval {number(result.timings.retrievalMs)} ms · total {number(result.timings.totalMs)} ms</p>}
-      {result.chunks.length > 0 && result.retrieval && <div><p>Candidate stage ranks (positions, not confidence; unavailable means not recorded):</p><ul className="mt-1 space-y-1">{result.chunks.map((chunk, i) => <li key={i} className="break-words">Candidate {chunk.rank}: dense {number(chunk.stageRanks?.dense)}, lexical {number(chunk.stageRanks?.lexical)}, fused {number(chunk.stageRanks?.fused)}, reranked {number(chunk.stageRanks?.reranked)} · {chunk.selected === true ? "selected" : chunk.selected === false ? "not selected" : "selection unavailable"}</li>)}</ul></div>}
-      {result.traceId && result.retrieval?.engine === "python" ? <TraceDetails key={result.traceId} traceId={result.traceId} /> : <p className="text-muted-foreground">Stored trace details unavailable.</p>}
+    <div>
+      <p className="font-medium">{title}</p>
+      <ul className="mt-1 max-w-72">
+        {rows.map(([name, value]) => (
+          <li key={name} className="flex justify-between gap-6 tabular-nums">
+            <span>
+              {name}
+              <span className="sr-only">: </span>
+            </span>
+            <span>{value}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+const ranks = (dense?: number | null, lexical?: number | null, fused?: number | null, reranked?: number | null) =>
+  `dense ${number(dense)}, lexical ${number(lexical)}, fused ${number(fused)}, reranked ${number(reranked)}`;
+
+function SearchResult({ result, index }: { result: RagToolResult; index: number }) {
+  const { retrieval, answerability: gate } = result;
+  const stages = Object.entries(retrieval?.stageMs ?? {}).filter(([, value]) => Number.isFinite(value));
+  const counts = Object.entries(retrieval?.counts ?? {}).filter((entry): entry is [string, number] => typeof entry[1] === "number" && Number.isFinite(entry[1]));
+  return (
+    <section className="min-w-0 space-y-3 [overflow-wrap:anywhere]" aria-label={`Search ${index + 1}`}>
+      <div>
+        <p className="font-serif text-base">
+          <span className="sr-only">Search query: </span>
+          {result.query || "Unavailable"}
+        </p>
+        <p>
+          Status: {result.status}
+          {result.message ? `. ${result.message}` : ""}
+        </p>
+        {retrieval && (
+          <p>
+            Profile: {retrieval.profile}
+            {retrieval.configHash ? `, configuration ${retrieval.configHash}` : ""}
+            {retrieval.degraded.length ? `, degraded: ${retrieval.degraded.join(", ")}` : ""}
+          </p>
+        )}
+        {retrieval?.snapshotAt && (
+          <p>
+            Snapshot statement started at <time dateTime={retrieval.snapshotAt}>{retrieval.snapshotAt}</time>
+          </p>
+        )}
+        {gate ? (
+          <p>
+            Answerability: {gate.state}, {gate.reason}
+            {gate.state !== "RETRIEVAL_FAILED" &&
+              `. Top rerank score ${number(gate.topRerankScore)}, cutoff ${number(gate.tau)}${gate.tauCalibrated ? "" : " (uncalibrated)"}${gate.gateDegraded ? ", rerank score unavailable" : ""}`}
+          </p>
+        ) : (
+          <Unknown>Answerability unavailable.</Unknown>
+        )}
+        {result.engine !== "python" && !retrieval && (
+          <p>
+            Search limit: {number(result.topK)}, similarity threshold: {number(result.threshold)}. Embedding {number(result.timings.embeddingMs)} ms, retrieval{" "}
+            {number(result.timings.retrievalMs)} ms, total {number(result.timings.totalMs)} ms
+          </p>
+        )}
+      </div>
+      <div className="flex flex-wrap gap-x-14 gap-y-3 *:min-w-56">
+        {stages.length ? <Figures title="Recorded stage timings (ms)" rows={stages.map(([key, value]) => [STAGE_NAMES[key] ?? key, value])} /> : <Unknown>Stage timings unavailable.</Unknown>}
+        {counts.length > 0 && <Figures title="Recorded counts" rows={counts} />}
+      </div>
+      {result.chunks.length > 0 && retrieval && (
+        <div>
+          <p className="font-medium">Candidate stage ranks (positions, not confidence; unavailable means not recorded):</p>
+          <ul className="mt-1 space-y-1">
+            {result.chunks.map((chunk, i) => (
+              <li key={i}>
+                Candidate {chunk.rank}: {ranks(chunk.stageRanks?.dense, chunk.stageRanks?.lexical, chunk.stageRanks?.fused, chunk.stageRanks?.reranked)};{" "}
+                {chunk.selected === true ? "selected" : chunk.selected === false ? "not selected" : "selection unavailable"}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {result.traceId && retrieval?.engine === "python" ? <TraceDetails key={result.traceId} traceId={result.traceId} /> : <Unknown>Stored trace details unavailable.</Unknown>}
     </section>
   );
 }
@@ -62,20 +140,48 @@ function TraceDetails({ traceId }: { traceId: string }) {
     return () => controller.abort();
   }, [traceId, attempt]);
   const cost = load.state === "ready" ? load.data.trace.cost : undefined;
-  return <div className="border-t border-border pt-2">
-    {(load.state === "idle" || load.state === "error" || load.state === "notFound") && <button type="button" className="min-h-10 font-medium underline decoration-rule underline-offset-4 hover:decoration-foreground" onClick={() => setAttempt((n) => n + 1)}>{load.state === "idle" ? "Load stored trace details" : "Retry stored trace"}</button>}
-    {load.state === "loading" && <p role="status">Loading stored trace…</p>}
-    {load.state === "error" && <p role="alert">Stored trace could not be loaded.</p>}
-    {load.state === "notFound" && <p role="alert">Stored trace not found or unavailable.</p>}
-    {load.state === "ready" && <div className="space-y-1">
-      <p>{cost ? `Retrieval cost: ${cost.usd === null ? "unavailable" : `$${cost.usd}`}${cost.estimated ? " (estimated)" : ""}${cost.prices_as_of ? ` · prices as of ${cost.prices_as_of}` : ""}` : "Retrieval cost unavailable."}</p>
-      {cost && <p>Embedding tokens: {number(cost.embed_tokens)} · rerank tokens: {number(cost.rerank_tokens)}{cost.estimated ? " (estimated)" : ""}</p>}
-      <p className="text-muted-foreground">Dense similarity, lexical relevance and reranker scores use different scales; they are not claim-verification scores.</p>
-      {load.data.candidates.map((candidate, i) => <div key={i} className="break-words">
-        <p>{candidate.source_unavailable ? "Source unavailable" : candidate.source_name ?? "Source unavailable"}{!candidate.source_unavailable && candidate.version_number != null ? ` · version ${candidate.version_number}` : !candidate.source_unavailable && candidate.source_version_id ? ` · version ID ${candidate.source_version_id}` : ""} · dense {number(candidate.dense_rank)}, lexical {number(candidate.lexical_rank)}, fused {number(candidate.fusion_rank)}, reranked {number(candidate.rerank_rank)} · {candidate.selected ? "selected" : "not selected"}</p>
-        <p>Recorded scores: dense {number(candidate.dense_score)} · lexical {number(candidate.lexical_score)} · reranker {number(candidate.rerank_score)}</p>
-      </div>)}
-      {load.data.candidates_truncated && <p>Additional candidates omitted.</p>}
-    </div>}
-  </div>;
+  return (
+    <div>
+      {(load.state === "error" || load.state === "notFound") && (
+        <p role="alert" className="text-red">
+          {load.state === "error" ? "Stored trace could not be loaded." : "Stored trace not found or unavailable."}
+        </p>
+      )}
+      {(load.state === "idle" || load.state === "error" || load.state === "notFound") && (
+        <Button variant="secondary" size="sm" className="my-1.5" onClick={() => setAttempt((n) => n + 1)}>
+          {load.state === "idle" ? "Load stored trace details" : "Retry stored trace"}
+        </Button>
+      )}
+      {load.state === "loading" && <p role="status" className="caret">Loading stored trace</p>}
+      {load.state === "ready" && (
+        <div className="space-y-2">
+          <p>
+            {cost
+              ? `Retrieval cost: ${cost.usd === null ? "unavailable" : `$${cost.usd}`}${cost.estimated ? " (estimated)" : ""}${cost.prices_as_of ? `, prices as of ${cost.prices_as_of}` : ""}`
+              : "Retrieval cost unavailable."}
+          </p>
+          {cost && (
+            <p>
+              Embedding tokens: {number(cost.embed_tokens)}, rerank tokens: {number(cost.rerank_tokens)}
+              {cost.estimated ? " (estimated)" : ""}
+            </p>
+          )}
+          <Unknown>Dense similarity, lexical relevance and reranker scores use different scales; they are not claim-verification scores.</Unknown>
+          {load.data.candidates.map((candidate, i) => (
+            <div key={i}>
+              <p>
+                <span className="font-medium">{candidate.source_unavailable ? "Source unavailable" : (candidate.source_name ?? "Source unavailable")}</span>
+                {candidate.source_unavailable ? "" : candidate.version_number != null ? `, version ${candidate.version_number}` : candidate.source_version_id ? `, version ID ${candidate.source_version_id}` : ""}:{" "}
+                {ranks(candidate.dense_rank, candidate.lexical_rank, candidate.fusion_rank, candidate.rerank_rank)}; {candidate.selected ? "selected" : "not selected"}
+              </p>
+              <p>
+                Recorded scores: dense {number(candidate.dense_score)}, lexical {number(candidate.lexical_score)}, reranker {number(candidate.rerank_score)}
+              </p>
+            </div>
+          ))}
+          {load.data.candidates_truncated && <p>Additional candidates omitted.</p>}
+        </div>
+      )}
+    </div>
+  );
 }

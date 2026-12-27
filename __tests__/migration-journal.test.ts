@@ -30,11 +30,20 @@ describe("migration rehearsal manifest", () => {
   it("validates the actual journal and hashes exact file bytes in migration order", () => {
     const manifest = migrationManifest(process.cwd());
     expect(manifest[0].tag).toBe("0008_workspaces");
-    expect(manifest.at(-1)?.tag).toBe("0022_chat_and_usage_indexes");
-    expect(manifest).toHaveLength(15);
+    expect(manifest.at(-1)?.tag).toBe("0026_drop_unused_vector_index");
+    expect(manifest).toHaveLength(19);
     for (const entry of manifest) {
       expect(entry.hash).toBe(createHash("sha256").update(readFileSync(resolve("drizzle", `${entry.tag}.sql`))).digest("hex"));
     }
+  });
+
+  it.each(["runbook-promote-rollback.md", "neon-rehearsal.md"])("%s tells the owner to wait for the number of files that apply.sh prints", (name) => {
+    const manifest = migrationManifest(process.cwd());
+    const text = readFileSync(resolve("docs/scribe2", name), "utf8");
+    const numbers = [...text.matchAll(/all (\d+) files applied/g)].map((m) => Number(m[1]));
+    expect(numbers.length).toBeGreaterThan(0);
+    expect(new Set(numbers)).toEqual(new Set([manifest.length]));
+    for (const [, when] of text.matchAll(/the last journal row has `created_at` (\d+)/g)) expect(Number(when)).toBe(manifest.at(-1)?.when);
   });
 
   it("refuses missing SQL and extra unjournaled SQL", () => {

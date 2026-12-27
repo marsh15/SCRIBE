@@ -46,6 +46,7 @@ class ClaimBody(BaseModel):
 class VerifyBody(BaseModel):
     model_config = ConfigDict(extra="ignore")  # a workspace_id in the body is ignored, never read
     message_id: str | None = Field(default=None, min_length=1, max_length=200)
+    answer: str | None = None  # the stored text of that message
     bundles: list[BundleBody] = Field(default_factory=list, max_length=50)
     claims: list[ClaimBody] = Field(max_length=MAX_REQUEST_CLAIMS)
 
@@ -78,7 +79,7 @@ async def verify(body: VerifyBody, principal: Principal = Depends(require_scope(
         pool = await get_pool()
         async with pool.connection() as conn:
             outcome = await v.verify_claims(conn, principal.wid, bundles=bundles, claims=claims,
-                                            message_id=body.message_id, verifier=v.make_verifier())
+                                            message_id=body.message_id, verifier=v.make_verifier(), answer=body.answer)
     except v.NotFound:
         return _err(404, "NOT_FOUND", "not found", False)
     except (psycopg.Error, RuntimeError):

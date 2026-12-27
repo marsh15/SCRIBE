@@ -1,21 +1,10 @@
-import { getGatewayPriceId, PLAN_CATALOG, type BillingGateway, type PlanCode, type CurrencyCode } from "@/lib/billing/plans";
+import type { PlanCode } from "@/lib/billing/plans";
+import { env } from "@/lib/env";
 
-export function planFromProviderId(input: {
-  gateway: BillingGateway;
-  providerPriceOrPlanId?: string | null;
-}): PlanCode {
-  const target = input.providerPriceOrPlanId ?? "";
-  if (!target) return "free";
-
-  const currencies: CurrencyCode[] = ["INR", "USD"];
-  const planCodes = Object.keys(PLAN_CATALOG) as PlanCode[];
-
-  for (const code of planCodes) {
-    for (const currency of currencies) {
-      const id = getGatewayPriceId(code, input.gateway, currency);
-      if (id && id === target) return code;
-    }
-  }
-
+/** The plan that a Razorpay subscription plan stands for. Unknown ids are "free": they never unlock anything. */
+export function planFromProviderId(providerPlanId: string | null | undefined): PlanCode {
+  if (!providerPlanId) return "free";
+  if (providerPlanId === env.RAZORPAY_PLAN_PRO_INR) return "pro";
+  if (providerPlanId === env.RAZORPAY_PLAN_TEAM_INR) return "team";
   return "free";
 }

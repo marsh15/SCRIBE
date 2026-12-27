@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import base64
+import time
+
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
@@ -117,3 +120,80 @@ def test_spans_always_valid(lines):
             assert b.char_start == prev_end + 2
         prev_end = b.char_end
     assert prev_end == len(text)
+    # and every line of a block is on the line of the file that the block says
+    source = "\n".join(lines).replace("\x00", "").replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    for b in doc.blocks:
+        for k, line in enumerate([b.text.split()[0]] if b.type == "heading" else b.text.split("\n")):
+            assert line.strip() in source[b.meta["line"] - 1 + k], (b, k)
+
+
+def test_a_spaced_rule_is_a_rule_and_not_a_list_item():
+    assert [(b.type, b.text) for b in md("Intro\n\n* * *\n\nBody\n\n- - -\n\nEnd\n").blocks] == [
+        ("paragraph", "Intro"), ("paragraph", "Body"), ("paragraph", "End")]
+
+
+def test_indented_code_keeps_its_indentation():
+    doc = md("Text\n\n    if x == 1:\n        return\n\n    done\n\nafter\n")
+    assert [(b.type, b.text) for b in doc.blocks] == [
+        ("paragraph", "Text"), ("code", "if x == 1:\n    return\n\ndone"), ("paragraph", "after")]
+
+
+def test_an_indented_paragraph_below_a_list_item_is_not_code():
+    doc = md("1. Close the valve.\n\n    Wait ten minutes.\n\n    Then check it.\n\n2. Open the valve.\n")
+    assert [(b.type, b.text) for b in doc.blocks] == [
+        ("list_item", "Close the valve."), ("paragraph", "Wait ten minutes."), ("paragraph", "Then check it."), ("list_item", "Open the valve.")]
+
+
+@pytest.mark.parametrize("source", ["# {}\n\nbody\n", "{}\n===\n\nbody\n"])
+def test_a_paragraph_marked_as_a_heading_is_a_paragraph(source):
+    """The heading path is embedded again with every chunk below it, so a page of text styled as a heading cost eleven times
+    its size."""
+    long = "The project team met the client and agreed the plan. " * 10
+    doc = md(source.format(long.strip()))
+    assert [b.type for b in doc.blocks] == ["paragraph", "paragraph"] and doc.blocks[1].heading_path == []
+
+
+def test_blocks_name_the_line_they_start_on():
+    source = "---\ntitle: X\n---\n\n# Shutdown\n\n1. Close valve A.\n2. Wait\n   ten minutes.\n\n```sh\n\nstop\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n> Do not\n> open.\n"
+    assert [(b.text, b.meta["line"]) for b in md(source).blocks] == [
+        ("title: X", 2), ("Shutdown", 5), ("Close valve A.", 7), ("Wait\nten minutes.", 8), ("stop", 13),
+        ("| a | b |\n|---|---|\n| 1 | 2 |", 16), ("Do not\nopen.", 20)]
+
+
+@pytest.mark.parametrize("line", ["# a{}b", "-{}|x", "{}|x", "```{}`"], ids=["heading", "separator", "separator after spaces", "fence"])
+@pytest.mark.parametrize("filler", [" ", "\t"], ids=["spaces", "tabs"])
+def test_a_line_with_thousands_of_spaces_is_read_at_once(line, filler):
+    """The patterns tried every way to divide the spaces between two of their parts: 60,000 of them took a minute."""
+    start = time.process_time()
+    assert md(f"| a | b |\n{line.format(filler * 20_000)}\n\nend").blocks[-1].text == "end"
+    assert time.process_time() - start < 1
+
+
+def test_a_line_of_tildes_is_read_at_once():
+    start = time.process_time()
+    assert md("~" * 20_000 + "`\n\nend").blocks[-1].text == "end"
+    assert time.process_time() - start < 1
+
+
+def test_headings_with_closing_marks():
+    doc = md("# One #\n## Two ##   \n### C# ###\n#### F#\n# #\n#\n#Five\n####### Seven\n")
+    assert [(b.type, b.text) for b in doc.blocks] == [
+        ("heading", "One"), ("heading", "Two"), ("heading", "C#"), ("heading", "F#"), ("paragraph", "#Five\n####### Seven")]
+
+
+@pytest.mark.parametrize("separator, table", [
+    ("|---|---|", True), ("---|---", True), ("| :-- | --: |", True), ("|-|-|", True), ("  | :---: | - |  ", True),
+    ("| --- | x |", False), ("| - - | - |", False), ("||", False), ("| :: | - |", False), ("| | |", False)])
+def test_the_line_below_the_titles_makes_the_table(separator, table):
+    [block] = md(f"| a | b |\n{separator}\n| 1 | 2 |").blocks
+    assert block.type == ("table" if table else "paragraph")
+
+
+def test_a_picture_inside_the_file_is_not_text():
+    """Google Docs writes the pictures into the Markdown file. One of 80 KB became 168 passages, and each was embedded and searched."""
+    data = base64.b64encode(bytes(range(256)) * 40).decode()
+    doc = md(f"# Report\n\nThe pump was replaced.\n\n![Pump][image1] and ![Gauge](data:image/png;base64,{data})\n\n"
+             f"It runs at 3 bar.\n\n[image1]: <data:image/png;base64,{data}>\n\n[site]: https://example.com\n")
+    assert [(b.text, b.meta["line"]) for b in doc.blocks] == [
+        ("Report", 1), ("The pump was replaced.", 3), ("![Pump][image1] and ![Gauge](data:image/png;base64,…)", 5),
+        ("It runs at 3 bar.", 7), ("[site]: https://example.com", 11)]

@@ -152,6 +152,16 @@ def test_every_workspace_table_has_rls_and_both_policy_clauses():
             assert pol and "app.workspace_id" in pol[0] and "app.workspace_id" in pol[1], t
 
 
+def test_policies_hide_the_workspace_from_the_query_planner():
+    """A policy that compares with the setting itself makes the planner expect one row for a workspace that its statistics do not
+    know, and every join over a new customer's rows quadratic (0025). Holds for policies of future tables too."""
+    with _connect() as c:
+        rows = c.execute("select tablename, clause from pg_policies, unnest(array[qual, with_check]) clause "
+                         "where schemaname = 'public' and clause like '%app.workspace_id%'").fetchall()
+    assert {t for t, _ in rows} >= set(ALL_PROTECTED)
+    assert [t for t, clause in rows if "( SELECT (NULLIF(current_setting('app.workspace_id'" not in clause] == []
+
+
 @pytest.mark.parametrize("table", ALL_PROTECTED)
 def test_no_context_returns_zero_rows(world, table):
     with _as_app(None) as c:

@@ -24,8 +24,10 @@ Rules
 * Tables are split by ROWS; every piece repeats the header (first line, plus the
   markdown separator line when present - this is exactly `block.meta["header"]`
   for the markdown/PDF parsers). A single oversized row is split by words and
-  still repeats the header. Code blocks are split by lines (an oversized line is
-  split by words). Neither gets overlap between row/line groups.
+  still repeats the header. A first row longer than half the limit is body text
+  (Word layout tables), not a header: nothing is repeated and the table is split
+  like code. Code blocks are split by lines (an oversized line is split by
+  words). Neither gets overlap between row/line groups.
 * Spans (`Span`) point into BLOCK text: `block.text[char_start:char_end]`. A
   child spanning several blocks has one span per block piece. A table piece has
   a header span and a rows span (merged into one when contiguous). `bbox`/`page`
@@ -36,7 +38,7 @@ Rules
   union of its children's spans, so overlap is not duplicated.
 
 Token limit: every child is <= `child_max_tokens` except when the budget cannot
-be met, i.e. a table header (+ carried heading) that alone consumes most of the
+be met, i.e. a carried heading (+ table header) that alone consumes most of the
 budget. Pieces then still make progress (at least one word/row) and may exceed.
 """
 
@@ -45,12 +47,14 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from bisect import bisect_right
 from dataclasses import dataclass, field
 from functools import cached_property
 from typing import Callable, Literal
 
 from scribe_eval.normalize import normalize
 
+from .markdown import is_separator_row
 from .model import BLOCK_SEPARATOR, Block, ParsedDocument
 from .tokens import TOKENIZER_ID, count_tokens
 
@@ -148,7 +152,6 @@ class ChunkSet:
 
 _WORD = re.compile(r"\S+\s*")
 _SENT_END = re.compile(r"""[.!?]["')\]”’]*$""")
-_SEP_ROW = re.compile(r"^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$")
 
 # A leaf piece: (start, end) offsets into the block text.
 Range = tuple[int, int]
@@ -218,30 +221,40 @@ def _split_ranges(
     def tokens(i: int, j: int, k: int) -> int:
         return count_tokens(prefix_for(k) + piece_text(i, j))
 
+    def last_fit(i: int, k: int) -> int:
+        """Largest j with tokens(i, j, k) <= max_tokens, or i + 1 when even one unit is too long. Looks at a window that
+        starts at i, never at the whole rest of the block: that made the time grow with the square of the block."""
+        fits, too_far = i + 1, i + 1
+        if tokens(i, fits, k) > max_tokens:
+            return fits
+        while fits == too_far:
+            if fits == n:
+                return n
+            # a word is rarely less than one token, and a token rarely more than eight characters
+            too_far = min(n, fits + max_tokens, max(fits + 1, bisect_right(b, b[fits] + 8 * max_tokens)))
+            if tokens(i, too_far, k) <= max_tokens:
+                fits = too_far
+        while too_far - fits > 1:
+            mid = (fits + too_far) // 2
+            if tokens(i, mid, k) <= max_tokens:
+                fits = mid
+            else:
+                too_far = mid
+        return fits
+
     out: list[Range] = []
     i = 0
     k = 0
+    last_end = 0
     while i < n:
-        # largest j with tokens(i, j) <= max_tokens (at least i + 1)
-        if tokens(i, n, k) <= max_tokens:
-            j = n
-        else:
-            lo_j, hi_j = i + 1, n  # invariant: lo_j fits (or is forced), hi_j does not
-            if tokens(i, lo_j, k) > max_tokens:
-                hi_j = lo_j
-            while hi_j - lo_j > 1:
-                mid = (lo_j + hi_j) // 2
-                if tokens(i, mid, k) <= max_tokens:
-                    lo_j = mid
-                else:
-                    hi_j = mid
-            j = lo_j
-            # prefer to end on a sentence boundary when that keeps >= half the piece
-            full = tokens(i, j, k)
-            for cand in range(j, i, -1):
-                if sent[cand] and cand < n and tokens(i, cand, k) * 2 >= full:
-                    j = cand
-                    break
+        j = last_fit(i, k)
+        if j < n:
+            # prefer to end on a sentence boundary when that keeps >= half of the text (the repeated prefix does not count)
+            # and goes further than the piece before
+            boundary = next((c for c in range(j, max(i, last_end), -1) if sent[c]), None)
+            if boundary is not None and count_tokens(piece_text(i, boundary)) * 2 >= count_tokens(piece_text(i, j)):
+                j = boundary
+        last_end = j
         out.append((b[i], b[i] + len(piece_text(i, j))))
         if j >= n:
             break
@@ -388,7 +401,7 @@ class _Builder:
             if r:
                 return r
         elif blk.type == "code":
-            return self._split_code(blk, lead)
+            return self._split_lines(blk, lead)
         ranges = _split_ranges(
             blk.text,
             0,
@@ -409,12 +422,14 @@ class _Builder:
         lines = [(s, e) for s, e in lines if text[s:e].strip()]
         if len(lines) < 2:
             return None
-        nh = 2 if len(lines) > 2 and _SEP_ROW.match(text[lines[1][0] : lines[1][1]]) and "-" in text[lines[1][0] : lines[1][1]] else 1
+        nh = 2 if len(lines) > 2 and is_separator_row(text[lines[1][0] : lines[1][1]]) else 1
         header = lines[:nh]
         rows = lines[nh:]
         h_s, h_e = header[0][0], header[-1][1]
         head_text = text[h_s:h_e]
         max_t = self.p.child_max_tokens
+        if count_tokens(head_text) > max_t // 2:
+            return self._split_lines(blk, lead)
 
         def prefix(first: bool) -> str:
             return (lead if first else "") + head_text + "\n"
@@ -455,7 +470,7 @@ class _Builder:
         flush()
         return out
 
-    def _split_code(self, blk: Block, lead: str) -> list[list[_Seg]]:
+    def _split_lines(self, blk: Block, lead: str) -> list[list[_Seg]]:
         text = blk.text
         max_t = self.p.child_max_tokens
         lines: list[tuple[int, int]] = []

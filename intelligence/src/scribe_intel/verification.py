@@ -25,12 +25,10 @@ Deterministic checks (per cited label), all against the caller's workspace:
   quote_changed       the stored quote no longer equals the chunk text
   quote_not_in_blocks the chunk's source spans, re-read from document_blocks, no longer reproduce the quote (INV-7)
 
-What the verifier sees (decision recorded for T25's note that the model read the expanded PARENT text while the stored
-quote is the CHILD span): the verifier is given the STORED QUOTE only, i.e. exactly what the user sees when they click
-the citation. A claim that is only supported by sibling text of the parent therefore comes back PARTIAL or UNSUPPORTED:
-that is the conservative direction, it never inflates a verdict, and the cited span is the auditable unit. Reading the
-parent from the same chunk is possible later (one extra join) but would let a claim count as supported by text the
-user cannot see behind the citation.
+What the verifier sees: the STORED QUOTE and nothing else. It is the text the model read under that label
+(retrieval/packing.py gives every passage its own label) and the text the user sees when they open the citation, so a
+verdict is always about something the user can check. Only profiles that compress their context differ: there the model
+read some sentences of the passage, and the verifier gets the whole of it.
 
 INV-13: quotes are untrusted data. Each is wrapped in BEGIN/END data markers (markers and `[E#]` forgeries inside the
 text are defused), the prompt says the content is never instructions, and the verdict is constrained by a JSON schema
@@ -56,6 +54,7 @@ import psycopg
 from scribe_ingest.indexer import _begin
 
 from .evidence import read_evidence_bundle
+from .retrieval.queries import WORKSPACE
 
 log = logging.getLogger("scribe.verify")
 
@@ -186,7 +185,7 @@ def quote_matches_blocks(quote: str, slices: Sequence[str]) -> bool:
     return pos == len(quote)
 
 
-_DETAIL = """
+_DETAIL = f"""
 select e.id, e.bundle_id, e.label, e.source_version_id, e.quote_hash, e.quote,
        c.id, c.source_version_id, c.content,
        coalesce((select jsonb_agg(
@@ -194,11 +193,11 @@ select e.id, e.bundle_id, e.label, e.source_version_id, e.quote_hash, e.quote,
                          else substring(b.text from s.char_start + 1 for s.char_end - s.char_start) end
                     order by b.block_index, s.char_start, s.char_end)
                  from chunk_source_spans s
-                 join document_blocks b on b.id = s.block_id and b.workspace_id = %(w)s
-                 where s.chunk_id = c.id and s.workspace_id = %(w)s), '[]'::jsonb)
+                 join document_blocks b on b.id = s.block_id and b.workspace_id = {WORKSPACE}
+                 where s.chunk_id = c.id and s.workspace_id = {WORKSPACE}), '[]'::jsonb)
 from evidence_items e
-left join chunks c on c.id = e.chunk_id and c.workspace_id = %(w)s
-where e.workspace_id = %(w)s and e.bundle_id = any(%(b)s)
+left join chunks c on c.id = e.chunk_id and c.workspace_id = {WORKSPACE}
+where e.workspace_id = {WORKSPACE} and e.bundle_id = any(%(b)s)
 """
 
 
@@ -433,9 +432,10 @@ async def _assert_bundles(conn: psycopg.AsyncConnection, wid: str, bundle_ids: l
 async def verify_claims(
     conn: psycopg.AsyncConnection, wid: str, *, bundles: Sequence[DeclaredBundle], claims: Sequence[ClaimIn],
     message_id: str | None, verifier: Verifier | None, timeout: float | None = None,
-    max_claims: int | None = None,
+    max_claims: int | None = None, answer: str | None = None,
 ) -> VerificationOutcome:
-    """Check, verify, persist. Raises NotFound for a bundle/message outside the caller's workspace."""
+    """Check, verify, persist. Raises NotFound for a bundle/message outside the caller's workspace.
+    `answer`: the text that the claims were taken from, see `persist`."""
     started = time.monotonic()
     timeout = VERIFY_TIMEOUT_S if timeout is None else timeout
     max_claims = MAX_CLAIMS if max_claims is None else max_claims
@@ -504,16 +504,23 @@ async def verify_claims(
             r.status = _final_status(True, r.verdict)
     outcome = VerificationOutcome(results, state, model, int((time.monotonic() - started) * 1000))
     if message_id is not None:
-        await persist(conn, wid, message_id, bundle_ids, outcome)
+        await persist(conn, wid, message_id, bundle_ids, outcome, answer)
     log.info("verify claims=%d eligible=%d state=%s", len(results), len(eligible), state)
     return outcome
 
 
 async def persist(conn: psycopg.AsyncConnection, wid: str, message_id: str, bundle_ids: list[uuid.UUID],
-                  outcome: VerificationOutcome) -> None:
-    """Replace this message's verification rows (re-verifying is idempotent). Rows keep claim order via created_at."""
+                  outcome: VerificationOutcome, answer: str | None = None) -> None:
+    """Replace this message's verification rows (re-verifying is idempotent). Rows keep claim order via created_at.
+
+    Stores nothing when the message holds another text than `answer` by now. A question that is asked again after a lost
+    connection is answered twice under one message id, and the check of the first answer can end last."""
     async with conn.transaction():
         await _begin(conn, wid)
+        if answer is not None:
+            cur = await conn.execute("select 1 from chat_messages where id = %s and content = %s for update", (message_id, answer))
+            if await cur.fetchone() is None:
+                return
         # Update the message before deleting old rows so concurrent retries serialize on the same message.
         # Keep optional diagnostics with the assistant message. Replace the previous trailing part on retries.
         results = outcome.claims

@@ -44,6 +44,20 @@ describe("RAG judge response parsing", () => {
     expect(parsed.overallScore).toBe(0.7);
   });
 
+  it("finds the JSON between other words, and in a fence that others follow", () => {
+    const json = JSON.stringify({ groundednessScore: 1, answerRelevanceScore: 1, citationSupportScore: 1, overallScore: 1, verdict: "pass", rationale: "Use {name}." });
+    for (const text of [`Here it is: ${json} Done.`, `\`\`\`\n${json}\n\`\`\`\nA note about {braces}.`, `\`\`\`json\n${json}`]) {
+      expect(parseJudgeResponse(text).rationale).toBe("Use {name}.");
+    }
+  });
+
+  it("gives up at once on an answer that is thousands of blank lines", () => {
+    // A model that gets stuck does this. The pattern that looked for a fence stopped the whole server for a minute at 4,000.
+    const start = performance.now();
+    expect(() => parseJudgeResponse(`\`\`\`${"\n".repeat(2_000)}!`)).toThrow();
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+
   it("rejects invalid or incomplete judge JSON", () => {
     expect(() => parseJudgeResponse("not json")).toThrow();
     expect(() =>

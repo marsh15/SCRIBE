@@ -14,6 +14,7 @@ vi.mock("@/lib/env", () => ({
 }));
 
 import { decodeJwt } from "jose";
+import { createSearchTool } from "@/lib/chat/search-tool";
 import {
   SEARCH_UNAVAILABLE_MESSAGE,
   getRetrievalEngine,
@@ -70,6 +71,29 @@ function mockFetch(impl: () => Promise<Response>) {
   return f;
 }
 
+it("searches with the beginning of a query that is longer than the service accepts, and says so", async () => {
+  // A pasted letter: the service would refuse it, and the reader would be told that the search is down.
+  const f = vi.fn(async (_url: string, _init: RequestInit) => new Response(JSON.stringify(okBody)));
+  vi.stubGlobal("fetch", f);
+  const letter = `${"What does this letter ask for? ".repeat(64)}${"x".repeat(15)}😀 and more`; // the cut falls into the emoji
+  const result = await retrieveViaPython({ query: letter, userId: "u", workspaceId: WID });
+  const { query } = JSON.parse(String(f.mock.calls[0][1].body));
+  expect(query).toBe(letter.slice(0, 1999)); // without half an emoji
+  expect(result).toMatchObject({ status: "retrieved", query });
+});
+
+it("never cuts an emoji in half: the database refuses to store such an answer", async () => {
+  const text = "🚀".repeat(400); // two code units each, so every second cut is a wrong one
+  for (const start of ["", "x"]) {
+    const [candidate] = okBody.candidates;
+    const body = { ...okBody, candidates: [{ ...candidate, content: start + text }], evidence: { ...okBody.evidence, items: [{ ...okBody.evidence.items[0], source_name: start + text }] } };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body))));
+    const result = await retrieveViaPython({ query: "leave?", userId: "u", workspaceId: WID });
+    expect(result.chunks[0].contentPreview.isWellFormed()).toBe(true);
+    expect(result.context.isWellFormed()).toBe(true);
+  }
+});
+
 describe("engine switch", () => {
   it("defaults to legacy and only python on exact value", () => {
     expect(getRetrievalEngine(undefined)).toBe("legacy");
@@ -105,7 +129,7 @@ describe("retrieveViaPython", () => {
 
     expect(result.status).toBe("retrieved");
     expect(result.engine).toBe("python");
-    expect(result.context).toContain("[E1] Source: Handbook.pdf | page 3 | Section: Leave policy");
+    expect(result.context).toContain("\nSource: Handbook.pdf | page 3 | Section: Leave policy\n[E1] <<<\n");
     expect(result.retrieval?.profile).toBe("hybrid-rerank");
     expect(result.chunks[0].stageRanks).toEqual({ dense: 2, lexical: 1, fused: 1, reranked: 1 });
     expect(result.chunks[0].selected).toBe(true);
@@ -113,6 +137,14 @@ describe("retrieveViaPython", () => {
     expect(result.retrieval?.stageMs).toMatchObject({ dense: 12, lexical_plus_embed_wait: 30, fusion: 1, rerank: 9, pack: 2 });
     expect(result.timings.retrievalMs).toBe(12);
     expect(result.timings.totalMs).toBe(40);
+  });
+
+  it("names the conversation, so that the record of the search goes when the conversation is deleted", async () => {
+    const f = mockFetch(async () => new Response(JSON.stringify(okBody)));
+    const search = createSearchTool("python", { chatId: "chat-1", userId: "u", workspaceId: WID, userMessageId: "m1" });
+    await search.execute!({ query: "leave?" }, { toolCallId: "t1", messages: [] });
+    const [, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toMatchObject({ query: "leave?", chat_id: "chat-1" });
   });
 
   it("reads config_hash only from the top-level response field", async () => {

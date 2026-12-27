@@ -1,7 +1,7 @@
 "use client";
 
-import { Loader2, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { describeWarnings } from "@/lib/ingestion/reading-warnings";
 
 export interface IngestStatusProps {
   status: string;
@@ -25,67 +25,65 @@ const STAGE_LABEL: Record<string, string> = {
   SUPERSEDED: "Replaced by a newer version",
 };
 
-/** Stage, attempts and last error code for one Source, plus Retry once indexing has failed. */
+/**
+ * Stage, attempts and last error code for one Source, plus Retry once indexing has failed. A ready Source shows this only
+ * while a newer version of it is being indexed.
+ */
 export function SourceIngestStatus({ status, stage, attempts = 0, errorCode, lastError, embeddedChunks, expectedChunks, retrying, onRetry }: IngestStatusProps) {
   const hasProgress = typeof embeddedChunks === "number" && typeof expectedChunks === "number";
-  if ((status === "ready" || status === "uploading") && !hasProgress) return null;
-  const progressPct = hasProgress && expectedChunks! > 0
-    ? Math.min(100, Math.round((1000 * embeddedChunks!) / expectedChunks!) / 10)
+  if (status === "uploading" && !hasProgress) return null;
+  if (status === "ready" && !(hasProgress && embeddedChunks < expectedChunks)) return null;
+  const progressPct = hasProgress && expectedChunks > 0
+    ? Math.min(100, Math.round((1000 * embeddedChunks) / expectedChunks) / 10)
     : null;
   const stageLabel = stage ? (STAGE_LABEL[stage] ?? stage) : null;
   return (
-    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="ingest-status">
-      {stageLabel && (
-        <span className="font-mono text-[11px] text-muted-foreground" data-testid="ingest-stage">
-          Stage: {stageLabel}
-        </span>
-      )}
-      {hasProgress && (
-        <div className="flex min-w-40 items-center gap-2" data-testid="ingest-progress">
-          {progressPct === null ? (
-            <span className="font-mono text-[11px] text-muted-foreground">Progress unavailable</span>
-          ) : (
-            <>
-              <div
-                className="h-1.5 min-w-16 flex-1 overflow-hidden rounded-sm bg-muted"
-                role="progressbar"
-                aria-label="Source ingestion progress"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={progressPct}
-                aria-valuetext={`${progressPct}%; ${embeddedChunks} of ${expectedChunks} passages embedded`}
-              >
-                <div className="h-full bg-rag" style={{ width: `${progressPct}%` }} />
-              </div>
-              <span className="font-mono text-[11px] text-muted-foreground">{progressPct}%</span>
-            </>
-          )}
-        </div>
-      )}
-      {attempts > 0 && (
-        <span className="font-mono text-[11px] text-muted-foreground" data-testid="ingest-attempts">
-          Attempts: {attempts}
-        </span>
-      )}
+    <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-quiet" data-testid="ingest-status">
+      {stageLabel && status !== "failed" && <span data-testid="ingest-stage">{stageLabel}</span>}
+      {hasProgress &&
+        (progressPct === null ? (
+          <span data-testid="ingest-progress">Progress unavailable</span>
+        ) : (
+          <span className="flex w-52 max-w-full items-center gap-2.5" data-testid="ingest-progress">
+            <span
+              className="h-1 min-w-16 flex-1 overflow-hidden rounded-[1px] bg-press-more"
+              role="progressbar"
+              aria-label="Source ingestion progress"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={progressPct}
+              aria-valuetext={`${progressPct}%; ${embeddedChunks} of ${expectedChunks} passages embedded`}
+            >
+              <span className="block h-full bg-print" style={{ width: `${progressPct}%` }} />
+            </span>
+            <span className="tabular-nums">{progressPct}%</span>
+          </span>
+        ))}
+      {attempts > 1 && <span data-testid="ingest-attempts">Attempts: {attempts}</span>}
       {errorCode && (status === "failed" || status === "retrying") && (
-        <span className="font-mono text-[11px] text-destructive/80" data-testid="ingest-error-code" title={lastError ?? undefined}>
-          {errorCode}
+        <span title={lastError ?? undefined}>
+          Error code{" "}
+          <span className="[overflow-wrap:anywhere]" data-testid="ingest-error-code">
+            {errorCode}
+          </span>
         </span>
       )}
       {status === "failed" && onRetry && (
-        <Button
-          variant="outline"
-          size="sm"
-          className="h-6 rounded-sm px-2 text-[11px] font-mono"
-          onClick={onRetry}
-          disabled={retrying}
-        >
-          {retrying ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : <RotateCcw className="mr-1 h-3 w-3" />}
-          Retry
+        <Button variant="secondary" size="sm" className="text-print" onClick={onRetry} disabled={retrying}>
+          {retrying ? "Retrying…" : "Retry"}
         </Button>
       )}
     </div>
   );
+}
+
+/** What is missing from a source that is ready: an answer can only use what was read. */
+export function ReadingNotes({ warnings }: { warnings: readonly string[] }) {
+  return describeWarnings(warnings).map((note) => (
+    <p key={note} className="mt-1 max-w-[60ch] text-pretty font-medium" data-testid="reading-note">
+      {note}
+    </p>
+  ));
 }
 
 /** T22: a legacy Source whose original file is gone keeps working on the old index; uploading it again upgrades it. */
@@ -93,7 +91,7 @@ export function ReuploadNote({ reuploadRequiredAt }: { reuploadRequiredAt?: stri
   if (!reuploadRequiredAt) return null;
   return (
     <p
-      className="mt-1 font-mono text-[11px] text-muted-foreground"
+      className="mt-1 font-medium"
       data-testid="reupload-note"
       title="The original file is no longer available, so this Source still uses the older index. Upload it again to upgrade it."
     >

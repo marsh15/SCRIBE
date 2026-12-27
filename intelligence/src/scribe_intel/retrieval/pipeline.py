@@ -1,9 +1,9 @@
-"""Pure retrieval pipeline: fusion -> rerank -> dedup -> parent expansion -> pack (B4 steps 5-8).
+"""Pure retrieval pipeline: fusion -> rerank -> dedup -> section expansion -> pack (B4 steps 5-8).
 
-No DB, no network: retrieved lists, reranker, parent loader and tokenizer are injected. The
+No DB, no network: retrieved lists, reranker, section loader and tokenizer are injected. The
 caller (T13's /retrieve route) supplies the retrieved lists and persists the trace.
 Degradations (INV-16): `rerank_unavailable` (reranker error or none supplied for a rerank
-profile; fused order used) and `parent_expansion_unavailable` (loader raised; children packed).
+profile; fused order used) and `parent_expansion_unavailable` (loader raised; only the passages found are packed).
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from scribe_ingest.tokens import count_tokens as default_count_tokens
 
 from .dedup import DedupedItem, dedup
 from .fusion import rrf_fuse
-from .packing import Dropped, PackedContext, ParentLoader, compress_entries, expand_parents, pack, to_entries
+from .packing import Dropped, PackedContext, SectionLoader, compress_entries, expand_sections, pack, to_entries
 from .profiles import RetrievalProfile
 from .rerank import DEGRADED_RERANK, Reranker, rerank_candidates
 from .types import Candidate, RankedCandidate
@@ -41,7 +41,7 @@ async def run_pipeline(
     retrieved: dict[str, list[Candidate]],
     *,
     reranker: Reranker | None,
-    parent_loader: ParentLoader | None,
+    section_loader: SectionLoader | None,
     count_tokens: Callable[[str], int] = default_count_tokens,
 ) -> PipelineResult:
     cfg = profile.config
@@ -87,16 +87,16 @@ async def run_pipeline(
 
     t = time.perf_counter()
     if cfg.dedup:
-        items = dedup(eligible, merge_parents=cfg.expand_parents)
+        items = dedup(eligible)
     else:
-        items = [DedupedItem(ranked=r, merged_spans=list(r.candidate.spans)) for r in eligible]
+        items = [DedupedItem(ranked=r) for r in eligible]
     counts["after_dedup"] = len(items)
     lap("dedup", t)
 
     t = time.perf_counter()
-    if cfg.expand_parents and parent_loader is not None:
+    if cfg.expand_parents and section_loader is not None:
         try:
-            entries = await expand_parents(items, parent_loader, budget_tokens=cfg.budget_tokens, count_tokens=count_tokens)
+            entries = await expand_sections(items, section_loader, budget_tokens=cfg.budget_tokens, count_tokens=count_tokens)
         except Exception:  # noqa: BLE001 - loader is DB-backed; degrade, never fail retrieval
             degraded.append(DEGRADED_PARENTS)
             entries = to_entries(items, count_tokens)
@@ -122,8 +122,7 @@ async def run_pipeline(
 
     in_context = {e.item.chunk_id for e in packed.entries}
     for e in packed.entries:
-        in_context.update(e.merged_chunk_ids)
-        in_context.update(e.duplicates)  # hash duplicates are represented by the kept chunk's text
+        in_context.update(e.duplicates)  # repeated in the document: this entry stands for them
     for r in ranked:
         r.selected = r.chunk_id in in_context
 

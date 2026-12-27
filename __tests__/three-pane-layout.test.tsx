@@ -5,6 +5,8 @@ import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+vi.mock("@/app/files/actions", () => ({ getFiles: async () => ({ ok: true, data: [] }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/components/sidebar", () => ({ Sidebar: () => <div data-testid="sidebar">Sources pane</div> }));
 vi.mock("@/components/rag-inspector", () => ({ RAGInspector: () => <div data-testid="inspector">Exhibits pane</div> }));
 vi.mock("react-resizable-panels", () => ({
@@ -139,4 +141,15 @@ it("hydrates server HTML without errors and then shows the page", async () => {
   expect(lifecycle).toEqual({ mounts: 1, unmounts: 0 });
   await act(async () => hydrated.unmount());
   container.remove();
+});
+
+it("names the middle tab after what the page shows, and keeps the rail and exhibits in landmarks on desktop", async () => {
+  await act(async () => root.render(<ThreePaneLayout mainTab={{ label: "Upload" }}><ChatStub /></ThreePaneLayout>));
+  expect([...host.querySelectorAll("nav button")].map((b) => b.textContent)).toEqual(["Sources", "Upload", "Exhibits"]);
+
+  desktop = true;
+  await act(async () => notifyBreakpoint?.());
+  const landmark = (name: string) => host.querySelector(`aside[aria-label="${name}"]`);
+  expect(landmark("Sources and questions")?.querySelector('[data-testid="sidebar"]')).not.toBeNull();
+  expect(landmark("Exhibits")?.querySelector('[data-testid="inspector"]')).not.toBeNull();
 });

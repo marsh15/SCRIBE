@@ -19,6 +19,8 @@ import psycopg
 
 from scribe_ingest.indexer import _begin
 
+from .retrieval.queries import WORKSPACE
+
 SOURCE_DELETED_LABEL = "Source deleted"
 # T21: shown with any quote whose text came from OCR (T23 citation opening and T24 Structure/Chunks tabs must show it too).
 OCR_NOTICE = "OCR text — verify against original"
@@ -49,15 +51,15 @@ class EvidenceView:
         return self.status == "available"
 
 
-_SELECT = """
+_SELECT = f"""
 select e.id, e.bundle_id, e.label, e.quote, e.quote_hash, e.page_start, e.page_end, e.heading_path,
        f.id, f.name, f.deleted_at,
        exists (select 1 from chunk_source_spans s join document_blocks b on b.id = s.block_id
-                where s.chunk_id = e.chunk_id and s.workspace_id = %(w)s and b.workspace_id = %(w)s and b.ocr) as ocr
+                where s.chunk_id = e.chunk_id and s.workspace_id = {WORKSPACE} and b.workspace_id = {WORKSPACE} and b.ocr) as ocr
 from evidence_items e
-left join source_versions v on v.id = e.source_version_id and v.workspace_id = %(w)s
-left join files f on f.id = v.source_id and f.workspace_id = %(w)s
-where e.workspace_id = %(w)s and {cond}
+left join source_versions v on v.id = e.source_version_id and v.workspace_id = {WORKSPACE}
+left join files f on f.id = v.source_id and f.workspace_id = {WORKSPACE}
+where e.workspace_id = {WORKSPACE} and {{cond}}
 order by e.bundle_id, e.label
 """
 

@@ -556,6 +556,8 @@ export const indexGenerations = pgTable(
     expectedChunks: integer("expected_chunks").default(0).notNull(),
     embeddedChunks: integer("embedded_chunks").default(0).notNull(),
     errorCode: text("error_code"),
+    // What could not be read from the file, as codes (0024); see lib/ingestion/reading-warnings.ts.
+    warnings: text("warnings").array().default(sql`'{}'::text[]`).notNull(),
     createdAt: tstz("created_at").defaultNow().notNull(),
     updatedAt: tstz("updated_at").defaultNow().notNull(),
     readyAt: tstz("ready_at"),
@@ -775,10 +777,8 @@ export const chunkEmbeddings1536 = pgTable(
     embedding: vector("embedding", { dimensions: 1536 }).notNull(),
   },
   (table) => ({
+    // No vector index: no query used it, and it made every insert a hundred times slower (ADR-0013).
     workspaceIndex: index("chunk_embeddings_1536_workspace_id_index").on(table.workspaceId),
-    hnsw: index("chunk_embeddings_1536_hnsw")
-      .using("hnsw", table.embedding.op("vector_cosine_ops"))
-      .with({ m: 16, ef_construction: 64 }),
   })
 );
 
