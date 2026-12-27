@@ -14,6 +14,8 @@ DATABASE_URL_TEST=postgresql://scribe:scribe@localhost:54329/<db with "test" in 
 
 Database-backed Python tests are skipped without `DATABASE_URL_TEST`, and a skipped test proves nothing, so run them with a database when you touch SQL, ingestion or retrieval. Build that database with `scripts/apply-migrations.sh <url>` (it drops and recreates schema `public`; use a disposable database).
 
+Add `-n 4` to run the whole Python suite in four processes. Each gets its own copy of that database, so nothing else may be connected to it at that moment. Leave `-n` out for a single file.
+
 ## Database changes
 
 - Edit `lib/db-schema.ts` for tables and columns. Put anything Drizzle cannot express (triggers, RLS, roles, functions, HNSW and GIN indexes) in a new hand-written, idempotent SQL file in `drizzle/` and add it to `drizzle/meta/_journal.json`.

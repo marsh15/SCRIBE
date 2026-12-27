@@ -1,5 +1,6 @@
 import os
 import time
+from urllib.parse import urlsplit, urlunsplit
 
 import jwt
 import pytest
@@ -10,6 +11,67 @@ os.environ["INTERNAL_SERVICE_SECRET"] = SECRET
 os.environ.pop("NEON_DATABASE_URL", None)
 os.environ.pop("DATABASE_URL", None)
 os.environ.pop("VOYAGE_API_KEY", None)  # no test may ever reach Voyage live
+
+# --- pytest-xdist (`pytest -n 3`) -------------------------------------------------------------
+# The tests commit rows and check that no foreign jobs exist, so two processes cannot share a database. The controller
+# copies DATABASE_URL_TEST once per worker before that worker starts, and drops the copies at the end. Postgres refuses
+# to copy a database that is in use, so a second run against the same database stops with an error. Without -n, nothing
+# here runs. pyproject.toml sets `--dist loadfile`: one file changes server-wide roles, so it must stay in one worker.
+_worker_databases: list[str] = []
+
+
+def _worker_url(url: str, worker: str, run: str) -> str:
+    parts = urlsplit(url)
+    return urlunsplit(parts._replace(path=f"{parts.path}_{run[:8]}_{worker}"))
+
+
+def _database(url: str) -> str:
+    return urlsplit(url).path.lstrip("/")
+
+
+def _maintenance_connection(url: str):
+    import psycopg
+
+    return psycopg.connect(urlunsplit(urlsplit(url)._replace(path="/postgres")), autocommit=True)
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_configure_node(node) -> None:
+    """Controller only: runs before each worker process starts."""
+    source = os.environ.get("DATABASE_URL_TEST")
+    if not source:
+        return
+    from psycopg import errors, sql
+
+    name = _database(_worker_url(source, node.workerinput["workerid"], node.workerinput["testrunuid"]))
+    copy = sql.SQL("create database {} template {}").format(sql.Identifier(name), sql.Identifier(_database(source)))
+    with _maintenance_connection(source) as admin:
+        try:
+            admin.execute(copy)
+        except errors.ObjectInUse:
+            raise pytest.UsageError(
+                f"-n needs database {_database(source)!r} to itself while it is copied, but another session is connected. "
+                "Close it (another test run, psql, a dev server) or run without -n."
+            ) from None
+    _worker_databases.append(name)
+
+
+def pytest_unconfigure() -> None:
+    if not _worker_databases:
+        return
+    from psycopg import sql
+
+    with _maintenance_connection(os.environ["DATABASE_URL_TEST"]) as admin:
+        while _worker_databases:
+            admin.execute(sql.SQL("drop database if exists {} with (force)").format(sql.Identifier(_worker_databases.pop())))
+
+
+if "PYTEST_XDIST_WORKER" in os.environ:
+    for _name in ("DATABASE_URL_TEST", "APP_DATABASE_URL_TEST"):
+        if os.environ.get(_name):
+            os.environ[_name] = _worker_url(
+                os.environ[_name], os.environ["PYTEST_XDIST_WORKER"], os.environ["PYTEST_XDIST_TESTRUNUID"]
+            )
 
 DATABASE_URL_TEST = os.environ.get("DATABASE_URL_TEST")
 # The Python app under test normally connects with the same superuser URL as the fixtures. scripts/test-python-rls.py sets
